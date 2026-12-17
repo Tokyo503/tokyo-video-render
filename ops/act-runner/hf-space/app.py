@@ -2,7 +2,8 @@
 
 At start: installs act + a current Node LTS into ~/bin (checksums verified), clones the fleet repo, writes the Space
 secrets to the files act reads, then runs ops/act-runner/runner.py in the background as the BACKUP (it only takes
-queue rows the Oracle primary left for 3 minutes). The page shows the runner's status and last log lines.
+queue rows the Oracle primary left for 3 minutes). The page shows the runner's stage and its run / done lines only. Space variable ACT_MIN_AGE=0 makes this Space the
+primary (no Oracle); the default 180 keeps it the backup.
 Nothing runs until Supabase clock_config act_runner = '1'.
 """
 import hashlib, os, platform, shutil, subprocess, tarfile, threading, time, urllib.request
@@ -71,7 +72,8 @@ def run():
         status["stage"] = "installing act + node"
         install()
         env = dict(os.environ, PATH=BIN + ":" + os.environ.get("PATH", ""), PIP_BREAK_SYSTEM_PACKAGES="1",
-                   ACT_HOST="hf", ACT_MIN_AGE="180", ACT_MAX_PARALLEL="2", ACT_REPO_DIR=REPO,
+                   ACT_HOST="hf", ACT_MIN_AGE=os.environ.get("ACT_MIN_AGE", "180"),
+                   ACT_MAX_PARALLEL=os.environ.get("ACT_MAX_PARALLEL", "2"), ACT_REPO_DIR=REPO,
                    ACT_SECRET_FILE=os.path.join(HOME, ".tokyo-act/secrets.env"),
                    ACT_VAR_FILE=os.path.join(HOME, ".tokyo-act/vars.env"),
                    ACT_WORK_DIR=os.path.join(HOME, "work"), ACT_BIN=os.path.join(BIN, "act"))
@@ -86,8 +88,12 @@ def run():
         status["stage"] = "setup failed: %s" % e
 
 
+SAFE = ("started:", "switch is", "run #", "done #")   # the page shows only these lines (no errors, paths or URLs)
+
+
 def view():
-    tail = open(LOG, errors="replace").readlines()[-40:] if os.path.exists(LOG) else []
+    lines = open(LOG, errors="replace").readlines() if os.path.exists(LOG) else []
+    tail = [l for l in lines if any(k in l for k in SAFE)][-30:]
     return "stage: %s\n\n%s" % (status["stage"], "".join(tail))
 
 

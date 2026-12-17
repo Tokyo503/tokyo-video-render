@@ -28,6 +28,11 @@ description: Keep the Tokyo 503 fleet running when GitHub Actions is down for th
 Most of the fleet's timing is pg_cron → `clock_fire()` (58 jobs); only 3 crons live in workflow files. Check both
 before assuming "the schedule" is in one place.
 
+## 2b. Space as the primary (owner has no card / Oracle not set up)
+Space variable `ACT_MIN_AGE=0`; public Space (page shows only stage + run/done lines) kept awake by
+`space_keepalive.sql` (pg_cron every 6 h, inert until `clock_config act_space_url` is set). A private Space cannot be
+pinged without a token, so private = Oracle must ping it.
+
 ## 3. Switch on / off (Supabase SQL)
 Once: apply `act_queue.sql` (inert). On: `live = '0'` then `act_runner = '1'`. Off: `act_runner = '0'` then `live = '1'`.
 **Never both on** (every job would run twice). Watch: `select id, at, workflow, payload->>'action', claimed_by, rc, note

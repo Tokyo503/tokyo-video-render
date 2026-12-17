@@ -33,6 +33,13 @@ machines while GitHub Actions is unavailable (billing lock, minutes used up). No
    `ACT_PING_URL=https://<user>-<space>.hf.space` and `ACT_PING_TOKEN=<a Hugging Face read token>` (the Space is
    private). The primary opens it every 6 hours; the answer shows the backup's health (`running`, `done`, `last_error`).
 
+## 2b. No Oracle? The Space as the primary (no card needed)
+- Space Settings → Variables: `ACT_MIN_AGE=0` (it then takes rows at once, like Oracle would).
+- Keep it awake without Oracle: make the Space **public** (the page shows only the runner's stage and run/done lines;
+  secrets stay secret, the code is already public on GitHub), apply `space_keepalive.sql` once, then
+  `insert into clock_config (key, value) values ('act_space_url', 'https://<user>-<space>.hf.space') on conflict (key) do update set value = excluded.value;`
+  Supabase then opens it every 6 hours.
+
 ## 3. Switch on / off (Supabase SQL editor)
 Once: run `act_queue.sql` (inert until the switch below).
 ```sql
