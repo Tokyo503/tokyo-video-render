@@ -34,6 +34,11 @@
   The runner runs `ACT_MAX_PARALLEL` jobs at once (Hugging Face free 2, Oracle 3); after a fix, every failed run of that
   kind is re-queued together (all of today's renders, not one retry), and independent failures are diagnosed side by
   side from `act_queue.note`. A re-queue only touches slots that are back to `Approved`.
+- Fix loop (owner instruction, 2026-12-17): every failure on the fallback goes through the skill's section 6c: root cause
+  from `act_queue.note` → draft PR with a test → one billing-lock comment → owner merges → re-queue that job at once →
+  proof from both `act_queue.rc` and the agent's `ops_state` verdict → heal any side effect of the run (a cleared title →
+  `textfill`) → Arabic report. A paid-only path is switched to the free judges, never to a paid key; keys the owner makes
+  (e.g. `VAULT_DEPLOY_KEY`) are generated on the owner's own computer, never by Claude.
 
 ## Free-only rule (owner instruction, 2026-11-26, always enforced)
 - **Every project runs on free tiers.** No paid API top-up (Claude, Gemini, fal, ...) is proposed as the fix; the answer is a free
