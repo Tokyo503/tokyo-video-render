@@ -278,6 +278,18 @@ def files_from_env():
                     fh.write("%s=%s\n" % (n, os.environ[n]))
 
 
+def install_pip_lock():
+    """2026-12-17: parallel runs share one system site-packages; put pip-lock-shim (one pip install at a time) in the
+    bin next to act, which is first on PATH. Done here so a Space restart picks it up without a new app.py."""
+    if not os.path.isabs(ACT):
+        return
+    src = os.path.join(REPO_DIR, "ops/act-runner/pip-lock-shim")
+    for name in ("pip", "pip3", "python3"):
+        dst = os.path.join(os.path.dirname(ACT), name)
+        shutil.copy(src, dst)
+        os.chmod(dst, 0o755)
+
+
 class Health(BaseHTTPRequestHandler):
     def do_GET(self):
         body = json.dumps({"host": HOST, "up_s": int(time.time() - state["started"]), "running": state["running"],
@@ -297,6 +309,7 @@ def main():
     refresh_repo()
     if "--from-env" in sys.argv:
         files_from_env()
+        install_pip_lock()
     if os.environ.get("ACT_HTTP_PORT"):
         srv = HTTPServer(("0.0.0.0", int(os.environ["ACT_HTTP_PORT"])), Health)
         threading.Thread(target=srv.serve_forever, daemon=True).start()

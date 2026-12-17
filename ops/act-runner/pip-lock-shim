@@ -1,0 +1,21 @@
+#!/bin/sh
+# pip-lock (2026-12-17): parallel act runs share one system site-packages, and two pip installs at the same moment
+# corrupt each other ("Could not restore .../google/protobuf"). Installed as pip, pip3 and python3 in the runner's
+# bin (first on PATH): `pip install`, `pip uninstall` and `python3 -m pip ...` wait for one lock; anything else runs as is.
+me=$(basename "$0")
+self=$(cd "$(dirname "$0")" && pwd -P)
+real=""
+oldifs=$IFS; IFS=:
+for d in $PATH; do
+  [ -n "$d" ] || continue
+  [ "$(cd "$d" 2>/dev/null && pwd -P)" = "$self" ] && continue
+  if [ -x "$d/$me" ]; then real="$d/$me"; break; fi
+done
+IFS=$oldifs
+[ -n "$real" ] || { echo "pip-lock: no $me found on PATH" >&2; exit 127; }
+lock=${PIP_LOCK:-/tmp/act-pip.lock}
+case "$me" in
+  python*) [ "$1" = "-m" ] && [ "$2" = "pip" ] && exec flock "$lock" "$real" "$@" ;;
+  pip*) case "$1" in install|uninstall) exec flock "$lock" "$real" "$@" ;; esac ;;
+esac
+exec "$real" "$@"
