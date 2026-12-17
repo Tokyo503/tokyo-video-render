@@ -215,17 +215,23 @@ def _secret_values():
     return sorted(vals, key=len, reverse=True)
 
 
-def failure_excerpt(lines, keep=12, limit=1500):
+def failure_excerpt(lines, keep=20, limit=3000):
     """The failed step(s) and the output lines just before the first failure, so a failed run can be
     diagnosed from act_queue.note alone. act already masks secrets as ***; every secret value is also
     blanked here as a second guard."""
-    failed = [l.strip() for l in lines if "Failure - " in l]
+    def short(l):   # drop the "[workflow/job]" prefix and cap each line, so the excerpt fits act_finish's 4000 chars
+        l = l.strip()
+        if l.startswith("[") and "]" in l:
+            l = l.split("]", 1)[1].strip()
+        return l[:220]
+    failed = [short(l) for l in lines if "Failure - " in l]
     first = next((i for i, l in enumerate(lines) if "Failure - " in l), len(lines))
-    before = [l.strip() for l in lines[max(0, first - keep):first] if l.strip()]
-    text = "failed: %s | last output: %s" % ("; ".join(failed[:3]) or "-", " / ".join(before))
+    before = [short(l) for l in lines[max(0, first - keep):first] if l.strip()]
+    head = "failed: %s | last output: " % ("; ".join(failed[:3]) or "-")
+    body = " / ".join(before)
     for v in _secret_values():
-        text = text.replace(v, "***")
-    return text[-limit:]
+        head, body = head.replace(v, "***"), body.replace(v, "***")
+    return head[:600] + body[-(limit - min(len(head), 600)):]   # keep the lines nearest the failure
 
 
 def handle(row, slots):

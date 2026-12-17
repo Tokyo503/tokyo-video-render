@@ -35,7 +35,7 @@ $$;
 
 create or replace function public.act_finish(p_id bigint, p_rc int, p_note text)
 returns void language sql set search_path = public as $$
-  update public.act_queue set finished_at = now(), rc = p_rc, note = left(p_note, 500) where id = p_id;
+  update public.act_queue set finished_at = now(), rc = p_rc, note = left(p_note, 4000) where id = p_id;
   delete from public.act_queue where at < now() - interval '30 days';
 $$;
 

@@ -4,7 +4,7 @@
 # الإصدارات الفعلية التي نجحت على عيّنة صوت حقيقية (deps-canary pinned، 2026-10-01: 20 من 20 كلمة).
 # render.sh يثبّت edge-tts بنفس الرقم — غيّرهما معاً.
 faster-whisper==1.2.1
-av==18.1.0
+av==18.1.1
 ctranslate2==4.8.2
 tokenizers==0.23.2
 huggingface_hub==1.33.0

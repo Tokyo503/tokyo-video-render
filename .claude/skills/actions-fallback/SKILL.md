@@ -78,6 +78,10 @@ from act_queue order by id desc limit 20;`
 | Ubuntu 24.04 / Debian ship Node 18; the pinned upload-artifact v7 / download-artifact v8 need newer | Node v26.13.1 LTS from nodejs.org, sha256 pinned in `setup-oracle.sh` and `app.py` |
 | a new Gradio Space defaults to ZeroGPU, which stops with "No @spaces.GPU function detected" | pick **CPU basic · Free** in Space settings; `app.py` also defines a placeholder `@spaces.GPU` function |
 | Hugging Face Docker SDK became paid | Gradio Space (`app.py` + `packages.txt`), tested in a python:3.10-bookworm, uid 1000 container |
+| first live day: every render failed, `act_queue.note` said only "Job failed" | `runner.py` keeps the failed step + the 20 lines before it (secrets blanked); `act_finish` keeps 4000 chars (was 500, cut the excerpt) |
+| Gradio Space runs Python 3.10; `requirements-render.txt` needs >= 3.11 (numpy 2.5, av 18) | `python_version: "3.12"` in the Space README (same as the GitHub runner); av 18.1.0 was yanked, now 18.1.1 |
+| `n8n-heartbeat` raised "live=0" as a fault while the fallback carried the fleet | `clock_health` returns `act_runner`; the heartbeat accepts live=0 with act_runner=1 and flags both on |
+| missing Space secrets fail their jobs fast (vault 64 ms: `VAULT_DEPLOY_KEY`; scriptmatch: `GROQ_API_KEY`) | copy every secret the workflows read (`grep -rhoE 'secrets\.[A-Z0-9_]+' .github/workflows`) — not only the short list |
 
 ## 7. Limits to tell the owner
 Agents that read GitHub's own run list see no new runs while the fleet is on act; rows older than 6 h never start;
