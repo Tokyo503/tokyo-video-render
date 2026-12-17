@@ -56,7 +56,12 @@ jobs:
                 lm=$(printf '%s' "$sb" | jq -r '.[0].last_min // -1')
                 bad=$(printf '%s' "$sb" | jq -r '.[0].bad // 0')
                 echo "Supabase clock: live=${live} jobs on=${on} off=${off}, last fire ${lm} min ago, refused fires=${bad}"
-                [ "$live" = "1" ] || problems+=("ساعة Supabase ليست في وضع الإطلاق (live=${live:-?}) — النشر والرندر والحرّاس لا تنطلق.")
+                actr=$(printf '%s' "$sb" | jq -r '.[0].act_runner // "0"')
+                # 2026-12-17: live=0 with act_runner=1 is the fallback runner (ops/act-runner) carrying the fleet - not a fault
+                [ "$live" = "1" ] || [ "$actr" = "1" ] || problems+=("ساعة Supabase ليست في وضع الإطلاق (live=${live:-?}) — النشر والرندر والحرّاس لا تنطلق.")
+                if [ "$live" = "1" ] && [ "$actr" = "1" ]; then
+                  problems+=("الساعة ترسل لـGitHub وللبديل معاً (live=1 و act_runner=1) — طفّ واحد منهم.")
+                fi
                 [ "$on" -gt 0 ] || problems+=("ساعة Supabase بلا مواعيد مفعّلة — النشر والرندر والحرّاس متوقفة.")
                 [ "$off" -eq 0 ] || problems+=("ساعة Supabase فيها ${off} موعد مُطفأ.")
                 if [ "$lm" -lt 0 ] || [ "$lm" -gt $(( CLOCK_MAX_HOURS * 60 )) ]; then

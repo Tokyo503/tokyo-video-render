@@ -54,7 +54,7 @@ script_norm = [normalize(w) for w in script_words]
 
 def decoded_audio(path):
     """Round 109: decode with ffmpeg ourselves (16 kHz mono float32), so faster-whisper never calls av.open().
-    av 19 removed av.open(metadata_errors=) that faster-whisper 1.2.1 passes - the reason av is pinned at 18.1.0 and
+    av 19 removed av.open(metadata_errors=) that faster-whisper 1.2.1 passes - the reason av is pinned at 18.1.x (18.1.1: 18.1.0 was yanked) and
     deps-canary-latest has been red since 2026-11-01. Falls back to the path (old behaviour) if ffmpeg fails."""
     import subprocess
     try:
