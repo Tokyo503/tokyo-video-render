@@ -88,7 +88,19 @@ jobs:
           PILLAR: ${{ steps.resolve.outputs.pillar }}
         run: bash arabize.sh
 
+      # act 0.2.99's artifact server rejects upload-artifact v7 ("unknown field mime_type"), so on the act fallback
+      # runner (env.ACT set) the files go through a local folder instead; GitHub-hosted runs keep the artifact.
+      - name: Hand over Arabize output (act fallback runner only)
+        if: ${{ env.ACT }}
+        env:
+          HANDOFF: /tmp/act-handoff/${{ github.run_id }}-arabize-${{ steps.resolve.outputs.slot }}
+        run: |
+          rm -rf "$HANDOFF"; mkdir -p "$HANDOFF"
+          cp output.mp4 subtitles.srt title.txt description.txt hashtags.txt "$HANDOFF"/
+          ls -l "$HANDOFF"
+
       - name: Transfer intended Arabize output
+        if: ${{ !env.ACT }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: arabize-output-${{ github.run_id }}
@@ -136,7 +148,18 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Take over Arabize output (act fallback runner only)
+        if: ${{ env.ACT }}
+        env:
+          HANDOFF: /tmp/act-handoff/${{ github.run_id }}-arabize-${{ needs.build.outputs.safe_slot }}
+        run: |
+          mkdir -p arabize-output
+          mv "$HANDOFF"/* arabize-output/
+          rm -rf "$HANDOFF"
+          ls -l arabize-output
+
       - name: Download intended Arabize output
+        if: ${{ !env.ACT }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: arabize-output-${{ github.run_id }}
