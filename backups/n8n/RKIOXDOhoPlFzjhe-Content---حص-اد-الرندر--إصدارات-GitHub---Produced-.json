@@ -1,0 +1,385 @@
+{
+  "id": "RKIOXDOhoPlFzjhe",
+  "name": "Content — حصّاد الرندر (إصدارات GitHub → Produced)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T04:36:09.719Z",
+  "updatedAt": "2026-10-01T07:34:16.000Z",
+  "isArchived": true,
+  "versionId": "d850c3bc-204c-43b3-a486-00d1b01b07ee",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "9c646a00-a4df-45f8-9563-02b4079047da",
+      "name": "Daily 14:45 + 19:45",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 14,
+              "triggerAtMinute": 45
+            },
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 19,
+              "triggerAtMinute": 45
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b998a805-a867-4a7d-a064-97de3faade5d",
+      "name": "List Releases",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        80
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/releases?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8c2487e9-4f0b-4949-994c-d7bec435fb42",
+      "name": "Match Releases",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المصدر جدول slots في n8n — لا نداء Airtable. منطق المطابقة كما هو.\nconst rows = $('List Pending Renders').all().map(i => i.json || {}).filter(r => r && String(r.slot_id || '').trim() !== '');\nconst gh = $input.first().json;\nconst ghOk = gh.statusCode === 200;\nconst releases = ghOk && Array.isArray(gh.body) ? gh.body : [];\n\n// 2026-09-22 (الدور 15، البند 5): حد أدنى لحجم الملف.\n// الفحص القديم size > 0 يقبل ملفاً مبتوراً أو بلا صوت — وفيديو صامت يُنشر أسوأ من فيديو لا يُنشر.\n// شورتس 18 ثانية بصوت وموسيقى لا ينزل عن مئتي كيلوبايت. المشبوه لا يُرفع إلى Produced،\n// فيبقى معلّقاً حتى يفكّه حارس العلوق بعد 24 ساعة فيُعاد رندره من جديد.\nconst MIN_BYTES = 200000;\n\nconst pending = rows.filter(r => String(r.video_url || '') === '' && String(r.render_id || '').indexOf('gh-') === 0);\n\nconst updates = [];\nconst waiting = [];\nconst suspect = [];\nconst sizes = [];\nfor (const r of pending) {\n  const slotId = String(r.slot_id || '');\n  const safe = slotId.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120) || 'render';\n  const mp4 = safe + '.mp4';\n  const hits = releases.filter(rel => !rel.draft && String(rel.tag_name || '').startsWith('v-' + safe + '-') && (rel.assets || []).some(a => a.name === mp4 && a.state === 'uploaded' && a.size > 0))\n    .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));\n  if (!hits.length) { waiting.push({ slot: slotId, render_id: r.render_id || '', submitted: r.render_submitted_at || '' }); continue; }\n  const rel = hits[0];\n  const asset = (rel.assets || []).find(a => a.name === mp4) || {};\n  const bytes = Number(asset.size || 0);\n  sizes.push({ slot: slotId, kb: Math.round(bytes / 1024) });\n  if (bytes < MIN_BYTES) {\n    suspect.push({ slot: slotId, kb: Math.round(bytes / 1024), min_kb: Math.round(MIN_BYTES / 1024), tag: rel.tag_name });\n    continue;\n  }\n  const tag = rel.tag_name;\n  const videoUrl = 'https://github.com/Tokyo503/tokyo-video-render/releases/download/' + tag + '/' + mp4;\n  const st = String(r.status || '');\n  const toProduced = ['Scripted', 'Approved', ''].indexOf(st) !== -1;\n  updates.push({ slot: slotId, tag: tag, from: st, videoUrl: videoUrl, status: toProduced ? 'Produced' : st, version: Number(r.version || 0) + (toProduced ? 1 : 0) });\n}\n\nreturn [{ json: { srcOk: true, ghOk: ghOk, ghStatus: gh.statusCode, pending: pending.length, releases: releases.length, updates: updates, harvested: updates.map(u => ({ slot: u.slot, tag: u.tag, from: u.from })), waiting: waiting, suspect: suspect, sizes: sizes, min_bytes: MIN_BYTES, hasBatches: updates.length > 0 } }];"
+      }
+    },
+    {
+      "id": "b054e1d8-8d7e-40e9-8c0f-47d2f9f69466",
+      "name": "Anything To Write?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasBatches }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "a1704036-e1f3-4027-a844-f10589ec9752",
+      "name": "One Item Per Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// صف لكل سلوت بدل دفعات عشرة — الكتابة في n8n مجانية فلا داعي للتجميع.\nreturn ($('Match Releases').first().json.updates || []).map(u => ({ json: u }));"
+      }
+    },
+    {
+      "id": "41dc2ac7-eaec-4470-8891-fd76bc622de2",
+      "name": "Compute Verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const m = $('Match Releases').first().json;\nlet written = 0;\ntry { written = $('Mark Slots Produced').all().length; } catch (e) { written = 0; }\nconst expected = (m.updates || []).length;\nconst writeOk = written === expected;\nconst suspect = m.suspect || [];\nlet v;\nif (!m.ghOk) v = 'HARVEST-FAIL';\nelse if (!writeOk) v = 'HARVEST-WRITE-FAIL';\nelse if (suspect.length) v = 'HARVEST-SUSPECT-FILE';\nelse if (m.harvested.length) v = 'HARVEST-OK';\nelse v = 'HARVEST-CLEAR';\nconst now = $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm');\nreturn [{ json: { state_key: 't2-harvest', verdict: v, needs_action: suspect.length ? 'yes' : 'no', checked_at: now, payload: JSON.stringify({ source: 'n8n:slots', github_status: m.ghStatus, written: written, expected: expected, pending: m.pending, releases_seen: m.releases, harvested: m.harvested, waiting: m.waiting, suspect: suspect, sizes: (m.sizes || []).slice(0, 10), min_kb: Math.round((m.min_bytes || 0) / 1024), rule: 'ملف أصغر من الحد لا يُرفع إلى Produced — المرجّح أن التعليق الصوتي سقط فخرج فيديو صامت أو مبتور، وحارس العلوق يعيد رندره بعد 24 ساعة', why: 'render.yml يرسل النتيجة إلى ويبهوك Make فقط، وMake متوقف — هذا الحصّاد يسحب النتيجة من إصدارات GitHub' }) } }];"
+      }
+    },
+    {
+      "id": "4f5ed750-f37c-454a-99fb-e0d615b80304",
+      "name": "Write t2-harvest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-harvest"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-harvest",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $json.checked_at }}",
+            "payload": "={{ $json.payload }}",
+            "needs_action": "={{ $json.needs_action }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "406188eb-4ef9-4096-bdc0-fe8cec8bc89c",
+      "name": "List Pending Renders",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        80
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "35425311-3078-414e-b723-9a71c1c317b0",
+      "name": "Mark Slots Produced",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "last_checked": "={{ $now.setZone('Asia/Riyadh').toISO() }}",
+            "lease_until": "",
+            "owner": "unclaimed",
+            "slot_id": "={{ $json.slot }}",
+            "status": "={{ $json.status }}",
+            "updated_by": "n8n:render-harvester",
+            "version": "={{ $json.version }}",
+            "video_url": "={{ $json.videoUrl }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "List Releases": {
+      "main": [
+        [
+          {
+            "node": "Match Releases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Releases": {
+      "main": [
+        [
+          {
+            "node": "Anything To Write?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything To Write?": {
+      "main": [
+        [
+          {
+            "node": "One Item Per Batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Compute Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Verdict": {
+      "main": [
+        [
+          {
+            "node": "Write t2-harvest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 14:45 + 19:45": {
+      "main": [
+        [
+          {
+            "node": "List Pending Renders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Pending Renders": {
+      "main": [
+        [
+          {
+            "node": "List Releases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Item Per Batch": {
+      "main": [
+        [
+          {
+            "node": "Mark Slots Produced",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Slots Produced": {
+      "main": [
+        [
+          {
+            "node": "Compute Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 14:45 + 19:45": {
+      "recurrenceRules": [
+        null,
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null,
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "RKIOXDOhoPlFzjhe",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T04:36:09.721Z",
+      "updatedAt": "2026-09-17T04:36:09.721Z"
+    }
+  ],
+  "activeVersion": null
+}

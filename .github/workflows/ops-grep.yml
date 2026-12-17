@@ -1,0 +1,39 @@
+name: ops-grep
+
+# Read-only helper for the n8n ops tools: prints the numbered lines of repo files that match a pattern,
+# so a slice of a big file (guards_ops.py is 63 KB) can be read from the job log instead of the whole file.
+run-name: grep ${{ inputs.paths }}
+on:
+  workflow_dispatch:
+    inputs:
+      paths:
+        description: space-separated file paths
+        required: true
+      pattern:
+        description: extended regex (grep -E)
+        required: true
+      context:
+        description: lines of context around each match
+        required: false
+        default: '2'
+
+permissions:
+  contents: read
+
+jobs:
+  grep:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: grep
+        env:
+          PATHS: ${{ inputs.paths }}
+          PAT: ${{ inputs.pattern }}
+          CTX: ${{ inputs.context }}
+        run: |
+          for f in $PATHS; do
+            grep -nE -C "${CTX:-2}" -- "$PAT" "$f" | head -300 | sed "s/^/@@${f##*/}:/" || true
+          done

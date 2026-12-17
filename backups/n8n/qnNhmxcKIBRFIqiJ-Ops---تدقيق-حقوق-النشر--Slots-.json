@@ -1,0 +1,258 @@
+{
+  "id": "qnNhmxcKIBRFIqiJ",
+  "name": "Ops — تدقيق حقوق النشر (Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:23:55.278Z",
+  "updatedAt": "2026-10-01T07:33:45.000Z",
+  "isArchived": true,
+  "versionId": "0467c873-b447-48be-ad37-aa1596ae0a7f",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "73e2a614-5f15-4e5f-ac90-1f88b50770f9",
+      "name": "Weekly Mon 05:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 5,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6663eb7b-9a11-4b30-a10b-9fe65f1d6afc",
+      "name": "Pack Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = function (v) { return String(v == null ? '' : v); };\n\n// المصدر جدول slots في n8n — لا نداء Airtable.\nlet all = [];\ntry { all = $input.all().map(i => i.json || {}).filter(r => r && t(r.slot_id).trim() !== ''); } catch (e) { all = []; }\nconst reachable = all.length > 0;\n\nconst recs = all.filter(function (r) {\n  const st = t(r.status);\n  return (st === 'Scripted' || st === 'Approved') && t(r.slot_id).indexOf('probe-') !== 0 && t(r.script).length > 100;\n});\nrecs.sort(function (a, b) { return t(b.updatedAt).localeCompare(t(a.updatedAt)); });\nconst top = recs.slice(0, 25);\n\n// 2026-09-22 (الدور 14، البند 2): المنطوق أولاً — هو ما يُسمع فعلاً في الفيديو،\n// والسكربت مرجع للسياق لا غير. التدقيق كان يحكم على نص لا يُنطق كله.\nconst withNarr = top.filter(function (r) { return t(r.narration).length > 60; }).length;\nconst block = top.map(function (r) {\n  const narr = t(r.narration).length > 60 ? t(r.narration) : '(لم يُكتب بعد — احكم على السكربت)';\n  return [\n    'Slot ID: ' + (t(r.slot_id) || '-'),\n    'Status: ' + (t(r.status) || '-'),\n    'المنطوق (يُقال حرفياً في الفيديو — احكم عليه أولاً): ' + narr.slice(0, 700),\n    'Title: ' + (t(r.title_seo) || '-'),\n    'On-screen: ' + (t(r.onscreen_text) || '-').slice(0, 300),\n    'Caption: ' + (t(r.caption) || '-').slice(0, 400),\n    'Script (مرجع سياقي، قد لا يُنطق كله): ' + (t(r.script) || '-').slice(0, 2000)\n  ].join('\\n');\n}).join('\\n\\n---\\n\\n');\n\nreturn [{ json: { reachable: reachable, count: top.length, queue: recs.length, withNarration: withNarr, hasRows: top.length > 0, block: block || '(لا صفوف)' } }];"
+      }
+    },
+    {
+      "id": "e5fef1c3-9c8b-4233-846a-46c8bfc06269",
+      "name": "Copyright Audit",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت مدقّق امتثال لحقوق النشر في قناة محتوى عربية على TikTok وYouTube.\n\nحقيقة الإنتاج — اقرأها قبل أي حكم:\nكل فيديو يُرندَر آلياً بطريقة واحدة ثابتة: تعليق صوتي مولّد فوق صور أصلية مولّدة بالذكاء الاصطناعي (للأنمي والألعاب) أو لقطات ستوك مرخّصة (للزراعة)، مع نص على الشاشة. المولّد لا يستطيع أصلاً عرض أي لقطة من أنمي أو لعبة أو فيلم — لا يوجد مسار لذلك. فالخطر ليس في موضوع السكربت بل في ما يطلب السكربت نفسه عرضه أو يعد به.\n\nتحت هذا السطر صفوف خطة محتوى. كل صف يحتوي سكربت فيديو ووصفاً وعنواناً.\n\nمهمتك: ارصد الصفوف التي **توجّه صراحةً** إلى عرض مواد مرئية محمية بحقوق النشر لا يملكها صاحب القناة، أو لا تُفهم إلا برؤيتها.\n\nمؤشرات الخطر (أمثلة لا حصر):\n- جملة توجّه المشاهد أو الإنتاج إلى لقطة أو مشهد من عمل محمي («شوفوا هذا المشهد»، «اللقطة اللي قدامكم»، «عرض لقطة الذروة»، «مونتاج سريع لمشاهد»)\n- طلب عرض سينماتيك أو تريلر أو مادة ترويجية رسمية من الناشر\n- ذكر جودة مثل 4K أو إعادة بطيئة مقترنة بمحتوى طرف ثالث\n- استخدام موسيقى أو أغانٍ مسمّاة مملوكة لجهة أخرى\n\nوارصد أيضاً: **وعود لا يمكن الوفاء بها آلياً** — مثل «اكتب كلمة كذا وبرسلك الرابط» — لأن لا بشر في حلقة النشر.\n\n**ليس خطراً أبداً** — وهذا ثلثا محتوى القناة:\n- سكربت عن أنمي مسمّى يُروى بالكلام: قصة، رأي، مقارنة، ترتيب، تحليل شخصية، خبر موسم. ذكر اسم الأنمي وشخصياته وأحداثه تعليق مشروع والتنفيذ صور أصلية.\n- سكربت عن لعبة تجارية مسمّاة، ولو وصف جلسة لعب أو ثغرة أو فخاخاً أو استعراض قدرات — طالما لا يطلب سينماتيكاً رسمياً أو تريلراً.\n- رسوم أو صور أصلية أو مولّدة، تحليل نصي، تغطية أخبار، زراعة منزلية، أو وصف بلا عرض بصري.\n\nالمخرج:\n- سطر عنوان مع إيموجي وعدد الصفوف المرصودة من إجمالي المفحوصة.\n- لكل صف مرصود: Slot ID + درجة الخطر (عالٍ/متوسط) + سطر واحد يشرح السبب بإيجاز.\n- لا تقتبس السكربت حرفياً — اشرح بأسلوبك وبأقل من 15 كلمة.\n- إن لم يُرصد شيء: اكتب سطراً واحداً «✅ ما فيه مخاطر حقوق في الصفوف المقبلة في الطابور» ولا تزد.\n- إن كانت البيانات فارغة تماماً: اكتب «✅ لا سكربت جديد منذ الأسبوع الماضي — لا شيء ليُدقّق».\n- ممنوع منعاً باتاً استخدام الرمز ✅ إن رصدت أي مخالفة — هذا الرمز يعني السلامة التامة وحدها وتُبنى عليه قرارات آلية.\n- بالعربية الخليجية، بلا مقدمات أو خواتيم، بلا headers أو جداول.\n\nلا تخترع Slot ID غير موجود في البيانات.\n\nالبيانات:\n{{ $json.block }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "9414b14d-7d48-4151-a70e-00ec40761dea",
+      "name": "Judge Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst prep = j('Pack Rows');\nlet text = '';\ntry { text = String(j('Copyright Audit').content.parts[0].text || '').trim(); } catch (e) { text = ''; }\n\nlet verdict;\nif (!prep.reachable) { verdict = 'COPYRIGHT-UNREACHABLE'; }\nelse if (!prep.hasRows) { verdict = 'COPYRIGHT-NO-DATA'; }\nelse if (text.length <= 10) { verdict = 'COPYRIGHT-DEGRADED'; }\nelse if (text.indexOf('✅') !== -1) { verdict = 'COPYRIGHT-CLEAR'; }\nelse { verdict = 'COPYRIGHT-FOUND'; }\n\nreturn [{ json: { verdict, audited: prep.count, reportLength: text.length, report: text.slice(0, 1500) } }];"
+      }
+    },
+    {
+      "id": "c82990ed-4b71-48fc-befa-60e31f6644e2",
+      "name": "Write t2-copyright",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-copyright"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-copyright",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ audited: $json.audited, with_narration: $('Pack Rows').first().json.withNarration, store: 'n8n:slots', scope: 'كل طابور Scripted/Approved ذي سكربت، سقف 25 الأحدث؛ الحكم على المنطوق أولاً', warning: 'COPYRIGHT-DEGRADED يعني أن السكربتات ستدخل الرندر بلا تدقيق', report: $json.report }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "beabdcf0-0bde-44a0-96b4-022b3d7aa881",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Pack Rows": {
+      "main": [
+        [
+          {
+            "node": "Copyright Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copyright Audit": {
+      "main": [
+        [
+          {
+            "node": "Judge Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Audit": {
+      "main": [
+        [
+          {
+            "node": "Write t2-copyright",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Mon 05:30": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Pack Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Mon 05:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "qnNhmxcKIBRFIqiJ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:23:55.280Z",
+      "updatedAt": "2026-09-12T03:23:55.280Z"
+    }
+  ],
+  "activeVersion": null
+}

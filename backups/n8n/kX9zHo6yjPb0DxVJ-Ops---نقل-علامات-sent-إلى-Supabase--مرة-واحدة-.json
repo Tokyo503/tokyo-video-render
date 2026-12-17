@@ -1,0 +1,190 @@
+{
+  "id": "kX9zHo6yjPb0DxVJ",
+  "name": "Ops — نقل علامات sent إلى Supabase (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-25T03:35:12.928Z",
+  "updatedAt": "2026-10-01T07:37:23.000Z",
+  "isArchived": true,
+  "versionId": "53e3a0f2-bf06-4804-a057-74ea47d295d2",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "d80a2cd7-33af-4b49-a513-937efbaa0471",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8eb4ccc4-ea46-4ef7-9ed3-9172bf48ba14",
+      "name": "Read ops_state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "47b568b0-23b4-491a-890e-b5fc13ad57ac",
+      "name": "Read Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "3d921ad8-e9b0-403b-91fe-0ce9860ef15a",
+      "name": "Build Markers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// نقل علامات منع التكرار sent-fb:/sent-tt: من ops_state في n8n إلى slot_history في Supabase،\n// لأن ناشر GitHub يقرأ علاماته من هناك (changed_by ينتهي بـ sent-fb / sent-tt).\nconst status = {};\n$('Read Slots').all().forEach(i => { const r = i.json || {}; if (r.slot_id) status[r.slot_id] = r.status || ''; });\nconst rows = [];\n$('Read ops_state').all().forEach(i => {\n  const r = i.json || {};\n  const m = String(r.state_key || '').match(/^sent-(fb|tt):(.+)$/);\n  if (!m || String(r.verdict || '') !== 'SENT') return;\n  rows.push({ slot_id: m[2], status: status[m[2]] || null, changed_by: 'n8n:publisher:sent-' + m[1], note: JSON.stringify({ migrated_from: 'ops_state ' + r.state_key, sent_at: r.checked_at || '' }) });\n});\nreturn [{ json: { rows, count: rows.length } }];"
+      }
+    },
+    {
+      "id": "bad4def6-6642-42bb-a957-5989ef5dceb7",
+      "name": "Insert slot_history",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slot_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.rows) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Read ops_state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ops_state": {
+      "main": [
+        [
+          {
+            "node": "Read Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots": {
+      "main": [
+        [
+          {
+            "node": "Build Markers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Markers": {
+      "main": [
+        [
+          {
+            "node": "Insert slot_history",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "kX9zHo6yjPb0DxVJ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-25T03:35:12.930Z",
+      "updatedAt": "2026-09-25T03:35:12.930Z"
+    }
+  ],
+  "activeVersion": null
+}

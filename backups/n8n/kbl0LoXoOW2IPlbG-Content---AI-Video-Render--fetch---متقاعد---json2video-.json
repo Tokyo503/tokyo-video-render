@@ -1,0 +1,494 @@
+{
+  "id": "kbl0LoXoOW2IPlbG",
+  "name": "Content — AI Video Render (fetch) [متقاعد — json2video]",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T20:01:16.280Z",
+  "updatedAt": "2026-10-01T07:37:04.000Z",
+  "isArchived": true,
+  "versionId": "49932740-e6c6-4da6-8697-b06ac1e4c76b",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "c023f358-f237-4c67-968b-0607ed1356de",
+      "name": "Run On Demand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b51c6052-1cc1-4246-878f-3592a8be9dde",
+      "name": "Find Pending json2video Render",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "apph9fDzXbIki9FPk"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblXgWRSxkVYrdMHb"
+        },
+        "filterByFormula": "AND({Render ID}!='', {Video URL}='', LEFT({Render ID}, 3)!='gh-')",
+        "returnAll": false,
+        "limit": 1,
+        "sort": {
+          "property": [
+            {
+              "field": "Render Submitted At",
+              "direction": "asc"
+            }
+          ]
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "6218716c-8d8f-4bf1-ad8b-99cd948c1d05",
+      "name": "Poll json2video Movie",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.json2video.com/v2/movies?project={{ $json[\"Render ID\"] }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": ""
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f398fce6-85a3-4cc9-9035-9135198359a5",
+      "name": "Classify Render State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const slot = $('Find Pending json2video Render').first().json;\nlet movie = {};\ntry { movie = $input.first().json.data.movie || {}; } catch (e) { movie = {}; }\nconst url = movie.url ? String(movie.url) : '';\nconst status = movie.status ? String(movie.status) : '';\nconst submitted = slot['Render Submitted At'] ? String(slot['Render Submitted At']) : '';\nlet ageHours = null;\nif (submitted) {\n  const t = new Date(submitted).getTime();\n  if (!isNaN(t)) { ageHours = (Date.now() - t) / 3600000; }\n}\nreturn [{ json: {\n  recordId: slot.id,\n  slotId: slot['Slot ID'],\n  pillar: slot.Pillar,\n  renderId: slot['Render ID'],\n  movieUrl: url,\n  movieStatus: status,\n  movieMessage: movie.message ? String(movie.message) : '',\n  isDone: url.length > 0,\n  isError: status === 'error',\n  isStale: url.length === 0 && status !== 'error' && ageHours !== null && ageHours > 24,\n  ageHours: ageHours\n} }];"
+      }
+    },
+    {
+      "id": "298d3bd6-a62f-4a33-b236-e53995c9159f",
+      "name": "Route Render State",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "done",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isDone }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "error",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isError }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "stale",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isStale }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "allMatchingOutputs": true
+        }
+      }
+    },
+    {
+      "id": "3b8c350c-1818-4e2e-95c9-2ed13fcd3ac5",
+      "name": "Save Video URL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -260
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $json.recordId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fldihyHnUZqZfuepF\": $json.movieUrl, \"fldgTIStDeq1rxYVO\": \"Produced\" } }) }}"
+      }
+    },
+    {
+      "id": "7f35a8be-eebe-45df-a028-bf42c36f980c",
+      "name": "DM Video Ready",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1320,
+        -260
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=🎬 *فيديو جاهز*\n`{{ $(\"Classify Render State\").first().json.slotId }}` — {{ $(\"Classify Render State\").first().json.pillar }}\n{{ $(\"Classify Render State\").first().json.movieUrl }}",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "3c6e9e4c-6400-4a4c-b07c-7916054ee165"
+    },
+    {
+      "id": "930a7ff6-6748-426b-bbba-8047033d6ae7",
+      "name": "Clear Render ID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -20
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $json.recordId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fld1xhhVDQGgVXgdU\": \"\" } }) }}"
+      }
+    },
+    {
+      "id": "d4425ec2-cc4d-4d2c-a708-3c73332c55b9",
+      "name": "DM Render Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1320,
+        -20
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=⚠️ *فشل رندر*\n`{{ $(\"Classify Render State\").first().json.slotId }}` — تم مسح معرّف الرندر وسيُعاد المحاولة تلقائياً غداً.\n_السبب:_ {{ $(\"Classify Render State\").first().json.movieMessage }}",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "f31cf6d5-3fe3-4ef5-bff6-291b437c0238"
+    },
+    {
+      "id": "29ac8381-ae0d-4dad-b4cd-5ce53fe1e899",
+      "name": "Clear Stale Render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        240
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $json.recordId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fld1xhhVDQGgVXgdU\": \"\", \"fldTrqz7ZvmOOA0kp\": \"\" } }) }}"
+      }
+    },
+    {
+      "id": "360a7fa6-91ee-4e72-8be9-f8292953f7d3",
+      "name": "DM Stale Render Cleared",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1320,
+        240
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=🧹 *رندر عالق — تمّ فكّ الطابور*\n`{{ $(\"Classify Render State\").first().json.slotId }}` — مضى أكثر من 24 ساعة بلا نتيجة ولا خطأ.\n\nمُسح معرّف الرندر وسيُعاد الإرسال تلقائياً.\n\n_لو تكرّر هذا لنفس الفتحة، فالمشكلة في المحتوى لا في الخدمة._",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "76b5b3d1-275b-4b8e-a0e0-e5419ae29a2c"
+    },
+    {
+      "id": "d83cee5d-f177-45f8-8ab4-bda2741f2663",
+      "name": "Sticky Note b1d0be48",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## مسار ميت — json2video مُلغى\nهذا Content — AI Video Render (fetch) 5651055، وكان معطّلاً في Make مع ملاحظة صريحة منك: «موقوف بالكامل، مسار json2video مُلغى».\nالرندر الحالي يمر عبر GitHub Actions (5651043)، والفلتر هنا يستثني صراحةً أي Render ID يبدأ بـ gh- — أي أنه لا يلمس سجلات المسار الحالي إطلاقاً.\nنُقل للأرشفة بناءً على طلبك. لا قيمة في تفعيله.",
+        "color": 2
+      }
+    },
+    {
+      "id": "1c1f3404-dae1-4659-a0f9-85d19b52cee9",
+      "name": "Sticky Note 091d663b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## مفتاح json2video — إجراء أمني معلّق\nهيدر x-api-key فارغ هنا كما تركته في Make بعد إزالة المفتاح.\nوصف السيناريو في Make يقول إن المفتاح كان مرفوعاً في النسخ الاحتياطية ويجب إبطاله من لوحة json2video.\nلا أستطيع التحقق من تنفيذ ذلك. إن لم تكن أبطلته، فهو ما زال صالحاً في مكان ما — وهذا مستقل تماماً عن هذا الـ workflow.",
+        "color": 5
+      }
+    },
+    {
+      "id": "124bd470-293d-46dd-a8ad-95e0f415d49f",
+      "name": "Sticky Note facfbc21",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## حساب العمر صار في عقدة Code\nفلتر Make كان يقارن Render Submitted At بـ addHours(now; -24) بمقارنة تاريخية.\nهنا يُحسب العمر بالساعات مرة واحدة في Classify Render State، وتُقيَّم الحالات الثلاث كقيم منطقية.\nallMatchingOutputs مفعّل مطابقةً لراوتر Make.",
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Run On Demand": {
+      "main": [
+        [
+          {
+            "node": "Find Pending json2video Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Pending json2video Render": {
+      "main": [
+        [
+          {
+            "node": "Poll json2video Movie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll json2video Movie": {
+      "main": [
+        [
+          {
+            "node": "Classify Render State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Render State": {
+      "main": [
+        [
+          {
+            "node": "Route Render State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Render State": {
+      "main": [
+        [
+          {
+            "node": "Save Video URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clear Render ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clear Stale Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Video URL": {
+      "main": [
+        [
+          {
+            "node": "DM Video Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Render ID": {
+      "main": [
+        [
+          {
+            "node": "DM Render Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Stale Render": {
+      "main": [
+        [
+          {
+            "node": "DM Stale Render Cleared",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "kbl0LoXoOW2IPlbG",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T20:01:16.282Z",
+      "updatedAt": "2026-09-10T20:01:16.282Z"
+    }
+  ],
+  "activeVersion": null
+}

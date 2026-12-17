@@ -1,0 +1,35 @@
+name: tts38b-test
+
+# Round 78 (2026-10-18): second listening test before moving the render off the Gemini TTS preview models Google is
+# shutting down. Gemini 3.8 TTS reads its text verbatim, so the delivery direction goes in speech_metadata.style
+# (Interactions API) instead of in front of the narration (agents/tts38b_test.py). Also tries a Saudi/Gulf voice from the
+# Extended Voice Library. Uploads mp3s to the public bucket voice-test, sends the links to the owner's phone. Publishes
+# nothing, changes nothing in the pipeline. Manual only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tts38b-test
+  cancel-in-progress: false
+
+jobs:
+  voices:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: TTS listening test 2 (tts38b_test.py)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DRY_RUN: "0"
+        run: python3 tts38b_test.py

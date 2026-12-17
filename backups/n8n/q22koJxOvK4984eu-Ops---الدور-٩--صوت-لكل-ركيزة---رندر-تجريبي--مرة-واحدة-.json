@@ -1,0 +1,580 @@
+{
+  "id": "q22koJxOvK4984eu",
+  "name": "Ops — الدور ٩: صوت لكل ركيزة + رندر تجريبي (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T01:38:48.844Z",
+  "updatedAt": "2026-09-22T17:15:53.000Z",
+  "isArchived": true,
+  "versionId": "c7c66c9d-241c-4af0-84d1-5069e35fc643",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "381edf48-b24c-4fbe-95a9-1b6d6035080b",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a9272047-3439-450b-8ae6-7faa96a59dd8",
+      "name": "Fetch render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f9cc2668-ceb2-4bac-900e-a0cf51fbb369",
+      "name": "Patch render.sh",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json; let text = d(b.content);\nconst pairs = [[\"ICAgIHZvaWNlID0gb3MuZW52aXJvbi5nZXQoIkdFTUlOSV9UVFNfVk9JQ0UiLCAiQ2hhcm9uIikK\", \"ICAgICMgVk9JQ0UgYXJyaXZlcyBwZXIgZGlzcGF0Y2ggKHBpbGxhciB2b2ljZSBmcm9tIG44bik7IHRoZSByZXBvIHZhcmlhYmxlIGlzIHRoZSBmYWxsYmFjay4KICAgIHZvaWNlID0gb3MuZW52aXJvbi5nZXQoIlZPSUNFIikgb3Igb3MuZW52aXJvbi5nZXQoIkdFTUlOSV9UVFNfVk9JQ0UiKSBvciAiQ2hhcm9uIgogICAgaWYgbm90ICh2b2ljZS5pc2FscGhhKCkgYW5kIDIgPD0gbGVuKHZvaWNlKSA8PSAyNCk6CiAgICAgICAgdm9pY2UgPSAiQ2hhcm9uIgo=\"]];\nfor (const [o, n] of pairs) { const O = d(o); if (text.split(O).length !== 2) throw new Error(\"anchor not found exactly once: \" + O.slice(0, 50)); text = text.replace(O, d(n)); }\nreturn [{ json: { body: { message: \"render v4.5: per-dispatch VOICE for Gemini TTS (pillar voice from n8n); GEMINI_TTS_VOICE stays the fallback\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "36e840ca-f296-4878-864e-0785caf6c841",
+      "name": "Put render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "b08a8c24-6cc7-499d-91a5-7d3363bff7d8",
+      "name": "Wait 5s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "webhookId": "f3fdbf3f-ab19-41fe-8ef9-b8c91dd2e075"
+    },
+    {
+      "id": "36393fc4-d185-4f3b-b288-05c372018146",
+      "name": "Fetch render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "0a0c2f82-120a-4d40-a69d-812ceb7d3257",
+      "name": "Patch render.yml",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json; let text = d(b.content);\nconst pairs = [\n[\"a2V5cyA9IFsiaG9vayIsICJuYXJyYXRpb24iLCAicXVlcnkiLCAidmlkMSIsICJ2aWQyIiwgInZpZDMiLCAiaW1nMSIsICJpbWcyIiwgImltZzMiLCAic2xvdF9pZCIsICJyZWNvcmRfaWQiLCAibXVzaWMiLCAiY2FsbG91dCIsICJ2aXN1YWxzIiwgImNhcHRpb25fc3R5bGUiXQo=\", \"a2V5cyA9IFsiaG9vayIsICJuYXJyYXRpb24iLCAicXVlcnkiLCAidmlkMSIsICJ2aWQyIiwgInZpZDMiLCAiaW1nMSIsICJpbWcyIiwgImltZzMiLCAic2xvdF9pZCIsICJyZWNvcmRfaWQiLCAibXVzaWMiLCAiY2FsbG91dCIsICJ2aXN1YWxzIiwgImNhcHRpb25fc3R5bGUiLCAidm9pY2UiXQo=\"],\n[\"ICAgICAgY2FwdGlvbl9zdHlsZToKICAgICAgICBkZXNjcmlwdGlvbjogZmlsbCAoZGVmYXVsdCkgb3IgY3VycmVudDsgb3ZlcnJpZGVzIHRoZSBDQVBUSU9OX1NUWUxFIHZhcmlhYmxlCiAgICAgICAgcmVxdWlyZWQ6IGZhbHNlCg==\", \"ICAgICAgY2FwdGlvbl9zdHlsZToKICAgICAgICBkZXNjcmlwdGlvbjogZmlsbCAoZGVmYXVsdCkgb3IgY3VycmVudDsgb3ZlcnJpZGVzIHRoZSBDQVBUSU9OX1NUWUxFIHZhcmlhYmxlCiAgICAgICAgcmVxdWlyZWQ6IGZhbHNlCiAgICAgIHZvaWNlOgogICAgICAgIGRlc2NyaXB0aW9uOiBHZW1pbmkgVFRTIHZvaWNlIG5hbWUgZm9yIHRoaXMgcmVuZGVyIChvdmVycmlkZXMgR0VNSU5JX1RUU19WT0lDRSkKICAgICAgICByZXF1aXJlZDogZmFsc2UK\"]\n];\nfor (const [o, n] of pairs) { const O = d(o); if (text.split(O).length !== 2) throw new Error(\"anchor not found exactly once: \" + O.slice(0, 50)); text = text.replace(O, d(n)); }\nreturn [{ json: { body: { message: \"render.yml: voice input/payload key for per-pillar TTS voices\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "ef3ab81c-688f-458a-9efd-3aeb51d7ec86",
+      "name": "Put render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "c4407a5b-90e3-411b-b281-a6bc5c71ddc1",
+      "name": "Wait 20s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "webhookId": "f3c2cb71-dc25-4c1a-b435-00a7b722b026"
+    },
+    {
+      "id": "00690564-9ce4-4f30-a554-4c7c34d325f9",
+      "name": "Dispatch voice test",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"ref\":\"main\",\"inputs\":{\"hook\":\"مت مية مرة في ساعة وحدة عشان تخلص إلدن رينغ بعصا خشب\",\"narration\":\"مت مية مرة في ساعة وحدة عشان تخلص إلدن رينغ بعصا خشب. أصعب تحدي في اللعبة مو الزعماء بل سلاحك نفسه. كل ضربة تاخذ عشر ثواني وكل غلطة ترجعك من الصفر. بس لما تنجح تحس إنك أقوى من أي بناء في اللعبة. تقدر تسويها؟\",\"query\":\"Gaming cinematic\",\"slot_id\":\"cap-test-voice-1\",\"callout\":\"عصا خشب ضد مالينيا\",\"visuals\":\"ai\",\"music\":\"asset:gaming\",\"voice\":\"Fenrir\"}}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "5935a83d-a740-4998-9ce7-54505021a1f6",
+      "name": "Wait 230s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "amount": 230,
+        "unit": "seconds"
+      },
+      "webhookId": "87832a9b-80a4-4cb0-92b2-9b839269cec8"
+    },
+    {
+      "id": "a17356a5-f3c7-46dd-bea2-14190411373e",
+      "name": "Latest dispatch run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/runs?event=workflow_dispatch&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "294884d8-f9e3-4e3b-a6b0-b8d6a2143e87",
+      "name": "Pick run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2688,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = ($input.first().json.workflow_runs || [])[0] || {};\nreturn [{ json: { id: r.id, run: r.run_number, status: r.status, conclusion: r.conclusion, sha: (r.head_sha || \"\").slice(0, 7) } }];"
+      }
+    },
+    {
+      "id": "c993ac2e-c853-4d44-94cc-f8d576ab874d",
+      "name": "Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2912,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs/\" + $json.id + \"/jobs\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "6412ba62-7aab-42c3-a7c1-76a925f946f5",
+      "name": "Render job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const js = $input.first().json.jobs || [];\nconst j = js.find(x => x.name === \"render\") || {};\nconst p = js.find(x => x.name === \"publish\") || {};\nreturn [{ json: { job_id: j.id, render: j.conclusion, publish: p.conclusion } }];"
+      }
+    },
+    {
+      "id": "19871093-ea43-46d1-a5bf-8c23964b2bd0",
+      "name": "Log redirect",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3360,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/jobs/\" + $json.job_id + \"/logs\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "d734c986-e27d-4160-8037-d2d5b3cb445a",
+      "name": "Fetch log blob",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3584,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.headers.location }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "74d2ec14-925a-48d7-a09b-7418296fc247",
+      "name": "Extract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = String($input.first().json.data || \"\");\nconst keys = [\"voice=\", \"gemini tts\", \"music bed\", \"visuals ready\", \"alignment:\", \"caption_mode=\", \"visuals_mode=\", \"Traceback\", \"size=\"];\nconst lines = raw.split(\"\\n\").filter(l => keys.some(k => l.toLowerCase().includes(k.toLowerCase())) && !l.includes(\"[36;1m\")).map(l => l.replace(/^\\S+\\s/, \"\").slice(0, 200)).slice(0, 14);\nreturn [{ json: { run: $(\"Pick run\").first().json, jobs: $(\"Render job\").first().json, lines } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Patch render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Put render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put render.sh": {
+      "main": [
+        [
+          {
+            "node": "Wait 5s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5s": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.yml": {
+      "main": [
+        [
+          {
+            "node": "Patch render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch render.yml": {
+      "main": [
+        [
+          {
+            "node": "Put render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put render.yml": {
+      "main": [
+        [
+          {
+            "node": "Wait 20s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 20s": {
+      "main": [
+        [
+          {
+            "node": "Dispatch voice test",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch voice test": {
+      "main": [
+        [
+          {
+            "node": "Wait 230s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 230s": {
+      "main": [
+        [
+          {
+            "node": "Latest dispatch run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest dispatch run": {
+      "main": [
+        [
+          {
+            "node": "Pick run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick run": {
+      "main": [
+        [
+          {
+            "node": "Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jobs": {
+      "main": [
+        [
+          {
+            "node": "Render job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render job": {
+      "main": [
+        [
+          {
+            "node": "Log redirect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log redirect": {
+      "main": [
+        [
+          {
+            "node": "Fetch log blob",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch log blob": {
+      "main": [
+        [
+          {
+            "node": "Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "q22koJxOvK4984eu",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T01:38:48.847Z",
+      "updatedAt": "2026-09-22T01:38:48.847Z"
+    }
+  ],
+  "activeVersion": null
+}

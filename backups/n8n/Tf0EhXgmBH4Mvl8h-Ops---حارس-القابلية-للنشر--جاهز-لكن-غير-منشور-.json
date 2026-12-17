@@ -1,0 +1,222 @@
+{
+  "id": "Tf0EhXgmBH4Mvl8h",
+  "name": "Ops — حارس القابلية للنشر (جاهز لكن غير منشور)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-20T01:14:24.457Z",
+  "updatedAt": "2026-10-01T07:34:26.000Z",
+  "isArchived": true,
+  "versionId": "749d698a-4dea-48d0-be4e-26780bbbdba0",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "0db52f24-00e1-449a-aa66-bec19ad5fa28",
+      "name": "Daily 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "434e5401-85a7-4e62-933e-38b2bd19bfcc",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "7e6eb08b-0913-4b24-95df-30fe27723e7d",
+      "name": "Judge Publishability",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = (v) => String(v == null ? '' : v).trim();\n\nlet rows = [];\ntry { rows = $input.all().map(i => i.json || {}).filter(r => r && t(r.slot_id) !== '' && t(r.slot_id).indexOf('probe-') !== 0); } catch (e) { rows = []; }\nconst reachable = rows.length > 0;\n\n// الشرط يُقرأ من الناشر نفسه (مفتاح publish-rule) لا يُنسخ هنا.\nconst FALLBACK = { statuses: ['Produced', 'Scheduled'], required: ['video_url', 'title_seo', 'pillar'], mustBeEmpty: ['published_url'] };\nlet rule = FALLBACK;\nlet ruleSource = 'fallback';\nlet ruleAgeH = null;\ntry {\n  const row = $('Read Publish Rule').first().json || {};\n  if (row.state_key) {\n    const p = JSON.parse(row.payload || '{}');\n    if (p.rule && Array.isArray(p.rule.statuses) && Array.isArray(p.rule.required)) {\n      rule = p.rule;\n      ruleSource = 'publisher';\n      const ts = new Date(String(row.checked_at || '').replace(' ', 'T') + '+03:00').getTime();\n      if (!isNaN(ts)) { ruleAgeH = Math.round((Date.now() - ts) / 360000) / 10; }\n    }\n  }\n} catch (e) { rule = FALLBACK; ruleSource = 'fallback'; }\n\nconst required = rule.required || FALLBACK.required;\nconst mustBeEmpty = rule.mustBeEmpty || FALLBACK.mustBeEmpty;\nconst statuses = rule.statuses || FALLBACK.statuses;\nconst PRE_RENDER = ['Approved', 'Scripted'];\n// 2026-09-22 (الدور 10، البند 6): المتدني المحجوز لإعادة الرندر يُعدّ منفصلاً — ليس جاهزاً وليس عطلاً.\nconst H = rule.holdDegraded || null;\nconst held = (r) => !!H && ((H.fallbackPillars.indexOf(t(r.pillar)) !== -1 && t(r.visuals_mode) === H.visualsFallback) || t(r.caption_mode) === H.captionFallback) && Number(r.rerender_count || 0) < H.maxRerenders;\n\nconst unpublished = (r) => mustBeEmpty.every(f => t(r[f]) === '');\n\nconst postRender = rows.filter(r => statuses.indexOf(t(r.status)) !== -1 && unpublished(r));\nconst blocked = [];\nconst ready = [];\nconst heldList = [];\nfor (const r of postRender) {\n  const miss = required.filter(f => t(r[f]) === '');\n  if (miss.length) { blocked.push(t(r.slot_id) + ' (' + t(r.status) + ': ' + miss.join(' + ') + ')'); }\n  else if (held(r)) { heldList.push(t(r.slot_id)); }\n  else { ready.push(t(r.slot_id)); }\n}\n\nconst preNeeded = required.filter(f => f !== 'video_url');\nconst preRender = rows.filter(r => PRE_RENDER.indexOf(t(r.status)) !== -1 && unpublished(r));\nconst warn = [];\nfor (const r of preRender) {\n  const miss = preNeeded.filter(f => t(r[f]) === '');\n  if (miss.length) { warn.push(t(r.slot_id) + ' (' + t(r.status) + ': ' + miss.join(' + ') + ')'); }\n}\n\nconst pending = rows.filter(r => t(r.published_url).indexOf('pending-') === 0).map(r => t(r.slot_id));\n\nlet verdict = 'PUBLISHABLE-OK';\nif (!reachable) { verdict = 'PUBLISHABLE-UNREACHABLE'; }\nelse if (blocked.length) { verdict = 'PUBLISHABLE-BLOCKED'; }\nelse if (warn.length) { verdict = 'PUBLISHABLE-WARN'; }\n\nreturn [{ json: {\n  verdict: verdict,\n  scanned: rows.length,\n  readyCount: ready.length,\n  held: heldList.slice(0, 25),\n  heldCount: heldList.length,\n  blocked: blocked.slice(0, 25),\n  blockedCount: blocked.length,\n  warn: warn.slice(0, 25),\n  warnCount: warn.length,\n  pending: pending.slice(0, 10),\n  ruleSource: ruleSource,\n  ruleAgeH: ruleAgeH,\n  rule: rule\n} }];"
+      }
+    },
+    {
+      "id": "1c408fb7-cf6e-4566-aa72-7318553a0ddf",
+      "name": "Write t2-publishable",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-publishable"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-publishable",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ scanned: $json.scanned, ready_for_publisher: $json.readyCount, held_for_rerender: $json.heldCount, held: $json.held, blocked_after_render: $json.blockedCount, blocked: $json.blocked, warn_before_render: $json.warnCount, warn: $json.warn, upload_post_pending: $json.pending, rule_source: $json.ruleSource, rule_age_hours: $json.ruleAgeH, rule: $json.rule, note: $json.ruleSource === 'publisher' ? 'الشرط مقروء من الناشر نفسه — لا انحراف ممكن' : 'الناشر لم ينشر عقده بعد — الحارس يستعمل نسخته الاحتياطية وقد تنحرف', held_note: 'المحجوز = رندر متدنٍ ينتظر إعادة رندر واحدة غداً — سليم، ليس عطلاً', danger: 'PUBLISHABLE-BLOCKED يعني فيديو رُندر فعلاً ولن يراه الناشر أبداً — عطل صامت لا يرفع خطأ' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "30953a85-a2b1-4251-b988-d16f803f9ad2",
+      "name": "Read Publish Rule",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        120,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-rule"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Daily 09:00": {
+      "main": [
+        [
+          {
+            "node": "Read Publish Rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Judge Publishability",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Publishability": {
+      "main": [
+        [
+          {
+            "node": "Write t2-publishable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Publish Rule": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 09:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Tf0EhXgmBH4Mvl8h",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-20T01:14:24.459Z",
+      "updatedAt": "2026-09-20T01:14:24.459Z"
+    }
+  ],
+  "activeVersion": null
+}

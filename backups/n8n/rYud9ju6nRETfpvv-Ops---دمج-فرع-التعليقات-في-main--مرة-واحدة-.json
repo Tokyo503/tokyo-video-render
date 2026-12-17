@@ -1,0 +1,218 @@
+{
+  "id": "rYud9ju6nRETfpvv",
+  "name": "Ops — دمج فرع التعليقات في main (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T02:16:36.518Z",
+  "updatedAt": "2026-09-21T02:18:46.000Z",
+  "isArchived": true,
+  "versionId": "dbbd37e7-857f-4572-ae9f-88468bfd2775",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "4dc0eefd-3ff6-4daa-9041-e517b8da3542",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8b333e35-4917-4822-be9a-2b35139835d2",
+      "name": "Merge branch into main",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/merges",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ base: \"main\", head: \"captions-karaoke\", commit_message: \"Merge captions-karaoke: word-timed karaoke captions (faster-whisper alignment, ASS kf highlight) with weighted-timing fallback; verified on runs #79 (fallback path) and #80 (33/33 words aligned)\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "afa7c983-b704-4700-9b1f-1a095b7b1417",
+      "name": "Delete branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs/heads/captions-karaoke",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5921d6f6-e856-4c05-967b-31984ed3ede6",
+      "name": "Wait 75s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "amount": 75,
+        "unit": "seconds"
+      },
+      "webhookId": "20cd074e-6568-45d7-b3d1-0f4c70467809"
+    },
+    {
+      "id": "48bfc749-982d-43b3-8e80-41c5aca01580",
+      "name": "Workflow Security run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/workflow-security.yml/runs?branch=main&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "5b6a3301-0df8-4520-b41c-9edb376a1b1c",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const m = $(\"Merge branch into main\").first().json;\nconst d = $(\"Delete branch\").first().json;\nconst r = (($input.first().json.workflow_runs) || [])[0] || {};\nreturn [{ json: { merge_status: m.statusCode, merge_sha: m.body && m.body.sha, merge_msg: m.body && m.body.message, delete_status: d.statusCode, security: { status: r.status, conclusion: r.conclusion, head_sha: r.head_sha, created_at: r.created_at, html_url: r.html_url } } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Merge branch into main",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge branch into main": {
+      "main": [
+        [
+          {
+            "node": "Delete branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete branch": {
+      "main": [
+        [
+          {
+            "node": "Wait 75s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 75s": {
+      "main": [
+        [
+          {
+            "node": "Workflow Security run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Security run": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "rYud9ju6nRETfpvv",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T02:16:36.520Z",
+      "updatedAt": "2026-09-21T02:16:36.520Z"
+    }
+  ],
+  "activeVersion": null
+}

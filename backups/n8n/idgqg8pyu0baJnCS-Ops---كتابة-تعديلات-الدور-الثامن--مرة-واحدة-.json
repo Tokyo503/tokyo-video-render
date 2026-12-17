@@ -1,0 +1,294 @@
+{
+  "id": "idgqg8pyu0baJnCS",
+  "name": "Ops — كتابة تعديلات الدور الثامن (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T01:06:40.070Z",
+  "updatedAt": "2026-09-22T17:16:10.000Z",
+  "isArchived": true,
+  "versionId": "ec85b426-9dac-4c26-8d8a-8261dfdf5a10",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "ed1b66cb-a617-419d-b4ef-2266a4cc4ddc",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "584c6e86-1b48-4060-9490-da63256386a4",
+      "name": "Main ref",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/ref/heads/main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ebbda313-fef0-4f95-8a2d-54961efa871e",
+      "name": "Create branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ref: \"refs/heads/round-8\", sha: $json.object.sha }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "39da6a5a-fb35-4523-8698-307507a1f943",
+      "name": "الملفات",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const P = JSON.parse(\"{\\\"render.sh\\\": [{\\\"old\\\": \\\"# Tokyo 503 render engine v4.3 \\u2014 generated stills for anime/games, stock footage otherwise, word-timed karaoke captions\\\\n\\\", \\\"new\\\": \\\"# Tokyo 503 render engine v4.4 \\u2014 generated stills for anime/games, stock footage otherwise, word-timed karaoke captions, pillar music beds\\\\n\\\"}, {\\\"old\\\": \\\"# Optional: MUSIC, TTS_VOICE, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, IMG1..IMG3\\\\n\\\", \\\"new\\\": \\\"# Optional: MUSIC (a repo bed such as assets/music/anime.mp3, or a public https URL), TTS_VOICE, GEMINI_TTS_MODEL, GEMINI_TTS_VOICE, IMG1..IMG3\\\\n\\\"}, {\\\"old\\\": \\\"echo \\\\\\\"::group::Optional background music\\\\\\\"\\\\nHAVE_MUSIC=0\\\\nif [ -n \\\\\\\"${MUSIC:-}\\\\\\\" ] \\\\\\\\\\\\n  && python3 \\\\\\\"$SAFE_DOWNLOADER\\\\\\\" \\\\\\\"$MUSIC\\\\\\\" music.mp3 \\\\\\\\\\\\n       --max-bytes 52428800 --min-bytes 1024 --timeout 60 \\\\\\\\\\\\n  && [ -s music.mp3 ]; then\\\\n  HAVE_MUSIC=1; echo \\\\\\\"music downloaded\\\\\\\"\\\\nelse\\\\n  echo \\\\\\\"no music\\\\\\\"\\\\nfi\\\\necho \\\\\\\"::endgroup::\\\\\\\"\\\\n\\\", \\\"new\\\": \\\"echo \\\\\\\"::group::Optional background music\\\\\\\"\\\\nHAVE_MUSIC=0\\\\n# Two sources: a bed pinned in this repo (assets/music/<pillar>.mp3 \\u2014 no network,\\\\n# license in assets/music/README.md) or a public https URL through safe_download.py.\\\\nif [ -n \\\\\\\"${MUSIC:-}\\\\\\\" ] && [[ \\\\\\\"$MUSIC\\\\\\\" == assets/music/*.mp3 ]] && [[ \\\\\\\"$MUSIC\\\\\\\" != *..* ]] \\\\\\\\\\\\n  && [ -s \\\\\\\"$GITHUB_WORKSPACE/$MUSIC\\\\\\\" ]; then\\\\n  cp \\\\\\\"$GITHUB_WORKSPACE/$MUSIC\\\\\\\" music.mp3\\\\n  HAVE_MUSIC=1; echo \\\\\\\"music bed from repo: $MUSIC\\\\\\\"\\\\nelif [ -n \\\\\\\"${MUSIC:-}\\\\\\\" ] \\\\\\\\\\\\n  && python3 \\\\\\\"$SAFE_DOWNLOADER\\\\\\\" \\\\\\\"$MUSIC\\\\\\\" music.mp3 \\\\\\\\\\\\n       --max-bytes 52428800 --min-bytes 1024 --timeout 60 \\\\\\\\\\\\n  && [ -s music.mp3 ]; then\\\\n  HAVE_MUSIC=1; echo \\\\\\\"music downloaded\\\\\\\"\\\\nelse\\\\n  echo \\\\\\\"no music\\\\\\\"\\\\nfi\\\\nMUSIC_MODE=\\\\\\\"none\\\\\\\"\\\\n[ \\\\\\\"$HAVE_MUSIC\\\\\\\" = \\\\\\\"1\\\\\\\" ] && MUSIC_MODE=\\\\\\\"$(basename \\\\\\\"${MUSIC:-}\\\\\\\" .mp3)\\\\\\\"\\\\necho \\\\\\\"music_mode=${MUSIC_MODE}\\\\\\\"\\\\n[ -n \\\\\\\"${GITHUB_OUTPUT:-}\\\\\\\" ] && echo \\\\\\\"music_mode=${MUSIC_MODE}\\\\\\\" >> \\\\\\\"$GITHUB_OUTPUT\\\\\\\"\\\\necho \\\\\\\"::endgroup::\\\\\\\"\\\\n\\\"}], \\\".github/workflows/render.yml\\\": [{\\\"old\\\": \\\"      visuals:\\\\n        description: Set to ai for generated stills instead of stock footage\\\\n        required: false\\\\n\\\", \\\"new\\\": \\\"      visuals:\\\\n        description: Set to ai for generated stills instead of stock footage\\\\n        required: false\\\\n      caption_style:\\\\n        description: Caption highlight style for this render only \\u2014 fill (default) or current\\\\n        required: false\\\\n\\\"}, {\\\"old\\\": \\\"      visuals_mode: ${{ steps.render.outputs.visuals_mode }}\\\\n    steps:\\\\n\\\", \\\"new\\\": \\\"      visuals_mode: ${{ steps.render.outputs.visuals_mode }}\\\\n      music_mode: ${{ steps.render.outputs.music_mode }}\\\\n    steps:\\\\n\\\"}, {\\\"old\\\": \\\"          CAPTION_STYLE: ${{ vars.CAPTION_STYLE }}\\\\n\\\", \\\"new\\\": \\\"          CAPTION_STYLE: ${{ github.event.client_payload.caption_style || inputs.caption_style || vars.CAPTION_STYLE }}\\\\n\\\"}, {\\\"old\\\": \\\"      VISUALS_MODE: ${{ needs.render.outputs.visuals_mode }}\\\\n    steps:\\\\n\\\", \\\"new\\\": \\\"      VISUALS_MODE: ${{ needs.render.outputs.visuals_mode }}\\\\n      MUSIC_MODE: ${{ needs.render.outputs.music_mode }}\\\\n    steps:\\\\n\\\"}, {\\\"old\\\": \\\"                --notes \\\\\\\"Automated render for $SAFE_SLOT (captions: ${CAPTION_MODE:-unknown}, visuals: ${VISUALS_MODE:-unknown})\\\\\\\" 2> gh_err.txt || true\\\\n\\\", \\\"new\\\": \\\"                --notes \\\\\\\"Automated render for $SAFE_SLOT (captions: ${CAPTION_MODE:-unknown}, visuals: ${VISUALS_MODE:-unknown}, music: ${MUSIC_MODE:-none})\\\\\\\" 2> gh_err.txt || true\\\\n\\\"}, {\\\"old\\\": \\\"            --arg visuals_mode \\\\\\\"${VISUALS_MODE:-unknown}\\\\\\\" \\\\\\\\\\\\n            '{ok:true,event_id:$event_id,video_url:$video_url,thumb_url:$thumb_url,slot_id:$slot_id,record_id:$record_id,duration:$duration,size_mb:$size_mb,run_url:$run_url,caption_mode:$caption_mode,visuals_mode:$visuals_mode}' \\\\\\\\\\\\n\\\", \\\"new\\\": \\\"            --arg visuals_mode \\\\\\\"${VISUALS_MODE:-unknown}\\\\\\\" \\\\\\\\\\\\n            --arg music_mode \\\\\\\"${MUSIC_MODE:-none}\\\\\\\" \\\\\\\\\\\\n            '{ok:true,event_id:$event_id,video_url:$video_url,thumb_url:$thumb_url,slot_id:$slot_id,record_id:$record_id,duration:$duration,size_mb:$size_mb,run_url:$run_url,caption_mode:$caption_mode,visuals_mode:$visuals_mode,music_mode:$music_mode}' \\\\\\\\\\\\n\\\"}], \\\"TOKYO503-REPO-POLICY.md\\\": [{\\\"old\\\": \\\"## Allowed automation\\\\n\\\", \\\"new\\\": \\\"## v10 Render Content Rules (2026-09-21)\\\\n\\\\nEditorial and operational rules added after the generated-visuals rollout. They\\\\napply to every render dispatched by n8n and to anyone editing the pipeline.\\\\n\\\\n```yaml\\\\nrelease: v10-generated-visuals-and-music\\\\ngenerated_visuals:\\\\n  rule: anime and gaming renders never show the work's own footage or stock that\\\\n        depicts it; they use three original Gemini-generated stills that follow\\\\n        the narration (gen_visuals.py), with no trademarked character, logo,\\\\n        franchise title or real person. Gardening keeps real plant footage.\\\\n  dispatch_key: visuals=ai   # set by the n8n dispatcher for Anime/Gaming\\\\n  fallback: any gen_visuals failure exits non-zero and render.sh falls back to\\\\n            stock footage; visuals_mode reports ai | stock-fallback | stock\\\\n  preflight: Ops Preflight checks that a Gemini flash-image model is listed;\\\\n             missing \\u2192 DEGRADED (stock keeps working), never BLOCKED\\\\nn8n_gemini_credential:\\\\n  rule: every Google Gemini node in n8n must carry the explicit\\\\n        \\\\\\\"Google Gemini(PaLM) Api\\\\\\\" credential (tBPfGSFW2kf4TyB5). The built-in\\\\n        Gateway credits cover text models only; a node left on the gateway\\\\n        silently fails on image or preview models (incident 2026-09-21).\\\\nbackground_music:\\\\n  rule: beds live in assets/music/<pillar>.mp3 (Mixkit Free License, see\\\\n        assets/music/README.md); render.sh copies a repo bed without any network\\\\n        call and only routes non-repo values through safe_download.py.\\\\n  dispatch_key: music=assets/music/<pillar>.mp3   # chosen by pillar in n8n\\\\n  mix: volume 0.09 under the loudness-normalised voice, faded in and out\\\\ncaption_style_ab:\\\\n  rule: CAPTION_STYLE may be set per render through the dispatch payload key\\\\n        caption_style (fill | current); the repository variable stays the\\\\n        default. The A/B is armed by the n8n key caption-ab and reported in\\\\n        t2-captionab; no manual change to vars is required.\\\\npublish_order:\\\\n  rule: newest-rendered first on the 11:00 and 16:00 runs so the current look\\\\n        reaches the channel first; the 21:00 run drains the oldest so the\\\\n        July\\u2013August backlog is never starved (LIFO starvation, fixed 2026-09-20).\\\\n```\\\\n\\\\n## Allowed automation\\\\n\\\"}]}\");\nreturn Object.keys(P).map(path => ({ json: { path, patches: P[path] } }));"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "abd6bbb8-ef4d-426b-bf2e-c42f8c607391",
+      "name": "جلب الملف",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.path ? \"https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/\" + $json.path + \"?ref=round-8\" : \"\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "01b8d850-0a3d-4cee-aa65-737c9f9464f3",
+      "name": "تطبيق الرقع",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const f = $('الملفات').item.json; const r = $input.item.json;\nif (r.statusCode !== 200) throw new Error('fetch ' + f.path + ' -> ' + r.statusCode);\nlet text = Buffer.from(r.body.content, 'base64').toString('utf8');\nf.patches.forEach((p, i) => { const n = text.split(p.old).length - 1; if (n !== 1) throw new Error(f.path + ' patch #' + (i+1) + ' matched ' + n + ' times'); text = text.replace(p.old, () => p.new); });\nconst msgs = { 'render.sh': 'render: v4.4 — repo-pinned music beds (assets/music/<pillar>.mp3) without a network call; music_mode output', '.github/workflows/render.yml': 'render.yml: caption_style per dispatch (payload > vars), music_mode surfaced to release notes and the n8n callback', 'TOKYO503-REPO-POLICY.md': 'policy: v10 render content rules — generated visuals, explicit n8n Gemini credential, music beds, caption A/B, publish order' };\nreturn { json: { url: 'https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/' + f.path, body: { message: msgs[f.path] || ('update ' + f.path), content: Buffer.from(text, 'utf8').toString('base64'), sha: r.body.sha, branch: 'round-8' }, path: f.path, bytes: text.length } };"
+      }
+    },
+    {
+      "id": "03f9cc2d-76d2-4f0c-9115-0f59b33882c3",
+      "name": "رفع الملف",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 4000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "44d889b7-9cd4-4e90-8913-a8d347385cf0",
+      "name": "تقرير",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { results: $input.all().map(i => ({ path: (i.json.body && i.json.body.content && i.json.body.content.path) || '', status: i.json.statusCode, sha: i.json.body && i.json.body.commit && i.json.body.commit.sha, err: i.json.body && i.json.body.message })) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Main ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main ref": {
+      "main": [
+        [
+          {
+            "node": "Create branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create branch": {
+      "main": [
+        [
+          {
+            "node": "الملفات",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "الملفات": {
+      "main": [
+        [
+          {
+            "node": "جلب الملف",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "جلب الملف": {
+      "main": [
+        [
+          {
+            "node": "تطبيق الرقع",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تطبيق الرقع": {
+      "main": [
+        [
+          {
+            "node": "رفع الملف",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "رفع الملف": {
+      "main": [
+        [
+          {
+            "node": "تقرير",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "idgqg8pyu0baJnCS",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T01:06:40.072Z",
+      "updatedAt": "2026-09-22T01:06:40.072Z"
+    }
+  ],
+  "activeVersion": null
+}

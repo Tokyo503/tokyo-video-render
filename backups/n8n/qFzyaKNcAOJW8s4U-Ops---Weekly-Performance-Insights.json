@@ -1,0 +1,258 @@
+{
+  "id": "qFzyaKNcAOJW8s4U",
+  "name": "Ops — Weekly Performance Insights",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:15:08.851Z",
+  "updatedAt": "2026-10-01T07:35:52.000Z",
+  "isArchived": true,
+  "versionId": "25cc574a-21bc-4156-91c2-d9ad06dd47a3",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "741ffb5b-a488-4d6a-bb63-78117b516d41",
+      "name": "Weekly Mon 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2f202e6d-1f8a-43a0-8f77-eb531f5c29f0",
+      "name": "Build Data Block",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = function (v) { return String(v == null ? '' : v); };\nconst MIN_SAMPLE = 30; // نفس عتبة حلقة التعلّم — لا توصيات من عيّنة أصغر\n\n// المصدر صار جدول slots في n8n — لا نداء Airtable.\nlet all = [];\ntry { all = $input.all().map(function (i) { return i.json || {}; }).filter(function (r) { return r && t(r.slot_id).trim() !== ''; }); } catch (e) { all = []; }\nconst reachable = all.length > 0;\n\nconst recs = all.filter(function (r) {\n  if (t(r.slot_id).indexOf('probe-') === 0) { return false; }\n  if (t(r.status) !== 'Published') { return false; }\n  const yt = Number(r.views || 0);\n  const tt = Number(r.tiktok_views || 0);\n  return yt > 0 || tt > 0;\n});\n\n// حقول Retention/Saves/Shares لم توجد قطّ في البيانات — كانت تُطبع شرطات فارغة في كل سطر.\n// حلّت محلها مقاييس تيك توك الحقيقية الموجودة فعلاً في الجدول.\nconst lines = recs.map(function (r) {\n  return 'الركيزة ' + (t(r.pillar) || '-') +\n    ' | الصيغة ' + (t(r.format) || '-') +\n    ' | مشاهدات يوتيوب ' + (r.views != null ? r.views : '-') +\n    ' | مشاهدات تيك توك ' + (r.tiktok_views != null ? r.tiktok_views : '-') +\n    ' | احتفاظ ثانية 3 ' + (r.tiktok_hold3 != null ? r.tiktok_hold3 : '-') +\n    ' | متوسط المشاهدة ' + (r.tiktok_avg_watch != null ? r.tiktok_avg_watch : '-') +\n    ' | الخطّاف: ' + (t(r.hook).replace(/\\s+/g, ' ').slice(0, 120) || '-');\n}).join('\\n');\n\nconst enough = recs.length >= MIN_SAMPLE && lines.length > 120;\n\nreturn [{ json: { reachable: reachable, sample: recs.length, minSample: MIN_SAMPLE, blockLength: lines.length, enough: enough, block: lines } }];"
+      }
+    },
+    {
+      "id": "3c162fb0-a8ca-49f7-8670-6cbbeda3559a",
+      "name": "Analyse Performance",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت محلّل أداء محتوى لقناة خليجية (Gaming/Anime/Gardening). حلّل هذه الفيديوهات المنشورة: أي ركيزة/صيغة/نوع خطّاف يحقق أعلى مشاهدات واحتفاظ؟ أعطِ 3 توصيات عملية موجزة بالعربي لتحسين المحتوى القادم.\n\nتيك توك هي المنصة الأساسية للقناة، فإذا وجدت مشاهدات تيك توك فهي الإشارة الأولى ويوتيوب ثانوي، وسمّ المنصة صراحةً عند كل رقم تذكره. شرطة (-) تعني أن المقياس لم يُسحب بعد، لا أنه صفر — لا تدخلها في متوسط ولا تبنِ عليها حكماً.\n\nاعتمد فقط على البيانات المرفقة، ولا تفترض أي شيء غير موجود فيها.\n\nالبيانات:\n{{ $json.block }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "ee64425d-15e1-4c40-880c-8b0f68d582e2",
+      "name": "Judge Analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst prep = j('Build Data Block');\nlet text = '';\ntry { text = String(j('Analyse Performance').content.parts[0].text || '').trim(); } catch (e) { text = ''; }\n\nlet verdict = 'ANALYST-OK';\nlet insight = text;\nif (!prep.reachable) { verdict = 'ANALYST-UNREACHABLE'; insight = ''; }\nelse if (!prep.enough) {\n  // عيّنة صغيرة ليست عطلاً، لكنها لا تسمح بتوصية — ونكتب ذلك صراحة فوق أي توصية قديمة.\n  verdict = 'ANALYST-IDLE';\n  insight = 'العيّنة ' + prep.sample + ' من ' + prep.minSample + ' اللازمة. لا توصيات قبل الوصول للعتبة — فيديو واحد ناجح في عيّنة صغيرة ضجيج لا نمط. الاستراتيجية باقية على 50/30/20.';\n}\nelse if (text.length <= 40) { verdict = 'ANALYST-DEGRADED'; }\n\nconst valid = verdict === 'ANALYST-OK' || verdict === 'ANALYST-IDLE';\n\nreturn [{ json: { verdict, valid, sample: prep.sample, blockLength: prep.blockLength, outputLength: insight.length, insight } }];"
+      }
+    },
+    {
+      "id": "d713a2c9-f2a3-4416-9902-ec1424fa4f5e",
+      "name": "Write t2-analyst",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-analyst"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-analyst",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ sample: $json.sample, min_sample: 30, store: 'n8n:slots', block_length: $json.blockLength, output_length: $json.outputLength, insight: String($json.insight || '').slice(0, 900), note: 'ANALYST-IDLE = العيّنة دون 30 فلا توصيات، وهذا ليس عطلاً. الرؤية محفوظة هنا أيضاً فلا تضيع إن تعذّرت الكتابة في Airtable' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "6d60372e-2ef3-40d6-a7e0-a57d21f85884",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Build Data Block": {
+      "main": [
+        [
+          {
+            "node": "Analyse Performance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyse Performance": {
+      "main": [
+        [
+          {
+            "node": "Judge Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Analysis": {
+      "main": [
+        [
+          {
+            "node": "Write t2-analyst",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Mon 06:00": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Build Data Block",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Mon 06:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "qFzyaKNcAOJW8s4U",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:15:08.853Z",
+      "updatedAt": "2026-09-12T03:15:08.853Z"
+    }
+  ],
+  "activeVersion": null
+}

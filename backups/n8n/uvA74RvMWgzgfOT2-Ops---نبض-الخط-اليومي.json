@@ -1,0 +1,196 @@
+{
+  "id": "uvA74RvMWgzgfOT2",
+  "name": "Ops — نبض الخط اليومي",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T02:54:36.806Z",
+  "updatedAt": "2026-10-01T07:34:02.000Z",
+  "isArchived": true,
+  "versionId": "2acb0755-2b27-48fe-adc8-0d5259599787",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "07f459f1-27ff-48a8-9c8f-0abf89a610d4",
+      "name": "Every 2d 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "0 6 */2 * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5c50cad9-73e0-438c-a26e-3b5a2385a33d",
+      "name": "Count Stages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// يقرأ من لقطة Slots (04:00) بدل نداء Airtable خاص.\n// النداء القديم كان صفحة واحدة بـ100 سجل بلا ترقيم، وغير المنشور أكثر من ذلك — فكان العدّ يُبتر بصمت. اللقطة تحمل الجدول كاملاً.\nconst row = $input.first() ? $input.first().json : null;\nlet snap = null;\ntry { snap = JSON.parse((row && row.payload) || 'null'); } catch (e) { snap = null; }\nconst reachable = !!(snap && Array.isArray(snap.slots));\nconst all = reachable ? snap.slots : [];\nconst ageH = (() => { if (!snap || !snap.taken_at) return null; const t = new Date(String(snap.taken_at).replace(' ', 'T') + '+03:00').getTime(); return isNaN(t) ? null : (Date.now() - t) / 3600000; })();\nconst stale = ageH === null || ageH > 30;\n\nconst unpublished = all.filter(s => s.st !== 'Published');\nconst c = st => unpublished.filter(s => s.st === st).length;\n\nconst idea = c('Idea');\nconst scripted = c('Scripted');\nconst approved = c('Approved');\nconst produced = c('Produced');\nconst scheduled = c('Scheduled');\nconst stock = scripted + approved;\nconst total = unpublished.length;\n\n// بوابة الضغط العكسي: الكاتب يتوقف عمداً عند 30 في المخزون.\nconst verdict = !reachable ? 'PULSE-FAIL' : (stale ? 'PULSE-SNAPSHOT-STALE' : (stock >= 30 ? 'WRITER-GATE-CLOSED' : 'PULSE-OK'));\n\nreturn [{ json: { idea, scripted, approved, produced, scheduled, stock, total, truncated: false, reachable, verdict, scanned: all.length, snapshotAgeHours: ageH === null ? null : Math.round(ageH * 10) / 10 } }];"
+      }
+    },
+    {
+      "id": "b12d949f-805c-42b7-83cd-33e627ea3fed",
+      "name": "Write t2-pulse",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-pulse"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-pulse",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ idea: $json.idea, scripted: $json.scripted, approved: $json.approved, produced: $json.produced, scheduled: $json.scheduled, stock: $json.stock, gate: \"30\", unpublished: $json.total, scanned: $json.scanned, snapshot_age_hours: $json.snapshotAgeHours, source: 'slots-snapshot' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "a20ac6b9-06db-496c-b1b1-1191cc47be97",
+      "name": "Read Snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      }
+    }
+  ],
+  "connections": {
+    "Count Stages": {
+      "main": [
+        [
+          {
+            "node": "Write t2-pulse",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 2d 06:00": {
+      "main": [
+        [
+          {
+            "node": "Read Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Count Stages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 06:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Every 2d 06:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "uvA74RvMWgzgfOT2",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T02:54:36.808Z",
+      "updatedAt": "2026-09-12T02:54:36.808Z"
+    }
+  ],
+  "activeVersion": null
+}

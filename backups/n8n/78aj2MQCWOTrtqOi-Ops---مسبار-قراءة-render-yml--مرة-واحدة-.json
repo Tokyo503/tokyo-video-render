@@ -1,0 +1,251 @@
+{
+  "id": "78aj2MQCWOTrtqOi",
+  "name": "Ops — مسبار قراءة render.yml (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-20T21:37:04.803Z",
+  "updatedAt": "2026-09-22T17:15:56.000Z",
+  "isArchived": true,
+  "versionId": "87b4befc-1fed-44f5-8d02-fee266b374d6",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "a6e16a73-c686-4c60-b7c3-506eb30d0927",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a40e9e8a-4ea5-4a2a-9c2a-eda9fc029781",
+      "name": "Fetch render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs/heads/round-8",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "parameters": {},
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "2f9ca4d7-7edc-44d7-b797-b5ac4b2c7406",
+      "name": "Decode",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { ok: true } }];"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f0852bfa-21a4-47b5-89b5-5fbf414b39f1",
+      "name": "List Root",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "09e6ea8a-3f87-4315-9f7f-dfc04c54473b",
+      "name": "List Names",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all().map(i => i.json);\nreturn [{ json: { files: items.map(i => i.name) } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "089c3fc5-d4ec-414c-b2be-179aa1ee156e",
+      "name": "Fetch arabize.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        400
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "url": "https://api.github.com/rate_limit"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "252cf1dd-d618-4897-96a4-3411359813f0",
+      "name": "Decode arabize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        400
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ok: true } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4f436950-d8bf-4e27-ae78-fd3c773402d1",
+      "name": "List Workflows Dir",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        600
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/branches?per_page=20"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.sh",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "List Root",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch arabize.sh",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "List Workflows Dir",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Decode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Root": {
+      "main": [
+        [
+          {
+            "node": "List Names",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch arabize.sh": {
+      "main": [
+        [
+          {
+            "node": "Decode arabize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "78aj2MQCWOTrtqOi",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-20T21:37:04.805Z",
+      "updatedAt": "2026-09-20T21:37:04.805Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,167 @@
+{
+  "id": "A5jmHRu3qVvrOoUR",
+  "name": "Ops — إصلاح align_words على الفرع (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T02:12:50.019Z",
+  "updatedAt": "2026-09-21T02:18:41.000Z",
+  "isArchived": true,
+  "versionId": "31c2bfbb-0314-4e7e-824b-5621f828dd80",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "09ff13a0-7472-41ff-9150-a5528c00a3ed",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a7ddcd60-5e9f-4ffe-9bf9-7ad94c3a715b",
+      "name": "Fetch align_words.py",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/align_words.py?ref=captions-karaoke",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "23cb8802-9f6f-4484-98a6-6dfeb719429a",
+      "name": "Patch empty env default",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json;\nlet text = d(b.content);\nconst O = d(\"TU9ERUwgPSBvcy5lbnZpcm9uLmdldCgiQUxJR05fTU9ERUwiLCAic21hbGwiKQpERVZJQ0UgPSBvcy5lbnZpcm9uLmdldCgiQUxJR05fREVWSUNFIiwgImNwdSIpCkNPTVBVVEUgPSBvcy5lbnZpcm9uLmdldCgiQUxJR05fQ09NUFVURSIsICJpbnQ4IikKTUlOX01BVENIX1JBVElPID0gZmxvYXQob3MuZW52aXJvbi5nZXQoIkFMSUdOX01JTl9NQVRDSCIsICIwLjU1IikpCg==\");\nconst N = d(\"IyBgb3JgIHJhdGhlciB0aGFuIGEgZGVmYXVsdCBhcmc6IGFuIHVuc2V0IEdpdEh1YiByZXBvIHZhcmlhYmxlIGFycml2ZXMgYXMgIiIuCk1PREVMID0gb3MuZW52aXJvbi5nZXQoIkFMSUdOX01PREVMIikgb3IgInNtYWxsIgpERVZJQ0UgPSBvcy5lbnZpcm9uLmdldCgiQUxJR05fREVWSUNFIikgb3IgImNwdSIKQ09NUFVURSA9IG9zLmVudmlyb24uZ2V0KCJBTElHTl9DT01QVVRFIikgb3IgImludDgiCk1JTl9NQVRDSF9SQVRJTyA9IGZsb2F0KG9zLmVudmlyb24uZ2V0KCJBTElHTl9NSU5fTUFUQ0giKSBvciAiMC41NSIpCg==\");\nif (text.split(O).length !== 2) throw new Error(\"anchor not found exactly once (already patched?)\");\ntext = text.replace(O, N);\nreturn [{ json: { body: { message: \"align_words: treat empty ALIGN_* env vars as unset (unset repo variables arrive as \\\"\\\")\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"captions-karaoke\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "62692a9e-d91b-4527-8f9c-0fe323188be3",
+      "name": "Put align_words.py",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/align_words.py",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "a2751db8-11ab-4895-adec-0d1939422a54",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json;\nreturn [{ json: { commit: r.commit && r.commit.sha, file_sha: r.content && r.content.sha } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fetch align_words.py",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch align_words.py": {
+      "main": [
+        [
+          {
+            "node": "Patch empty env default",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch empty env default": {
+      "main": [
+        [
+          {
+            "node": "Put align_words.py",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put align_words.py": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "A5jmHRu3qVvrOoUR",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T02:12:50.021Z",
+      "updatedAt": "2026-09-21T02:12:50.021Z"
+    }
+  ],
+  "activeVersion": null
+}

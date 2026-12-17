@@ -1,0 +1,234 @@
+{
+  "id": "WdUw3W4lCSckCUFF",
+  "name": "Ops — حارس نسبة بوابة الهوية",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:40:45.311Z",
+  "updatedAt": "2026-10-01T07:36:51.000Z",
+  "isArchived": true,
+  "versionId": "9ececc65-5404-4ae9-9991-14b4b3030c21",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "ee440893-2bb1-4065-8770-b9aca7515a17",
+      "name": "Weekly Mon 06:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "477c9219-600b-40b6-ba62-f80ce98c1dd4",
+      "name": "Passed Folder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files?pageSize=1000&fields=files(id)&q={{ encodeURIComponent(\"'1TSAhK2yNZU0t6YXM1DwBcIdVCJ_dduv_' in parents and trashed = false and createdTime > '\" + $now.minus({ days: 30 }).toFormat(\"yyyy-MM-dd\") + \"T00:00:00'\") }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "07e70075-8873-46db-bd13-67a4529f9e55",
+      "name": "Rejected Folder",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files?pageSize=1000&fields=files(id)&q={{ encodeURIComponent(\"'1TAVnaVcW97ZGSZmXQTMicgiiYaXa0eW2' in parents and trashed = false and createdTime > '\" + $now.minus({ days: 30 }).toFormat(\"yyyy-MM-dd\") + \"T00:00:00'\") }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "61f92a99-35c2-4d77-b11a-42a987d280a4",
+      "name": "Judge Gate Ratio",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst p = j('Passed Folder');\nconst r = j('Rejected Folder');\nconst pOk = Array.isArray(p.files);\nconst rOk = Array.isArray(r.files);\n\nconst passed = pOk ? p.files.length : null;\nconst rejected = rOk ? r.files.length : null;\nconst total = (pOk && rOk) ? (passed + rejected) : null;\nconst rejectRate = (total && total > 0) ? Math.round(100 * rejected / total) : 0;\n\n// شرط العينة: أكثر من 4 ملفات. رفض 100% على ملفين لا يعني شيئاً.\nlet verdict;\nif (!pOk || !rOk) { verdict = 'GATE-UNREACHABLE'; }\nelse if (total === 0) { verdict = 'GATE-IDLE'; }\nelse if (total > 4 && rejectRate > 89) { verdict = 'GATE-SUSPECT'; }\nelse { verdict = 'GATE-OK'; }\n\nreturn [{ json: { verdict, passed, rejected, total, rejectRate } }];"
+      }
+    },
+    {
+      "id": "3372a582-5e06-4ba6-a63e-f0e8b549390e",
+      "name": "Write t2-gate",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-gate"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-gate",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ passed: $json.passed, rejected: $json.rejected, total: $json.total, reject_rate: $json.rejectRate, window_days: 30, rule: \"رفض فوق 89% على عينة أكبر من 4 يعني غالباً عطلاً في منطق الفلتر لا في المحتوى\", why: \"زناد التعريب ينجح تقنياً ولا يظهر في أي عدّاد أخطاء — ولذلك هذا الحارس\", note: \"GATE-IDLE يعني لا ملفات جديدة في المجلدين خلال 30 يوماً\" }) }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Mon 06:30": {
+      "main": [
+        [
+          {
+            "node": "Passed Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Passed Folder": {
+      "main": [
+        [
+          {
+            "node": "Rejected Folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected Folder": {
+      "main": [
+        [
+          {
+            "node": "Judge Gate Ratio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Gate Ratio": {
+      "main": [
+        [
+          {
+            "node": "Write t2-gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Mon 06:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "WdUw3W4lCSckCUFF",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:40:45.312Z",
+      "updatedAt": "2026-09-12T03:40:45.312Z"
+    }
+  ],
+  "activeVersion": null
+}

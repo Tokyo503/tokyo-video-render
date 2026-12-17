@@ -1,0 +1,312 @@
+{
+  "id": "X5eOcVIgLcUEPKWv",
+  "name": "Ops — دمج فرع المرئيات المولّدة في main (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T20:17:26.552Z",
+  "updatedAt": "2026-09-21T20:19:23.000Z",
+  "isArchived": true,
+  "versionId": "51a0247e-5436-4b75-ae53-b8fe34ceba72",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "3ca11f95-345d-4aaa-86d5-92b7d22b94ce",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1d0a13e4-31cc-40b3-b212-8254f07c0579",
+      "name": "Fetch gen_visuals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/gen_visuals.py?ref=ai-visuals",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "1bdaac0e-923a-44d9-a619-725a3d17c0a2",
+      "name": "Prefer full flash over lite",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $input.first().json; let text = Buffer.from(b.content, \"base64\").toString(\"utf8\");\nconst O = '        rank = (float(ver.group(1)) if ver else 0.0, 1 if \"flash\" in name else 0, 0 if \"preview\" in name else 1)\\n';\nconst N = '        # newest version first; flash over pro (speed); full over lite (quality); stable over preview\\n        rank = (float(ver.group(1)) if ver else 0.0, 1 if \"flash\" in name else 0, 0 if \"lite\" in name else 1, 0 if \"preview\" in name else 1)\\n';\nif (text.split(O).length !== 2) throw new Error(\"rank line not found exactly once\");\ntext = text.replace(O, N);\nreturn [{ json: { body: { message: \"gen_visuals: prefer the full flash image model over the lite one (test #86 picked gemini-3.1-flash-lite-image first)\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"ai-visuals\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "3cf421b4-fcae-4f0c-8cd0-d0cae09817d9",
+      "name": "Put gen_visuals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/gen_visuals.py",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "b3f81918-3575-4373-a4d7-e18ae6cfcbed",
+      "name": "Merge into main",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/merges",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"base\":\"main\",\"head\":\"ai-visuals\",\"commit_message\":\"Merge ai-visuals: VISUALS=ai renders three original Gemini-generated stills that follow the script (anime/games never show the work itself); stock footage remains the fallback. Verified on run #86 (3 stills in 19s, 57/57 words aligned)\"}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "2debee78-2302-4da0-8af7-ed555297d767",
+      "name": "Delete branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs/heads/ai-visuals",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "acb49be2-7495-4f38-b24b-72b5b05670c5",
+      "name": "Wait 80s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "amount": 80,
+        "unit": "seconds"
+      },
+      "webhookId": "84b711a0-f3c6-4624-abcc-89a7427dea88"
+    },
+    {
+      "id": "11357bf9-b255-42ae-9ec8-8b6d45410766",
+      "name": "Workflow Security run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/workflow-security.yml/runs?branch=main&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "89893627-a8f3-45b3-833d-6729681a2d51",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const m = $(\"Merge into main\").first().json;\nconst d = $(\"Delete branch\").first().json;\nconst s = (($input.first().json.workflow_runs) || [])[0] || {};\nreturn [{ json: { rank_fix: ($(\"Put gen_visuals\").first().json.commit || {}).sha, merge_status: m.statusCode, merge_sha: m.body && m.body.sha, delete_branch: d.statusCode, security: { status: s.status, conclusion: s.conclusion, head_sha: s.head_sha } } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fetch gen_visuals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch gen_visuals": {
+      "main": [
+        [
+          {
+            "node": "Prefer full flash over lite",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prefer full flash over lite": {
+      "main": [
+        [
+          {
+            "node": "Put gen_visuals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put gen_visuals": {
+      "main": [
+        [
+          {
+            "node": "Merge into main",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge into main": {
+      "main": [
+        [
+          {
+            "node": "Delete branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete branch": {
+      "main": [
+        [
+          {
+            "node": "Wait 80s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 80s": {
+      "main": [
+        [
+          {
+            "node": "Workflow Security run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Security run": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "X5eOcVIgLcUEPKWv",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T20:17:26.556Z",
+      "updatedAt": "2026-09-21T20:17:26.556Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,478 @@
+{
+  "id": "aB18prdLUT2GW2m6",
+  "name": "Content — مدخل Obsidian (فكرة → سلوت)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T22:38:15.687Z",
+  "updatedAt": "2026-10-01T07:36:18.000Z",
+  "isArchived": true,
+  "versionId": "75b09210-6c92-493c-b31f-f68304ce6f46",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "8141bef3-739f-44b5-8581-81418277822a",
+      "name": "Every 2h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 */2 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c979634d-9bc6-445c-bbab-cdf6edf5bd69",
+      "name": "Read Processed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "obsidian-inbox"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "19b3f929-0d2a-4852-a9fc-0a46359a337f",
+      "name": "List Inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/Tokyo503/contents/vault/00-Inbox",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "7e63c0ea-6b49-4557-b88d-4834df97228b",
+      "name": "Pick New Notes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// مدخل Obsidian: أي ملف .md في vault/00-Inbox لم يُعالج (بحسب sha) يُقرأ. المعالجة تتطلب type: idea في الـ frontmatter.\n// الرابط من GitHub نفسه (مرمّز مسبقاً) حتى تعمل الأسماء العربية.\nlet seen = []; try { seen = JSON.parse(($('Read Processed').first().json || {}).payload || '{}').shas || []; } catch (e) { seen = []; }\nconst seenSet = new Set(seen);\nconst files = $input.all().map(i => i.json || {}).filter(f => f.type === 'file' && /\\.md$/i.test(String(f.name || '')) && f.sha && !seenSet.has(f.sha));\nreturn files.slice(0, 10).map(f => ({ json: { path: f.path, sha: f.sha, name: f.name, url: String(f.url || '').split('?')[0] } }));"
+      }
+    },
+    {
+      "id": "1ed18ce5-5197-432e-9b1e-49c76cac1a3e",
+      "name": "Read Note",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "a10eaac6-e6b0-45ee-8e80-24e62517b351",
+      "name": "Parse Ideas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// يحوّل الملاحظة إلى سلوت Idea. الشروط: frontmatter فيه type: idea (أو النوع: فكرة) وليس status: processed.\n// الخطّاف = hook: أو أول عنوان (#) أو أول سطر. الركيزة من pillar: (Gaming/Anime/Gardening أو بالعربي)، المنصة من platform: (افتراضي TikTok)، باقي النص = production_brief.\nconst t = v => String(v == null ? '' : v).trim();\nconst now = Date.now();\nconst stamp = new Date(now + 3 * 3600000).toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\\d{4})(\\d{2})(\\d{2})(\\d{4})$/, '$1-$2-$3-$4');\nconst month = new Date(now + 3 * 3600000).toISOString().slice(0, 7);\nconst PILLAR = { gaming: 'Gaming', anime: 'Anime', gardening: 'Gardening', 'ألعاب': 'Gaming', 'العاب': 'Gaming', 'أنمي': 'Anime', 'انمي': 'Anime', 'زراعة': 'Gardening', 'الزراعة': 'Gardening' };\nconst out = [];\nlet n = 0;\nfor (const i of $input.all()) {\n  const f = i.json || {};\n  if (!f.content) continue;\n  const text = Buffer.from(String(f.content), 'base64').toString('utf8');\n  const m = text.match(/^---\\n([\\s\\S]*?)\\n---\\n?([\\s\\S]*)$/);\n  const fm = {}; let body = text;\n  if (m) { m[1].split('\\n').forEach(l => { const k = l.match(/^([A-Za-z_\\u0600-\\u06FF]+):\\s*(.*)$/); if (k) fm[k[1].toLowerCase()] = t(k[2]).replace(/^[\"']|[\"']$/g, ''); }); body = m[2]; }\n  const isIdea = /^idea$/i.test(t(fm.type)) || /^فكرة$/.test(t(fm.type)) || /^فكرة$/.test(t(fm['النوع']));\n  const processed = /^processed$/i.test(t(fm.status)) || /^(معالج|معالجة)$/.test(t(fm.status));\n  if (!isIdea || processed) { out.push({ json: { skip: true, sha: f.sha, path: f.path, reason: !isIdea ? 'not-idea' : 'processed' } }); continue; }\n  const lines = body.split('\\n').map(l => l.trim()).filter(Boolean);\n  const heading = lines.find(l => /^#/.test(l));\n  const hook = t(fm.hook || fm['الخطاف'] || fm['الخطّاف'] || (heading ? heading.replace(/^#+\\s*/, '') : lines[0] || t(f.name).replace(/\\.md$/i, ''))).slice(0, 200);\n  if (hook.length < 8) { out.push({ json: { skip: true, sha: f.sha, path: f.path, reason: 'hook-too-short' } }); continue; }\n  const pk = t(fm.pillar || fm['الركيزة']);\n  const pillar = PILLAR[pk.toLowerCase()] || PILLAR[pk] || 'Gaming';\n  const platform = /youtube|يوتيوب/i.test(t(fm.platform || fm['المنصة'])) ? 'YouTube' : 'TikTok';\n  const brief = lines.filter(l => l !== heading).join('\\n').slice(0, 4000);\n  n += 1;\n  const slotId = stamp + '-' + (platform === 'YouTube' ? 'YT' : 'TT') + '-O' + n;\n  const at = new Date(now + 3 * 3600000).toISOString().slice(0, 16).replace('T', ' ');\n  const stamped = (m ? '---\\n' + m[1].replace(/\\nstatus:.*$/m, '') + '\\nstatus: processed\\nslot: \"' + slotId + '\"\\nprocessed_at: ' + at + '\\n---\\n' : '---\\ntype: idea\\nstatus: processed\\nslot: \"' + slotId + '\"\\nprocessed_at: ' + at + '\\n---\\n') + body;\n  out.push({ json: { skip: false, sha: f.sha, path: f.path, slotId, hook, pillar, platform, brief, month, stamped } });\n}\nreturn out;"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d1ce426f-5600-4f74-bd61-f2d276665577",
+      "name": "Merge Processed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "let seen = []; try { seen = JSON.parse(($('Read Processed').first().json || {}).payload || '{}').shas || []; } catch (e) { seen = []; }\nconst all = $input.all().map(i => i.json || {}).filter(x => x && x.sha);\nconst ideas = all.filter(x => x.skip === false);\n// كل ملف قُرئ يُسجَّل (فكرة أو لا) حتى لا يُعاد كل ساعتين؛ تعديل الملف (sha جديد) يعيد قراءته.\nconst shas = Array.from(new Set(seen.concat(all.map(x => x.sha)))).slice(-500);\nreturn [{ json: { ideas, verdict: ideas.length ? 'INBOX-OK' : 'INBOX-IDLE', payload: JSON.stringify({ shas, last_run: new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 16).replace('T', ' '), created: ideas.map(x => x.slotId + ' ← ' + x.path), note: 'مدخل Obsidian: ملاحظات 00-Inbox بـ type: idea تصير سلوتات Idea' }) } }];"
+      }
+    },
+    {
+      "id": "c0beb369-fcf5-497a-b298-dbf55cdd972d",
+      "name": "Write obsidian-inbox",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "obsidian-inbox"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "obsidian-inbox",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "no",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "99dcecd9-4172-4ef1-a930-ad76b48173c5",
+      "name": "Split Ideas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return ($('Merge Processed').first().json.ideas || []).map(x => ({ json: x }));"
+      }
+    },
+    {
+      "id": "45664daf-d123-47d4-a28e-7953b95df420",
+      "name": "Create Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Idea",
+            "pillar": "={{ $json.pillar }}",
+            "platform": "={{ $json.platform }}",
+            "format": "short",
+            "hook": "={{ $json.hook }}",
+            "production_brief": "={{ 'من Obsidian: ' + $json.path + '\\n\\n' + $json.brief }}",
+            "month": "={{ $json.month }}",
+            "owner": "unclaimed",
+            "updated_by": "n8n:obsidian-inbox",
+            "version": 1,
+            "dirty": true,
+            "needs_text_backfill": false
+          }
+        }
+      }
+    },
+    {
+      "id": "7f5e4856-aca4-4a2f-8f42-7450f6610342",
+      "name": "Stamp Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const p = $('Split Ideas').item.json;\nreturn { json: { path: p.path, content: p.stamped, message: '[n8n] idea → slot ' + p.slotId } };"
+      }
+    },
+    {
+      "id": "298b2109-0543-4acc-be4e-8ea56fff3874",
+      "name": "Stamp Note in Obsidian",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2464,
+        0
+      ],
+      "parameters": {
+        "mode": "once",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "PWF2ZN2NFt3e2DsJ"
+        },
+        "workflowInputs": {
+          "mappingMode": "passThrough",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Every 2h": {
+      "main": [
+        [
+          {
+            "node": "Read Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Processed": {
+      "main": [
+        [
+          {
+            "node": "List Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Inbox": {
+      "main": [
+        [
+          {
+            "node": "Pick New Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick New Notes": {
+      "main": [
+        [
+          {
+            "node": "Read Note",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Note": {
+      "main": [
+        [
+          {
+            "node": "Parse Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Ideas": {
+      "main": [
+        [
+          {
+            "node": "Merge Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Processed": {
+      "main": [
+        [
+          {
+            "node": "Write obsidian-inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write obsidian-inbox": {
+      "main": [
+        [
+          {
+            "node": "Split Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Ideas": {
+      "main": [
+        [
+          {
+            "node": "Create Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Slot": {
+      "main": [
+        [
+          {
+            "node": "Stamp Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stamp Payload": {
+      "main": [
+        [
+          {
+            "node": "Stamp Note in Obsidian",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Every 2h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "aB18prdLUT2GW2m6",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T22:38:15.690Z",
+      "updatedAt": "2026-09-23T22:38:15.690Z"
+    }
+  ],
+  "activeVersion": null
+}

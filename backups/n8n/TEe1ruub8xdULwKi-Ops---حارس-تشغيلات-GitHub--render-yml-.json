@@ -1,0 +1,187 @@
+{
+  "id": "TEe1ruub8xdULwKi",
+  "name": "Ops — حارس تشغيلات GitHub (render.yml)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:35:00.724Z",
+  "updatedAt": "2026-10-01T07:33:52.000Z",
+  "isArchived": true,
+  "versionId": "aa612b9a-5762-4726-b833-beb825f7e1f6",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "637c79a9-3c49-4f7b-990a-1836ad71bdeb",
+      "name": "Every 6h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "31558d92-8a80-4784-bc15-3850d85239c2",
+      "name": "Last Render Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/runs?per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c6261c4d-0b34-48d2-b961-cce92d23d7bc",
+      "name": "Judge Last Run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst res = j('Last Render Run');\nconst runs = Array.isArray(res.workflow_runs) ? res.workflow_runs : null;\nconst reachable = runs !== null;\nconst run = (runs && runs.length > 0) ? runs[0] : null;\n\n// شرط الحداثة 26 ساعة: يمنع تكرار إنذار تاريخي مجمّد بعد توقف الخط.\nlet fresh = false;\nlet ageHours = null;\nif (run && run.created_at) {\n  const t = new Date(run.created_at).getTime();\n  if (!isNaN(t)) {\n    ageHours = (Date.now() - t) / 3600000;\n    fresh = ageHours <= 26;\n  }\n}\n\nlet verdict;\nif (!reachable) { verdict = 'RENDER-UNREACHABLE'; }\nelse if (!run) { verdict = 'RENDER-NO-RUNS'; }\nelse if (run.conclusion === 'failure' && fresh) { verdict = 'RENDER-FAIL'; }\nelse { verdict = 'RENDER-OK'; }\n\nreturn [{ json: {\n  verdict,\n  run: run ? run.run_number : null,\n  conclusion: run ? run.conclusion : null,\n  createdAt: run ? run.created_at : null,\n  ageHours: ageHours === null ? null : Math.round(ageHours),\n  freshness: fresh ? 'FRESH' : 'STALE',\n  url: run ? run.html_url : ''\n} }];"
+      }
+    },
+    {
+      "id": "ed506826-6cee-4995-90ae-cacaf4d1e55d",
+      "name": "Write t2-render",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-render"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-render",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ run: $json.run, conclusion: $json.conclusion, created_at: $json.createdAt, age_hours: $json.ageHours, freshness: $json.freshness, note: \"الإنذار مشروط بأن يكون الفشل خلال 26 ساعة — فشل قديم مجمّد لا يُنذر. عند الفشل يبقى السلوت Scripted ويُعاد التقاطه\", url: $json.url }) }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 6h": {
+      "main": [
+        [
+          {
+            "node": "Last Render Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last Render Run": {
+      "main": [
+        [
+          {
+            "node": "Judge Last Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Last Run": {
+      "main": [
+        [
+          {
+            "node": "Write t2-render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Every 6h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        "hours:6"
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "TEe1ruub8xdULwKi",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:35:00.726Z",
+      "updatedAt": "2026-09-12T03:35:00.726Z"
+    }
+  ],
+  "activeVersion": null
+}

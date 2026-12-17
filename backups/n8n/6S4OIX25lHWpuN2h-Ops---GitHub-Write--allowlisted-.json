@@ -1,0 +1,323 @@
+{
+  "id": "6S4OIX25lHWpuN2h",
+  "name": "Ops — GitHub Write (allowlisted)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T04:51:52.428Z",
+  "updatedAt": "2026-10-04T23:07:01.672Z",
+  "isArchived": false,
+  "versionId": "527cacc0-60ab-4b71-9a86-b194b13fc0b3",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "4d0dae7a-2971-463a-a728-fea0980e8837",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "4a244ac1-208b-4f5b-9c0e-0f057992b0df",
+      "name": "Request",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "op",
+              "type": "string",
+              "value": "add_email"
+            },
+            {
+              "id": "r2",
+              "name": "repo",
+              "type": "string",
+              "value": "Tokyo503/tokyo-video-render"
+            },
+            {
+              "id": "r3",
+              "name": "args",
+              "type": "string",
+              "value": "{\"email\": \"owner@example.invalid\"}"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual"
+      }
+    },
+    {
+      "id": "2e3b553c-7b8a-449f-bc7f-b298c5b4dd69",
+      "name": "Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// أداة كتابة GitHub بعمليات محددة فقط. أي عملية أو مستودع خارج القائمة يُرفض قبل أي نداء.\n// الدور 23 #8: مستودع موقع GitHub Pages (صفحة رئيسية + سياسة خصوصية لتطبيق تسجيل دخول يوتيوب) بثلاث عمليات خاصة به فقط.\n// الدور 32 #1: add_email — يضيف بريد the owner في Gmail لحساب Tokyo503 فقط (عشان توصله تنبيهات GitHub)، ولا يقبل أي بريد غيره.\nconst PAGES = 'Tokyo503/Tokyo503.github.io';\nconst REPOS = ['Tokyo503/tokyo-video-render', 'Tokyo503/Tokyo503', PAGES];\nconst OWNER_EMAIL = 'owner@example.invalid';\nconst req = $input.first().json || {};\nconst op = String(req.op || '').trim();\nconst repo = String(req.repo || '').trim();\nlet a = {};\ntry { a = typeof req.args === 'string' ? JSON.parse(req.args || '{}') : (req.args || {}); } catch (e) { throw new Error('args ليس JSON صالحاً'); }\n// put_file: المحتوى يصل نصاً عادياً في حقل content (أخف من base64 في المحادثة) ويُرمَّز هنا.\nif (op === 'put_file' && !a.content_b64 && req.content) a.content_b64 = Buffer.from(String(req.content), 'utf8').toString('base64');\nif (REPOS.indexOf(repo) === -1) throw new Error('مستودع غير مسموح: ' + repo);\nconst safe = s => /^[A-Za-z0-9._\\/-]+$/.test(String(s || '')) && String(s).indexOf('..') === -1;\nconst base = 'https://api.github.com/repos/' + repo + '/';\nconst pagesOnly = () => { if (repo !== PAGES) throw new Error(op + ' مسموحة لمستودع موقع GitHub Pages فقط'); };\nlet method, url, body = null;\nif (op === 'put_file') {\n  if (!safe(a.path) || !a.content_b64 || !a.message) throw new Error('put_file يحتاج path وcontent_b64 وmessage');\n  method = 'PUT'; url = base + 'contents/' + a.path;\n  body = { message: a.message, content: a.content_b64, branch: a.branch || 'main' };\n  if (a.sha) body.sha = a.sha;\n} else if (op === 'merge') {\n  if (!safe(a.head)) throw new Error('merge يحتاج head');\n  method = 'POST'; url = base + 'merges';\n  body = { base: a.base || 'main', head: a.head, commit_message: a.message || ('Merge ' + a.head) };\n} else if (op === 'delete_branch') {\n  if (!safe(a.branch)) throw new Error('delete_branch يحتاج branch');\n  if (['main', 'master'].indexOf(a.branch) !== -1) throw new Error('حذف الفرع الرئيسي ممنوع');\n  method = 'DELETE'; url = base + 'git/refs/heads/' + a.branch;\n} else if (op === 'dispatch_workflow') {\n  if (!/^[A-Za-z0-9._-]+\\.ya?ml$/.test(String(a.workflow || ''))) throw new Error('dispatch_workflow يحتاج اسم ملف workflow');\n  method = 'POST'; url = base + 'actions/workflows/' + a.workflow + '/dispatches';\n  body = { ref: a.ref || 'main' };\n  if (a.inputs) body.inputs = a.inputs;\n} else if (op === 'add_email') {\n  if (String(a.email || '').toLowerCase() !== OWNER_EMAIL) throw new Error('add_email مسموحة لبريد the owner فقط');\n  method = 'POST'; url = 'https://api.github.com/user/emails';\n  body = { emails: [OWNER_EMAIL] };\n} else if (op === 'create_pages_repo') {\n  pagesOnly();\n  method = 'POST'; url = 'https://api.github.com/user/repos';\n  body = { name: 'Tokyo503.github.io', private: false, auto_init: false, has_issues: false, has_wiki: false, has_projects: false,\n           description: 'Tokyo 503: public homepage + privacy policy for the channel\\'s own Google sign-in app. Nothing else lives here.' };\n} else if (op === 'enable_pages') {\n  pagesOnly();\n  method = 'POST'; url = base + 'pages';\n  body = { source: { branch: a.branch || 'main', path: '/' } };\n} else if (op === 'pages_status') {\n  pagesOnly();\n  method = 'GET'; url = base + 'pages';\n} else {\n  throw new Error('عملية غير مسموحة: ' + op + ' — المسموح: put_file, merge, delete_branch, dispatch_workflow, add_email (+ create_pages_repo, enable_pages, pages_status لمستودع الموقع فقط)');\n}\nreturn [{ json: { op, repo, method, url, sendBody: body !== null, body: JSON.stringify(body || {}) } }];\n"
+      }
+    },
+    {
+      "id": "d7827419-fb06-4b29-a7db-af8029d0dc5b",
+      "name": "Call GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "={{ $json.method }}",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.sendBody ? $json.body : \"{}\" }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "ef828222-e5f7-4067-a6f8-81ed752dbeb4",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const g = $('Guard').first().json;\nconst r = $input.first().json || {};\nconst code = Number(r.statusCode || 0);\nconst b = r.body || {};\nconst ok = code >= 200 && code < 300;\nconst out = { ok, op: g.op, repo: g.repo, status: code,\n  commit: (b.commit && b.commit.sha) || b.sha || null,\n  message: ok ? 'تم' : (b.message || 'فشل') };\nif (!ok) throw new Error(g.op + ' فشل: HTTP ' + code + ' ' + out.message);\nreturn [{ json: out }];"
+      }
+    },
+    {
+      "id": "1ded5725-e044-47dd-ae2b-92fadf185cf0",
+      "name": "Read gh-audit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "gh-audit"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "35de5a5b-e592-4d61-ac11-28ea74a90ad1",
+      "name": "Merge Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1520,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// الدور 14، البند 7: أثر كل كتابة في GitHub — آخر 20 عملية في مفتاح gh-audit.\nconst res = $('Result').first().json || {};\nconst g = $('Guard').first().json || {};\nlet prior = [];\ntry { prior = JSON.parse(($input.first().json || {}).payload || '{}').ops || []; } catch (e) { prior = []; }\nlet a = {}; try { a = JSON.parse($('Request').first().json.args || '{}'); } catch (e) { a = {}; }\nconst entry = { at: new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 16).replace('T', ' '), tool: 'gh-write', op: g.op, repo: g.repo, target: a.path || a.head || a.branch || a.workflow || '', commit: res.commit ? String(res.commit).slice(0, 7) : null, status: res.status, by: 'claude-by-owner-order' };\nconst ops = [entry].concat(prior).slice(0, 20);\nreturn [{ json: { payload: JSON.stringify({ ops, note: 'أثر أدوات GitHub اليدوية (كتابة وتعديل) — آخر 20 عملية، الأحدث أولاً' }) } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "a978d840-c768-4eb2-b34f-3904c8175ad6",
+      "name": "Write gh-audit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1740,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "needs_action": "no",
+            "payload": "={{ $json.payload }}",
+            "state_key": "gh-audit",
+            "verdict": "AUDIT-OK"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "gh-audit"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request": {
+      "main": [
+        [
+          {
+            "node": "Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guard": {
+      "main": [
+        [
+          {
+            "node": "Call GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call GitHub": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result": {
+      "main": [
+        [
+          {
+            "node": "Read gh-audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read gh-audit": {
+      "main": [
+        [
+          {
+            "node": "Merge Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Audit": {
+      "main": [
+        [
+          {
+            "node": "Write gh-audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "6S4OIX25lHWpuN2h",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T04:51:52.430Z",
+      "updatedAt": "2026-09-23T04:51:52.430Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,383 @@
+{
+  "id": "05KKOVIkxI9yQYug",
+  "name": "Content — مقاييس فيسبوك (Upload-Post → Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T17:14:57.274Z",
+  "updatedAt": "2026-10-01T07:36:03.000Z",
+  "isArchived": true,
+  "versionId": "d8fe37e7-898c-4ca5-9817-eb83e9e8ffd5",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "2b2a188f-f6c5-44ed-a335-799d9825ca21",
+      "name": "Every 2d 06:45",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "45 6 */2 * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a9c745d7-8368-43de-a77e-aed0ec93997d",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "88d024e5-4303-4afd-8402-1544a7c4c14d",
+      "name": "Split",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// معرّف ريل فيسبوك = آخر مقطع رقمي من fb_url (https://www.facebook.com/reel/<id>).\nconst t = v => String(v == null ? '' : v).trim();\nconst out = $input.all().map(i => i.json || {}).filter(r => t(r.slot_id) && t(r.slot_id).indexOf('probe-') !== 0).map(r => {\n  const m = t(r.fb_url).match(/(\\d{8,})\\/?(?:\\?.*)?$/);\n  return { json: { empty: false, slotId: t(r.slot_id), fbId: m ? m[1] : '' } };\n}).filter(x => x.json.fbId);\nreturn out.length ? out : [{ json: { empty: true } }];"
+      }
+    },
+    {
+      "id": "af8122f9-5671-42b5-8432-21cb1bfe5953",
+      "name": "Has Posts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "863dbd93-c261-4789-a1f4-8878a0d5a958",
+      "name": "FB Post Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.upload-post.com/api/uploadposts/post-analytics?platform=facebook&user=default&platform_post_id={{ $json.fbId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 6000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "035a3d44-2f28-4569-afbc-0eb63dc126d1",
+      "name": "Build Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const slots = $('Split').all().map(i => i.json);\nconst res = $input.all().map(i => i.json || {});\nconst ups = []; const failed = [];\nfor (let k = 0; k < slots.length; k++) {\n  const m = (((res[k] || {}).platforms || {}).facebook || {}).post_metrics;\n  if (!m || typeof m.views !== 'number') { failed.push(slots[k].slotId); continue; }\n  ups.push({ slotId: slots[k].slotId, views: m.views, likes: typeof m.likes === 'number' ? m.likes : null });\n}\nconst report = { measured: ups.length, failed: failed.slice(0, 20), failed_count: failed.length, top: ups.slice().sort((a, b) => b.views - a.views).slice(0, 5) };\nif (!ups.length) return [{ json: { body: '', report } }];\nreturn ups.map((u, i) => ({ json: Object.assign({ body: 'row' }, u, i === 0 ? { report } : {}) }));"
+      }
+    },
+    {
+      "id": "f48d79fd-6ef1-4b24-b9f1-657d91168fc3",
+      "name": "Has Updates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "64a7d365-519c-46a3-b7dc-0a6dee2604a6",
+      "name": "Write FB Metrics",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slotId }}",
+            "fb_views": "={{ $json.views }}",
+            "fb_likes": "={{ $json.likes }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "4790f3cf-3bac-4952-a2ad-502cf0da928c",
+      "name": "Write t2-fbmetrics",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-fbmetrics"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-fbmetrics",
+            "verdict": "FB-METRICS-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify(Object.assign({ fields: 'fb_views · fb_likes (Upload-Post post-analytics؛ فيسبوك لا يعطي احتفاظاً)' }, $('Build Updates').first().json.report)) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Every 2d 06:45": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Split",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split": {
+      "main": [
+        [
+          {
+            "node": "Has Posts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Posts?": {
+      "main": [
+        [
+          {
+            "node": "FB Post Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB Post Analytics": {
+      "main": [
+        [
+          {
+            "node": "Build Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Updates": {
+      "main": [
+        [
+          {
+            "node": "Has Updates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Updates?": {
+      "main": [
+        [
+          {
+            "node": "Write FB Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write FB Metrics": {
+      "main": [
+        [
+          {
+            "node": "Write t2-fbmetrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Every 2d 06:45": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "05KKOVIkxI9yQYug",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T17:14:57.275Z",
+      "updatedAt": "2026-09-22T17:14:57.275Z"
+    }
+  ],
+  "activeVersion": null
+}

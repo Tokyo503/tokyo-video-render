@@ -1,0 +1,1071 @@
+{
+  "id": "vVfxMPJDQT4SfZBZ",
+  "name": "Content — AI Video Render (FFmpeg)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T14:23:51.879Z",
+  "updatedAt": "2026-10-01T07:36:23.000Z",
+  "isArchived": true,
+  "versionId": "47712de2-94a4-4a05-82e7-41a22f8d4769",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "97e42857-8498-4684-b070-bf834bc33bec",
+      "name": "Daily 14:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 14,
+              "triggerAtMinute": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2370668b-0fc9-4503-92ed-d31d8d3d957e",
+      "name": "Read Preflight Latest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "latest"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ebea2d2b-d1a6-4304-bf4d-c3b8cfeb69e4",
+      "name": "Extract GitHub Verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const row = $input.first().json || {};\nlet gh = '';\ntry { gh = String((JSON.parse(row.payload || '{}') || {}).github || ''); } catch (e) { gh = ''; }\nreturn [{ json: { githubVerdict: gh, hasVerdict: gh.length > 0 } }];"
+      }
+    },
+    {
+      "id": "3906d1b0-faa4-487d-bb13-66b296941ae6",
+      "name": "Preflight Not FAIL?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasVerdict }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $json.githubVerdict }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "FAIL"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "7faab59d-cfd9-4d7a-92dd-c4217449ff83",
+      "name": "Gemini Narration",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        -120
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت كاتب تعليق صوتي احترافي. حوّل السيناريو التالي إلى نص تعليق صوتي عربي واحد متصل يُنطق بصوت عالٍ.\nالشروط الإلزامية:\n- من 40 إلى 50 كلمة بالضبط ولا تتجاوزها أبداً\n- نص سردي متصل بدون أي تنسيق\n- ممنوع تماماً: النجوم والشرطات والعناوين وأرقام التوقيت وعلامات الاقتباس والأقواس والرموز التعبيرية\n- ممنوع ذكر المشاهد أو الوصف الإخراجي أو كلمة البصريات\n- التزم بموضوع الخطّاف والسيناريو حرفياً؛ لا تكتب نصاً إعلانياً ولا تخترع موضوعاً\n- إذا كان الخطّاف والسيناريو فارغين أو عن موضوعين مختلفين تماماً، أخرج الكلمة SKIP وحدها\n- ابدأ مباشرة بالجملة الافتتاحية الجاذبة واختم بدعوة قصيرة للتفاعل\n{{ $json.pillar === 'Anime' ? '- قاعدة الأنمي الإلزامية: الجملة الأولى هي الادعاء الصادم نفسه في سبع كلمات أو أقل، بلا تمهيد ولا سؤال عام ولا ذكر للقناة ولا «هل تعرف»' : '' }}\n- أخرج النص فقط بدون أي مقدمة أو شرح\n\nالخطّاف: {{ $json.hook }}\n\nالسيناريو:\n{{ $json.script }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "990d03d1-555a-40b2-820f-fbf65ba4b78a",
+      "name": "Prepare Narration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// المصدر صار جدول slots في n8n — مخرجه مسطّح دائماً.\nconst slot = $('Pick Renderable').item.json || {};\nconst S = v => String(v == null ? '' : v).trim();\nlet gem = '';\ntry { gem = String($input.item.json.content.parts[0].text || '').trim(); } catch (e) { gem = ''; }\nlet geminiError = '';\ntry { geminiError = String($input.item.json.error || ($input.item.json.promptFeedback && $input.item.json.promptFeedback.blockReason) || ''); } catch (e) { geminiError = ''; }\n// 2026-09-22 (الدور 10، البند 2): المنطوق هو المعتمَد — إن وُجد تعليق صوتي مكتوب لنفس نسخة السكربت (ومرّ على المعتمِد) يُنطق حرفياً.\nconst sig = s => { const x = S(s); return x.length + ':' + x.slice(0, 40); };\n// 2026-09-25: البصمة تُقارن كما خُزّنت بلا trim — لو كان الحرف الأربعون مسافة تنتهي البصمة بمسافة، وكان trim يرفض التعليق المعتمد (نفس مقارنة «Has Approved Narration?»).\nconst approved = S(slot.narration).length > 60 && String(slot.narration_for == null ? '' : slot.narration_for) === sig(slot.script);\nconst narration = approved ? S(slot.narration) : gem;\nconst narrationSource = approved ? 'approved' : 'render-fallback';\nconst clean = s => String(s || '').replace(/[\"\\\\\\r\\n\\t]+/g, ' ');\nconst callout = clean(slot.onscreen_text).replace(/\\s+/g, ' ').trim().slice(0, 60);\nconst pillar = String(slot.pillar || '');\nconst visuals = ['Anime', 'Gaming'].indexOf(pillar) !== -1 ? 'ai' : '';\nconst music = ['Anime', 'Gaming', 'Gardening'].indexOf(pillar) !== -1 ? 'asset:' + pillar.toLowerCase() : '';\nconst VOICES = { Gaming: 'Fenrir', Anime: 'Charon', Gardening: 'Kore' };\nlet voice = VOICES[pillar] || '';\n// 2026-09-23: تجربة الصوت السعودي. مفتاح voice-experiment = ON. التقسيم متوازن داخل كل ركيزة وينقلب البدء كل يوم.\n// (الدور 15، البند 6) صوت Edge لكل ركيزة قابل للتخصيص من حمولة المفتاح: payload.edge_by_pillar = { Gardening: 'edge-ar-SA-ZariyahNeural' }.\n// بلا تخصيص → Hamed للكل. render.sh يقبل أي صوت ar-XX-…Neural ويرجع لـGemini لو فشل.\nconst EDGE_VOICE = 'edge-ar-SA-HamedNeural';\nlet voiceAB = false, edgeByPillar = {};\ntry { const ab = $('Read Voice AB').first().json || {}; voiceAB = String(ab.verdict || '').trim().toUpperCase() === 'ON'; edgeByPillar = (JSON.parse(ab.payload || '{}').edge_by_pillar) || {}; } catch (e) { voiceAB = false; edgeByPillar = {}; }\nlet voiceArm = '';\nif (voiceAB) {\n  let idx = 0;\n  try {\n    const same = $('Pick Renderable').all().map(i => i.json || {}).filter(r => String(r.pillar || '') === pillar).map(r => String(r.slot_id));\n    idx = Math.max(0, same.indexOf(String(slot.slot_id)));\n  } catch (e) { idx = 0; }\n  const day = Math.floor(Date.now() / 86400000);\n  voiceArm = ((idx + day) % 2 === 0) ? 'edge' : 'gemini';\n  if (voiceArm === 'edge') { const custom = String(edgeByPillar[pillar] || ''); voice = /^edge-ar-[A-Z]{2}-[A-Za-z]{2,30}Neural$/.test(custom) ? custom : EDGE_VOICE; }\n}\nlet captionAB = false;\ntry { captionAB = String(($('Read Caption AB').first().json || {}).verdict || '').trim().toUpperCase() === 'ON'; } catch (e) { captionAB = false; }\nlet captionStyle = '';\nif (captionAB) { const m = String(slot.slot_id || '').match(/(\\d)\\D*$/); captionStyle = (m && parseInt(m[1], 10) % 2 === 1) ? 'current' : 'fill'; }\nreturn { json: {\n  slotId: slot.slot_id,\n  airtableId: slot.airtable_id || '',\n  pillar: pillar,\n  hookClean: clean(slot.hook),\n  narrationClean: clean(narration),\n  narrationLen: narration.length,\n  narrationSource: narrationSource,\n  calloutClean: callout,\n  visuals: visuals,\n  music: music,\n  voice: voice,\n  voiceAB: voiceAB,\n  voiceArm: voiceArm,\n  captionAB: captionAB,\n  captionStyle: captionStyle,\n  rerender: !!slot._rerender,\n  geminiError: approved ? '' : geminiError,\n  priorVersion: slot.version != null ? slot.version : 0\n} };"
+      }
+    },
+    {
+      "id": "0662c4c0-7d40-4f96-982c-a422fc8eb1e6",
+      "name": "Narration Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        -120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.narrationLen }}",
+              "operator": {
+                "operation": "gt",
+                "type": "number"
+              },
+              "rightValue": 60
+            },
+            {
+              "leftValue": "={{ $json.narrationClean }}",
+              "operator": {
+                "operation": "notContains",
+                "type": "string"
+              },
+              "rightValue": "SKIP"
+            },
+            {
+              "leftValue": "={{ /تواصل معنا|خدماتنا|علامتك التجارية|قصة نجاحك/.test($json.narrationClean) }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "1f2f304e-8320-4a16-984a-5e1e8c7b24d3",
+      "name": "Version Unchanged?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -220
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.version ?? 0 }}",
+              "operator": {
+                "operation": "equals",
+                "type": "number"
+              },
+              "rightValue": "={{ $('Prepare Narration').item.json.priorVersion }}"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "41606d21-4879-43ea-82b0-4d7a4743f57b",
+      "name": "Dispatch Render Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        -300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: \"render\", client_payload: { hook: $('Prepare Narration').item.json.hookClean, narration: $('Prepare Narration').item.json.narrationClean, query: $('Prepare Narration').item.json.pillar + \" cinematic\", slot_id: $('Prepare Narration').item.json.slotId, record_id: $('Prepare Narration').item.json.airtableId, callout: $('Prepare Narration').item.json.calloutClean, visuals: $('Prepare Narration').item.json.visuals, music: $('Prepare Narration').item.json.music, voice: $('Prepare Narration').item.json.voice, caption_style: $('Prepare Narration').item.json.captionStyle } }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchInterval": 20000,
+              "batchSize": 1
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": false
+    },
+    {
+      "id": "76323dd6-15b1-4d53-83fe-74788dbbbdfc",
+      "name": "Dispatch Rejected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        -300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statusCode }}",
+              "operator": {
+                "type": "number",
+                "operation": "notEquals"
+              },
+              "rightValue": 204
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "df6f2ad1-fa48-4876-844a-329fdbf260da",
+      "name": "Sticky Note e3a6491b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## القفل التفاؤلي\nنفس ترتيب Make بالضبط: يُعاد قراءة السجل، تُقارن النسخة _version، ثم يُكتب الحجز قبل الإطلاق.\nلو تغيّرت النسخة بين القراءتين — أي أن تشغيلاً آخر سبقنا — لا شيء يحدث.\nتحذير: هذا القفل يحمي من التزاحم داخل النظام الواحد فقط. لو اشتغل Make وn8n في اليوم نفسه، كلاهما يقرأ ويكتب باسم المالك 5651043 نفسه ولن يميّز أحدهما الآخر.",
+        "color": 2
+      }
+    },
+    {
+      "id": "fdee0fad-2c5c-45c7-ab80-b3da3fcf05a9",
+      "name": "Sticky Note e39ac53e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## الحجز قبل الإطلاق، والتحرير عند الفشل\nمقصود في Make ومنقول كما هو: يُكتب الحجز أولاً ثم يُطلق الـ dispatch.\nلو رجّع غير 204، تنبيه Slack ثم تحرير الحجز فوراً (Render ID فارغ و_lease_until في الماضي) لتُعاد المحاولة غداً.\nneverError مفعّل على عقدة الـ dispatch حتى نقرأ رمز الحالة بدل أن تنهار العقدة.",
+        "color": 3
+      }
+    },
+    {
+      "id": "11cecd7a-4259-4d04-acc3-aaf4d2f4408e",
+      "name": "Sticky Note 477cfcb3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## تحقّق من المنطقة الزمنية\nوصف السيناريو في Make يقول 14:15 UTC، وجدولة Make تستخدم منطقة المؤسسة.\nمشغّل n8n هنا مضبوط على 14:15 بمنطقة النسخة (instance timezone).\nافتح إعدادات الـ workflow وثبّت المنطقة صراحةً قبل التفعيل — وإلا قد يعمل الرندر بفارق ثلاث ساعات.",
+        "color": 5
+      }
+    },
+    {
+      "id": "966c054a-6107-4017-a7ef-b15029ceee53",
+      "name": "Narration Said SKIP?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        60
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.narrationClean }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "SKIP"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "f4e00e4c-ca52-412c-8fad-adc6ae78c2cf",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        -120
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "2b844921-e46c-4119-a169-f12533a21b6b",
+      "name": "Pick Renderable",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1000,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// مخزن التشغيل صار جدول slots في n8n — نفس شروط فلتر Airtable القديم حرفياً.\n// 2026-09-22 (الدور 9، البند 1): إعادة رندر واحدة للمتدني. الناشر والمخطّط يحجزانه (holdDegraded في RULE)، وهنا يُعاد رندره في اليوم التالي\n// (بعد 20 ساعة من إطلاقه) مرة واحدة، مقعدان كحد أقصى من أربعة. بعدها rerender_count=1 فتُقبل النتيجة أياً كانت.\nconst now = Date.now();\nconst t = v => { const d = new Date(String(v || '')).getTime(); return isNaN(d) ? null : d; };\nconst L = v => String(v || '').length;\nconst S = v => String(v == null ? '' : v).trim();\n\nconst all = $input.all().map(i => i.json || {}).filter(r => r.slot_id && S(r.slot_id).indexOf('probe-') !== 0);\nconst textOk = r => L(r.script) > 100 && L(r.hook) > 15 && S(r.title_seo) !== '' && S(r.format).toLowerCase() !== 'long-form';\nconst leaseFree = r => { const lease = t(r.lease_until); return !(lease !== null && lease > now); };\n\nconst ok = all.filter(r => {\n  if (S(r.video_url)) return false;\n  // إما بلا حجز أو مضى على إطلاقه 24 ساعة بلا نتيجة.\n  const rid = S(r.render_id);\n  const sub = t(r.render_submitted_at);\n  if (rid && !(sub !== null && sub < now - 24 * 3600000)) return false;\n  if (!leaseFree(r) || !textOk(r)) return false;\n  return ['Approved', 'Produced', 'Scheduled'].indexOf(String(r.status)) !== -1;\n});\n\nconst degraded = r => (['Anime', 'Gaming'].indexOf(S(r.pillar)) !== -1 && S(r.visuals_mode) === 'stock-fallback') || S(r.caption_mode) === 'weighted';\nconst rerender = all.filter(r => {\n  if (!S(r.video_url) || S(r.published_url)) return false;\n  if (['Produced', 'Scheduled'].indexOf(String(r.status)) === -1) return false;\n  if (!degraded(r) || Number(r.rerender_count || 0) >= 1) return false;\n  const sub = t(r.render_submitted_at);\n  if (sub !== null && sub > now - 20 * 3600000) return false;\n  return leaseFree(r) && textOk(r);\n}).sort((a, b) => String(a.slot_id).localeCompare(String(b.slot_id))).slice(0, 2);\n\nok.sort((a, b) => String(a.slot_id).localeCompare(String(b.slot_id)));\nconst picked = rerender.map(r => Object.assign({}, r, { _rerender: true })).concat(ok).slice(0, 4);\nreturn picked.map(r => ({ json: r }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "25a8e9f4-4cc0-47e7-a9fe-d8a9cabccf74",
+      "name": "Re-read Record Version",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -220
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      }
+    },
+    {
+      "id": "8a4f999e-4063-4d06-a137-2ecd2e7e9561",
+      "name": "Claim Lease",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        -300
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "last_checked": "={{ $now.toISO() }}",
+            "lease_until": "={{ $now.plus({ hours: 24 }).toISO() }}",
+            "owner": "n8n:render",
+            "render_id": "=gh-{{ $('Prepare Narration').item.json.slotId }}",
+            "render_submitted_at": "={{ $now.toISO() }}",
+            "slot_id": "={{ $('Prepare Narration').item.json.slotId }}",
+            "updated_by": "={{ $('Prepare Narration').item.json.rerender ? 'n8n:render:rerender-degraded' : 'n8n:render' }}",
+            "version": "={{ ($json.version ?? 0) + 1 }}",
+            "rerender_count": "={{ $('Prepare Narration').item.json.rerender ? Number($json.rerender_count || 0) + 1 : ($json.rerender_count ?? 0) }}",
+            "scheduled_at": "={{ $('Prepare Narration').item.json.rerender ? null : $json.scheduled_at }}",
+            "status": "={{ $('Prepare Narration').item.json.rerender ? 'Approved' : $json.status }}",
+            "video_url": "={{ $('Prepare Narration').item.json.rerender ? null : $json.video_url }}",
+            "voice": "={{ $('Prepare Narration').item.json.voice }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Prepare Narration').item.json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "4e5681f8-1889-4d6f-be5e-ee897e60acf2",
+      "name": "Release Lease",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        -380
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "lease_until": "={{ $now.minus({ hours: 1 }).toISO() }}",
+            "render_id": "",
+            "slot_id": "={{ $('Prepare Narration').item.json.slotId }}",
+            "updated_by": "n8n:render:dispatch-failed"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Prepare Narration').item.json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "e07fe1e7-e73f-4beb-be64-d4dfa29a5e25",
+      "name": "Return To Writer",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        60
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "caption": "",
+            "dirty": true,
+            "script": "",
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Idea",
+            "thumbnail_concept": "",
+            "title_seo": "",
+            "updated_by": "n8n:render:skip",
+            "narration": "",
+            "narration_for": ""
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "92c0252c-d3f2-4207-9b3e-0d372f9bb95e",
+      "name": "Record Narration Failure",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        240
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $json.slotId, pillar: $json.pillar, narration_len: $json.narrationLen, error: $json.geminiError || 'تعليق قصير أو إعلاني أو فارغ', note: 'السلوت بقي Approved وسيُلتقط غداً — لو تكرر لنفس السلوت ثلاث مرات فالعلّة في السكربت لا في Gemini ويستحق الحجر. كل فشل يستهلك أحد أربعة مقاعد الرندر اليومية' }) }}",
+            "state_key": "t2-narration",
+            "verdict": "NARRATION-FAIL"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-narration"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "4c7f7af5-cffc-4461-808a-97505a454743",
+      "name": "Record Narration OK",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        -220
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ batch: $('Prepare Narration').all().map(i => ({ slot: i.json.slotId, pillar: i.json.pillar, voice: i.json.voice, voice_arm: i.json.voiceArm || 'off', narration_source: i.json.narrationSource, narration_len: i.json.narrationLen, rerender: i.json.rerender, caption_style: i.json.captionStyle || 'vars-default' })), voice_ab: $('Prepare Narration').first().json.voiceAB, caption_ab: $('Prepare Narration').first().json.captionAB, note: 'دفعة الرندر اليومية كاملة (الدور 15، البند 1). narration_source=approved يعني المنطوق هو المعتمَد؛ render-fallback = تعليق Gemini احتياطي. voice_arm=edge = صوت Edge السعودي (تجربة voice-experiment)' }) }}",
+            "state_key": "t2-narration",
+            "verdict": "NARRATION-OK"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-narration"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "11f20e4e-8b05-4059-b16e-ad94effda495",
+      "name": "Sticky Note narration-fail",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        420
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## فشل التعليق الصوتي لم يعد صامتاً — 2026-09-20\nفي 20 سبتمبر ردّ Gemini على سلوت 2026-08-13-1631-TT-2 بـ «The service failed to process your request»، فوصل التعليق فارغاً، ليس SKIP، فسقط في فرع بلا عقد ولا أثر — وضاع مقعد من أربعة بلا إنذار.\nالآن: عقدة Gemini تعيد المحاولة ثلاثاً (5 ثوانٍ)، والفشل المتبقي يُكتب في t2-narration بالسبب فيلتقطه قارئ الحرّاس، والنجاح يمسحه.",
+        "height": 240,
+        "width": 400
+      }
+    },
+    {
+      "id": "f2609fc8-ec89-443c-a9d6-b3f02a28ff4c",
+      "name": "Sticky Note spacing-music-caption",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2420,
+        -120
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## 2026-09-22 — ثلاث إضافات في الإطلاق (الدور الثامن)\n**تباعد:** عقدة الـ dispatch تطلق عنصراً واحداً كل 20 ثانية (batching) حتى لا تضرب أربعة رندرات حدّ Gemini للصور في الثانية نفسها.\n**موسيقى:** الحمولة تحمل `music` = `assets/music/<pillar>.mp3` المثبّت في المستودع (ترخيص Mixkit الحر، assets/music/README.md)؛ render.sh v4.4 ينسخه بلا تنزيل من الشبكة.\n**تجربة التعليق:** مفتاح `caption-experiment` في ops_state يُقرأ بعد المشغّل (عقدة Read Caption AB). ON ← السلوتات بالتناوب `fill`/`current` عبر الحمولة؛ OFF أو مفقود ← الحمولة فارغة ويبقى الافتراضي. المحلّل الأسبوعي (t2-captionab) يقلبه ON تلقائياً عند 10 منشورات karaoke-fill بقياسات، ثم يقارن `tiktok_hold3` حسب `caption_mode`.",
+        "height": 260,
+        "width": 420
+      }
+    },
+    {
+      "id": "3ef502ae-a863-437f-9a97-2ffc74e4c4da",
+      "name": "Read Caption AB",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        110,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "caption-experiment"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "39c8a706-0ec2-432c-9cba-23fa568396d1",
+      "name": "Has Approved Narration?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1050,
+        -280
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ String($json.narration || '').trim().length > 60 && String($json.narration_for || '') === (String($json.script || '').trim().length + ':' + String($json.script || '').trim().slice(0, 40)) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "d6393539-7e1e-4119-95f3-11183507c1e3",
+      "name": "Read Voice AB",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        165,
+        160
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "voice-experiment"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Read Preflight Latest": {
+      "main": [
+        [
+          {
+            "node": "Extract GitHub Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract GitHub Verdict": {
+      "main": [
+        [
+          {
+            "node": "Preflight Not FAIL?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Narration": {
+      "main": [
+        [
+          {
+            "node": "Prepare Narration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Narration": {
+      "main": [
+        [
+          {
+            "node": "Narration Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Narration Valid?": {
+      "main": [
+        [
+          {
+            "node": "Re-read Record Version",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Narration Said SKIP?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Render Workflow": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Rejected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Rejected?": {
+      "main": [
+        [
+          {
+            "node": "Release Lease",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Narration OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Renderable",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-read Record Version": {
+      "main": [
+        [
+          {
+            "node": "Version Unchanged?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Version Unchanged?": {
+      "main": [
+        [
+          {
+            "node": "Claim Lease",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim Lease": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Render Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Narration Said SKIP?": {
+      "main": [
+        [
+          {
+            "node": "Return To Writer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Narration Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 14:15": {
+      "main": [
+        [
+          {
+            "node": "Read Caption AB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preflight Not FAIL?": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Renderable": {
+      "main": [
+        [
+          {
+            "node": "Has Approved Narration?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Approved Narration?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Narration",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini Narration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Caption AB": {
+      "main": [
+        [
+          {
+            "node": "Read Voice AB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Voice AB": {
+      "main": [
+        [
+          {
+            "node": "Read Preflight Latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 14:15": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "vVfxMPJDQT4SfZBZ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T14:23:51.881Z",
+      "updatedAt": "2026-09-10T14:23:51.881Z"
+    }
+  ],
+  "activeVersion": null
+}

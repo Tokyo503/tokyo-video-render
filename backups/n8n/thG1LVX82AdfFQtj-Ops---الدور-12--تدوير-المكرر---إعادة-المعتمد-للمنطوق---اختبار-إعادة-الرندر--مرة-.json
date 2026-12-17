@@ -1,0 +1,305 @@
+{
+  "id": "thG1LVX82AdfFQtj",
+  "name": "Ops — الدور 12: تدوير المكرر + إعادة المعتمد للمنطوق + اختبار إعادة الرندر (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T17:26:45.772Z",
+  "updatedAt": "2026-09-22T17:31:01.000Z",
+  "isArchived": true,
+  "versionId": "06efbf49-1237-4266-b6ed-d9b73ab746eb",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "566c0755-9ea0-44b3-a21a-98b330bd43ce",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a42abd39-5d1f-4950-94b3-7779d46d1d3a",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "d95127f9-b198-4cff-a12c-5140e03d8564",
+      "name": "Existing Duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const S = v => String(v == null ? '' : v).trim();\nconst MAP = { '2026-07-TT-9': '2026-08-11-0153-TT-9', '2026-07-TT-4': '2026-07-31-1353-TT-4', '2026-07-19-0406-TT-9': '2026-08-07-1353-TT-9' };\nconst all = {}; $input.all().forEach(i => { const r = i.json || {}; if (r.slot_id) all[r.slot_id] = r; });\nreturn Object.keys(MAP).filter(k => all[k] && all[k].status === 'Quarantined').map(k => {\n  const me = all[k], orig = all[MAP[k]] || {};\n  const origTitle = S(orig.title_seo) || S(orig.hook) || MAP[k];\n  return { json: { slot_id: k, hook: '[بذرة آلية — تحتاج مراجعة] زاوية مختلفة تماماً عن فيديو موجود: «' + origTitle.slice(0, 120) + '» (' + MAP[k] + '). الموضوع الأصلي لهذه الفكرة: ' + S(me.hook).slice(0, 200) + '\\n\\nملاحظة: احتجزها المعتمِد كتكرار — اكتب خطّافاً بمشكلة أو نتيجة أو زاوية لم تُذكر في ذلك الفيديو.' } };\n});"
+      }
+    },
+    {
+      "id": "7f67cfa1-b5eb-4898-9b66-e3fc85f7cfc5",
+      "name": "Recycle Duplicates",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "hook": "={{ $json.hook }}",
+            "status": "Idea",
+            "script": "",
+            "caption": "",
+            "title_seo": "",
+            "hashtags": "",
+            "narration": "",
+            "narration_for": "",
+            "dirty": true,
+            "updated_by": "claude:duplicate-recycle"
+          }
+        }
+      }
+    },
+    {
+      "id": "525c69e9-f4ad-4c0c-b32e-6ce7e6f74ba0",
+      "name": "Approved Without Narration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المعتمد قبل قاعدة «المنطوق هو المعتمَد» ولم يُرندر بعد — يرجع Scripted فيُكتب تعليقه ويعاد الحكم عليه.\nconst S = v => String(v == null ? '' : v).trim();\nconst sig = s => { const x = S(s); return x.length + ':' + x.slice(0, 40); };\nreturn $input.all().map(i => i.json || {}).filter(r => r.status === 'Approved' && !S(r.video_url) && !S(r.render_id) && S(r.slot_id).indexOf('probe-') !== 0 && !(S(r.narration).length > 60 && S(r.narration_for) === sig(r.script))).map(r => ({ json: { slot_id: r.slot_id } }));"
+      }
+    },
+    {
+      "id": "440c03e2-a6ee-443b-ab97-c654340b0254",
+      "name": "Back To Scripted",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "status": "Scripted",
+            "dirty": true,
+            "updated_by": "claude:renarrate"
+          }
+        }
+      }
+    },
+    {
+      "id": "5d96b59c-11f7-467f-a51d-6d6ca31c0505",
+      "name": "Rerender Test Slot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// اختبار مسار إعادة الرندر: سلوت سليم غير منشور رُندر اليوم 14:17 — يُوسم متدنياً عمداً.\n// المتوقع: الناشر يحجزه، رندر الغد 14:15 يعيد رندره مرة (rerender_count=1)، ثم يُنشر.\nconst id = '2026-08-07-1353-YT-6';\nconst r = $input.all().map(i => i.json || {}).find(x => x.slot_id === id);\nif (!r || r.status !== 'Produced' || String(r.published_url || '')) return [];\nreturn [{ json: { slot_id: id } }];"
+      }
+    },
+    {
+      "id": "7be03061-d13e-4280-941f-33ca8d1fbfba",
+      "name": "Mark Degraded (test)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        384
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "caption_mode": "weighted",
+            "updated_by": "claude:rerender-test"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Existing Duplicates",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Approved Without Narration",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Rerender Test Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Recycle Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved Without Narration": {
+      "main": [
+        [
+          {
+            "node": "Back To Scripted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rerender Test Slot": {
+      "main": [
+        [
+          {
+            "node": "Mark Degraded (test)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "thG1LVX82AdfFQtj",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T17:26:45.774Z",
+      "updatedAt": "2026-09-22T17:26:45.774Z"
+    }
+  ],
+  "activeVersion": null
+}

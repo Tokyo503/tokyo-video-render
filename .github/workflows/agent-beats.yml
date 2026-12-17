@@ -1,0 +1,58 @@
+name: agent-beats
+
+# Round 24 #1 stage 2: the agent heartbeats (t2-narrator, t2-approver, t2-narration, publisher keys, obsidian-*)
+# derived on GitHub from Supabase slot_history + agent-vault runs - they were derived inside the n8n sync. See agents/beats.py.
+# Scheduled runs write (the sync's later copy wins while it still runs); manual runs are dry unless dry_run=0.
+run-name: beats${{ (github.event_name == 'workflow_dispatch' && inputs.dry_run != '0') && ' (dry)' || '' }}
+# Fired by the Supabase clock (job t503-beats, 55 */2 UTC, dry_run=0) since round 24 #1 stage 2 - no GitHub cron.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '1 = print each key next to the current one, write nothing'
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: agent-beats
+  cancel-in-progress: false
+
+jobs:
+  beats:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Agent heartbeats
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run }}
+        run: python3 beats.py
+      # round 24 #1 stage 2b/2c: each step is isolated (always + continue-on-error), so neither can stop the heartbeats
+      - name: slots-extra parity (Supabase copy vs the n8n file)
+        if: always()
+        continue-on-error: true
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run }}
+        run: python3 slots_extra.py
+      - name: ops-state janitor (send and thumbnail markers older than 30 days)
+        if: always()
+        continue-on-error: true
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run }}
+        run: python3 janitor.py

@@ -1,0 +1,134 @@
+name: supabase-migrate
+
+# Round 24 #1 stage 1: schema changes on Supabase as named, idempotent migrations.
+# The SQL lives in this file; the dispatch input only picks WHICH migration runs, never what it does.
+# migration=status               -> slots columns + how many rows have voice / duration_sec
+# migration=slots-voice-duration -> add slots.voice (text) + slots.duration_sec (numeric) if missing, then backfill:
+#                                   1) from ops-state/slots-extra.json (the n8n copy - every old render)
+#                                   2) from slot_history gh:render:result notes (GitHub renders), newest per slot
+#                                   existing values are never overwritten (coalesce). dry_run=1 (default) changes nothing.
+run-name: supabase-migrate-${{ inputs.migration }}-${{ inputs.dry_run == '0' && 'live' || 'dry' }}
+on:
+  workflow_dispatch:
+    inputs:
+      migration:
+        description: 'status | slots-voice-duration'
+        required: true
+        default: 'status'
+      dry_run:
+        description: '1 = show what would change, 0 = apply'
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Migrate
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          MIGRATION: ${{ inputs.migration }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.error, urllib.request
+          REF = 'ghornzlhvqnzbijagvwy'
+          M = os.environ.get('MIGRATION') or 'status'
+          DRY = (os.environ.get('DRY_RUN') or '1') != '0'
+
+          def q(sql):
+              req = urllib.request.Request('https://api.supabase.com/v1/projects/%s/database/query' % REF,
+                  data=json.dumps({'query': sql}).encode('utf-8'), method='POST',
+                  headers={'Authorization': 'Bearer ' + os.environ['SUPABASE_ACCESS_TOKEN'],
+                           'Content-Type': 'application/json', 'User-Agent': 'tokyo503-supabase-migrate'})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      body = r.read().decode('utf-8')
+              except urllib.error.HTTPError as e:
+                  sys.exit('SQL failed (HTTP %d): %s' % (e.code, e.read().decode('utf-8')[:400]))
+              return json.loads(body) if body.strip() else []
+
+          lit = lambda s: "'" + str(s).replace("'", "''") + "'"
+
+          def columns():
+              return [r['column_name'] for r in q("select column_name from information_schema.columns "
+                                                  "where table_schema = 'public' and table_name = 'slots';")]
+
+          def status():
+              c = columns()
+              print('@@slots columns: %d (voice=%s, duration_sec=%s)' % (len(c), 'voice' in c, 'duration_sec' in c))
+              if 'voice' in c and 'duration_sec' in c:
+                  r = (q('select count(*) filter (where voice is not null) as v, count(*) filter (where duration_sec is not null) as d, '
+                         'count(*) as n from public.slots;') or [{}])[0]
+                  print('@@filled: voice %s, duration_sec %s, of %s slots' % (r.get('v'), r.get('d'), r.get('n')))
+
+          def slots_extra():
+              key = os.environ.get('SUPABASE_SERVICE_KEY', '')
+              req = urllib.request.Request('https://%s.supabase.co/storage/v1/object/ops-state/slots-extra.json' % REF,
+                                           headers={'apikey': key, 'Authorization': 'Bearer ' + key})
+              with urllib.request.urlopen(req, timeout=60) as r:
+                  return (json.loads(r.read().decode('utf-8')) or {}).get('slots') or {}
+
+          def extra_values(ex):
+              vals = []
+              for sid, e in sorted(ex.items()):
+                  e = e or {}
+                  v = str(e.get('voice') or '').strip() or None
+                  d = e.get('duration_sec')
+                  try:
+                      d = round(float(d), 1) if d not in (None, '') else None
+                  except (TypeError, ValueError):
+                      d = None
+                  if d is not None and not (0 < d < 600):
+                      d = None
+                  if v or d is not None:
+                      vals.append('(%s::text, %s::text, %s::numeric)' % (lit(sid), lit(v) if v else 'null', d if d is not None else 'null'))
+              return vals
+
+          FILL_HISTORY = ("update public.slots s set voice = coalesce(s.voice, h.v), duration_sec = coalesce(s.duration_sec, h.d) from ("
+              "select distinct on (slot_id) slot_id, "
+              "case when note::jsonb->>'voice' like 'edge:%' then 'edge-' || substr(note::jsonb->>'voice', 6) "
+              "when note::jsonb->>'voice' like 'gemini:%' or note::jsonb->>'voice' like 'google:%' then split_part(note::jsonb->>'voice', ':', 2) "
+              "else nullif(note::jsonb->>'voice', '') end as v, "
+              "case when note::jsonb->>'duration_sec' ~ '^[0-9]+(\\.[0-9]+)?$' then round((note::jsonb->>'duration_sec')::numeric, 1) end as d "
+              "from public.slot_history where changed_by = 'gh:render:result' and note like '{\"voice\"%' "
+              "order by slot_id, changed_at desc) h where s.slot_id = h.slot_id;")
+
+          if M == 'status':
+              status()
+          elif M == 'slots-voice-duration':
+              status()
+              vals = extra_values(slots_extra())
+              hist = (q("select count(distinct slot_id) as n from public.slot_history where changed_by = 'gh:render:result' "
+                        "and note like '{\"voice\"%';") or [{}])[0].get('n')
+              print('@@sources: slots-extra.json %d slots with voice/duration, render history %s slots' % (len(vals), hist))
+              if DRY:
+                  print('@@dry run: nothing changed (dry_run=0 adds the 2 columns and backfills, existing values kept)')
+              else:
+                  q('alter table public.slots add column if not exists voice text;')
+                  q('alter table public.slots add column if not exists duration_sec numeric;')
+                  if vals:
+                      q('update public.slots s set voice = coalesce(s.voice, x.v), duration_sec = coalesce(s.duration_sec, x.d) '
+                        'from (values %s) as x(sid, v, d) where s.slot_id = x.sid;' % ', '.join(vals))
+                  q(FILL_HISTORY)
+                  print('@@applied')
+                  status()
+          elif M == 'slots-meta-history-wins':
+              # stage 2: the render history is the actual result of the NEWEST render, so for re-rendered slots it beats
+              # the older n8n copy that slots-voice-duration filled first (e.g. rec5eP: 23.2 from n8n, 23.9 rendered 10-01).
+              status()
+              if DRY:
+                  print('@@dry run: nothing changed (dry_run=0 lets the newest render result win over the n8n copy)')
+              else:
+                  q(FILL_HISTORY.replace('coalesce(s.voice, h.v)', 'coalesce(h.v, s.voice)').replace('coalesce(s.duration_sec, h.d)', 'coalesce(h.d, s.duration_sec)'))
+                  print('@@applied: newest render result wins')
+                  status()
+          else:
+              sys.exit('unknown migration: ' + M)
+          PY

@@ -1,0 +1,114 @@
+{
+  "id": "KRl7cv0oJ7byHoBr",
+  "name": "Ops — مسبار فيديوهات التعريب القديمة (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T03:46:31.395Z",
+  "updatedAt": "2026-09-17T03:46:44.000Z",
+  "isArchived": true,
+  "versionId": "575c0fb9-273b-430f-a184-f9e05dd33ae2",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "1615f72f-a350-4080-b2bc-e86dfd3dc582",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "2e67a198-e6a2-4e61-9002-6e94480ddece",
+      "name": "Legacy Videos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/videos?part=snippet,status&id=lP0Vpj1w_DU,m2yNb1vJOE8,LQuUncYNXfs,CgxuzZYA13o,tOUBW4fWFhc,R-OOXKfAsfg,kF4LpQ92HtE,P0RwfzmQ6Hk",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "32caa946-7ff7-498c-872a-8227575ebcca",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json;\nif (!Array.isArray(r.items)) { return [{ json: { error: JSON.stringify(r).slice(0, 800) } }]; }\nreturn [{ json: { videos: r.items.map(function (v) { const s = v.snippet || {}; return { id: v.id, privacy: (v.status||{}).privacyStatus, title: s.title, tags: s.tags || [], desc: String(s.description || '').slice(0, 300) }; }) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Legacy Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Legacy Videos": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "KRl7cv0oJ7byHoBr",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T03:46:31.396Z",
+      "updatedAt": "2026-09-17T03:46:31.396Z"
+    }
+  ],
+  "activeVersion": null
+}

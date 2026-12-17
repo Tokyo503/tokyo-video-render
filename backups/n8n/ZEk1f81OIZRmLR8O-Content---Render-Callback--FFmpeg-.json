@@ -1,0 +1,1021 @@
+{
+  "id": "ZEk1f81OIZRmLR8O",
+  "name": "Content — Render Callback (FFmpeg)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T19:31:23.215Z",
+  "updatedAt": "2026-10-01T07:34:18.000Z",
+  "isArchived": true,
+  "versionId": "7c8eefd1-58dc-4ca8-a8d1-57963603ebf4",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "987dd53c-455e-42bd-b19a-2da42e2c39ce",
+      "name": "Render Callback Hook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tokyo-render-callback",
+        "responseMode": "onReceived"
+      },
+      "webhookId": "d1091b6f-c989-4354-ac92-6209a24a9d4c"
+    },
+    {
+      "id": "81cc8429-b3c9-4e20-aa6e-0f4811372303",
+      "name": "Flatten Callback Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = $input.first().json || {};\nconst p = raw.body && typeof raw.body === 'object' ? raw.body : raw;\nconst s = k => (p[k] === undefined || p[k] === null) ? '' : String(p[k]);\n// الويبهوك بلا توثيق: لا نقبل إلا روابط إصدارات مستودع الرندر نفسه، ومعرّف سلوت صالح الشكل.\nconst PREFIX = 'https://github.com/Tokyo503/tokyo-video-render/releases/download/v-';\nconst videoUrl = s('video_url');\nconst recordId = s('record_id');\nconst slotId = s('slot_id');\nconst validVideo = videoUrl.indexOf(PREFIX) === 0 && /\\.mp4$/.test(videoUrl);\n// المخزن صار جدول slots في n8n، فالمفتاح صار slot_id لا معرّف سجل Airtable.\n// معرّف Airtable يُقبل ويُمرّر للتوثيق فقط إن وجد، ولم يعد شرطاً للكتابة.\nconst validSlot = /^[A-Za-z0-9][A-Za-z0-9._-]{4,}$/.test(slotId);\nconst validRun = s('run_url').indexOf('https://github.com/Tokyo503/tokyo-video-render/actions/runs/') === 0;\n// 2026-09-21: caption_mode وvisuals_mode يصلان من render.yml.\n// caption_mode: karaoke-fill / karaoke-current / weighted / unknown. visuals_mode: ai / stock-fallback / stock / unknown.\nconst captionMode = (s('caption_mode') || 'unknown').slice(0, 32);\nconst visualsMode = (s('visuals_mode') || 'unknown').slice(0, 32);\nreturn [{ json: {\n  slotId: slotId,\n  recordId: /^rec[A-Za-z0-9]{14}$/.test(recordId) ? recordId : '',\n  videoUrl: validVideo ? videoUrl : '',\n  thumbUrl: s('thumb_url'),\n  duration: s('duration'),\n  sizeMb: s('size_mb'),\n  eventId: s('event_id'),\n  runUrl: s('run_url'),\n  releaseUrl: s('release_url'),\n  slot: s('slot'),\n  pillar: s('pillar'),\n  tag: s('tag'),\n  buildResult: s('build_result'),\n  publishResult: s('publish_result'),\n  captionMode: captionMode,\n  captionsKaraoke: captionMode.indexOf('karaoke') === 0,\n  visualsMode: visualsMode,\n  visualsFellBack: visualsMode === 'stock-fallback',\n  isArabize: s('event_id').includes('arabize'),\n  hasVideo: validVideo && validRun,\n  hasRecord: validSlot && validRun,\n  hasThumb: s('thumb_url').length > 0,\n  hasRelease: s('release_url').length > 0,\n  rejected: !validRun\n} }];"
+      }
+    },
+    {
+      "id": "2281ddf2-454a-4f77-a786-c8815868adbf",
+      "name": "Route Callback",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "render-ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.hasVideo }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.hasRecord }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "render-failed",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.hasVideo }}",
+                    "operator": {
+                      "operation": "false",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.isArabize }}",
+                    "operator": {
+                      "operation": "false",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.hasRecord }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "release-record",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.hasVideo }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "false",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.hasRecord }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.isArabize }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "false",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "arabize-ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isArabize }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.hasRelease }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "arabize-failed",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isArabize }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.hasRelease }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "false",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "allMatchingOutputs": true
+        }
+      }
+    },
+    {
+      "id": "ad95ee5e-6136-4fc9-83a7-70a466c88b49",
+      "name": "Thumb URL Present?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        -320
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Flatten Callback Payload').first().json.hasThumb }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "a8eb7aff-cce8-4fb3-a467-00b6a1017ffb",
+      "name": "Store Thumb State",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        -400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "={{ 'thumb-' + $('Flatten Callback Payload').first().json.slotId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "={{ 'thumb-' + $('Flatten Callback Payload').first().json.slotId }}",
+            "verdict": "thumb",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: '5705741', github: $('Flatten Callback Payload').first().json.thumbUrl, airtable: $('Flatten Callback Payload').first().json.recordId, http_status: '' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "320be893-862a-4046-bc2e-7a002593793d",
+      "name": "Sticky Note 131e0712",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## allMatchingOutputs مفعّل — وهذا ضروري\nراوتر Make يقيّم كل المسارات مستقلةً وقد يشتغل أكثر من مسار في النداء الواحد.\nالمساران «فشل الرندر» و«تحرير السجل» متداخلان عمداً: الأول يرسل تنبيهاً والثاني يحرّر الحجز، وكلاهما يشتغل في نفس الفشل.\nSwitch في n8n يختار أول مطابقة افتراضياً — لو تُرك على الافتراضي لما تحرّر أي سجل أبداً.",
+        "color": 2
+      }
+    },
+    {
+      "id": "9e8d2d9f-76dd-448c-9656-d6807a5eb08f",
+      "name": "Sticky Note 1aa9827c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## GitHub Actions يستدعي هذا\nالمسار: /webhook/tokyo-render-callback على tokyo503.app.n8n.cloud.\n\nمنذ 2026-09-20: الكتابة في جدول slots بـn8n لا في Airtable، والمفتاح صار slot_id لا record_id.\nقبل ذلك كان كل رندر ناجح ينتهي بخطأ 429، فلا يصل تنبيه «فيديو جاهز» ولا تُحفظ حالة الغلاف — والرندر ينجح فعلاً لأن الحاصد يلتقطه لاحقاً من GitHub.\nالحاصد يكتب نفس القيم لاحقاً — ازدواج مقصود: الردّ أسرع والحاصد شبكة أمان.",
+        "color": 5
+      }
+    },
+    {
+      "id": "4558b208-ff06-4e78-a5b0-8122c112d3c2",
+      "name": "Mark Slot Produced",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        -320
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "last_checked": "={{ $now.toISO() }}",
+            "lease_until": "",
+            "owner": "unclaimed",
+            "slot_id": "={{ $('Flatten Callback Payload').first().json.slotId }}",
+            "status": "Produced",
+            "updated_by": "n8n:render-callback",
+            "video_url": "={{ $('Flatten Callback Payload').first().json.videoUrl }}",
+            "caption_mode": "={{ $('Flatten Callback Payload').first().json.captionMode }}",
+            "visuals_mode": "={{ $('Flatten Callback Payload').first().json.visualsMode }}",
+            "voice": "={{ (() => { const b = $('Render Callback Hook').first().json.body || {}; const v = String(b.voice_mode || ''); if (/^edge:ar-[A-Z]{2}-[A-Za-z]{2,30}Neural$/.test(v)) return 'edge-' + v.slice(5); if (/^(gemini|google):[A-Za-z0-9-]{2,40}$/.test(v)) return v.split(':')[1]; return $json.voice; })() }}",
+            "duration_sec": "={{ (() => { const d = Number((($('Render Callback Hook').first().json.body) || {}).duration_sec); return (d > 0 && d < 600) ? Math.round(d * 10) / 10 : null; })() }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Flatten Callback Payload').first().json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "9bc2aca9-fc6f-4658-a088-b89786540365",
+      "name": "Release Record Lease",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        120
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "last_checked": "={{ $now.toISO() }}",
+            "lease_until": "",
+            "owner": "unclaimed",
+            "render_id": "",
+            "slot_id": "={{ $('Flatten Callback Payload').first().json.slotId }}",
+            "updated_by": "n8n:render-callback"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Flatten Callback Payload').first().json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "9bf9b722-ea3f-4d37-ad58-3efe59340ada",
+      "name": "Read Slot Stage",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        -420
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Flatten Callback Payload').first().json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "8f62913d-7513-49fa-b251-6b440d2a57e4",
+      "name": "Stage Allows Produced?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        620,
+        -420
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ String($json.slot_id || '') !== '' && !['Scheduled','Published'].includes(String($json.status || '')) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "32016b08-16ce-4ca1-9c58-550e9bc7c710",
+      "name": "Sticky Note stage-guard",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        -700
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## حارس المرحلة\nردّ رندر قديم (إعادة تشغيل من GitHub، أو وصول متأخر) كان يكتب Produced فوق سلوت وصل Scheduled أو Published — فيُنزّله مرحلة ويعيده لطابور النشر فيُنشر مرتين.\nاكتشفتها بإعادة تشغيل ردّ أمس في اختبار التحويل — وقعت فعلاً على سلوت منشور.\nالحارس يقرأ المرحلة الحالية أولاً ويرفض التراجع.\n\n2026-09-21: يرفض أيضاً السلوت غير الموجود. رندر تجريبي بـslot_id غير مسجّل كان يمرّ (status فارغ ≠ Scheduled) فيُنشئ upsert صفاً وهمياً Produced يلتقطه الناشر. صفّان وهميان حُذفا يدوياً.",
+        "height": 260,
+        "width": 380
+      }
+    },
+    {
+      "id": "a5d2f7a0-79f6-41fd-9127-e2a695ab58cb",
+      "name": "Write t2-rendercb",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        -160
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $('Flatten Callback Payload').first().json.slotId, run: $('Flatten Callback Payload').first().json.runUrl, build: $('Flatten Callback Payload').first().json.buildResult, prior_status: $json.status, note: 'الحجز حُرّر والسلوت عاد للطابور — إن تكرر الفشل فالعلّة في السكربت أو في render.yml لا في الطابور. يُمسح تلقائياً بأول رندر ناجح (RENDER-CB-OK)' }) }}",
+            "state_key": "t2-rendercb",
+            "verdict": "RENDER-CB-FAIL"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-rendercb"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "7fbe70f5-3b8d-410e-ae37-3e668e117a6c",
+      "name": "Read Stage Before Fail",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        40
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Flatten Callback Payload').first().json.slotId }}"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "7af5dfda-90d3-4cc2-ab8f-9e907d960321",
+      "name": "Still Rendering?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ String($json.slot_id || '') === '' || ['Produced','Scheduled','Published'].includes(String($json.status || '')) }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "cfbe237f-572b-421c-bc87-a594f7115d04",
+      "name": "Clear t2-rendercb",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        -160
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $('Flatten Callback Payload').first().json.slotId, run: $('Flatten Callback Payload').first().json.runUrl, note: 'آخر ردّ رندر وصل ناجحاً — يمسح RENDER-CB-FAIL السابق حتى لا يبقى إنذاراً دائماً في قارئ الحرّاس' }) }}",
+            "state_key": "t2-rendercb",
+            "verdict": "RENDER-CB-OK"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-rendercb"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "9744ef75-5dca-476e-8c7c-db5ee78a66e7",
+      "name": "Sticky Note fail-guard",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        560,
+        200
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## حارس المرحلة على مسار الفشل — 2026-09-20\nردّ فشل متأخر أو مُعاد (كتشغيلة GitHub فشلت في خطوة الإشعار بعد أن نُشر الإصدار) كان يمسح render_id من سلوت منشور ويكتب RENDER-CB-FAIL لا يمسحه أحد.\nالآن: يُقرأ السلوت أولاً؛ إن كان له فيديو (Produced/Scheduled/Published) لا يُلمس ولا يُكتب FAIL. ومسار النجاح يكتب RENDER-CB-OK فيُمسح الإنذار القديم تلقائياً.",
+        "height": 220,
+        "width": 380
+      }
+    },
+    {
+      "id": "56ce0690-0e2b-4489-a0cb-2678930a4d86",
+      "name": "Write t2-captions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        -60
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $('Flatten Callback Payload').first().json.slotId, mode: $('Flatten Callback Payload').first().json.captionMode, run: $('Flatten Callback Payload').first().json.runUrl, note: $('Flatten Callback Payload').first().json.captionsKaraoke ? 'آخر رندر خرج بتعليقات كاراوكي مُحاذاة — يمسح CAPTIONS-FAIL السابق' : 'المحاذاة سقطت للتوقيت التقديري في هذا الرندر — الفيديو سليم لكن بلا كاراوكي. لو تكرر فالعلّة في whisper أو HF Hub أو في نص التعليق (راجع سطر whisper[...] في سجل الرندر)' }) }}",
+            "state_key": "t2-captions",
+            "verdict": "={{ $('Flatten Callback Payload').first().json.captionsKaraoke ? 'CAPTIONS-OK' : 'CAPTIONS-FAIL' }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-captions"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "0c576b6e-d893-434f-bfb6-d1a20e9c9010",
+      "name": "Captions Fell Back?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        -60
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Flatten Callback Payload').first().json.captionsKaraoke }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "cb8cb9d4-e9fa-45f8-9077-99c998cd27a2",
+      "name": "Write t2-captions-fail",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        -60
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $('Flatten Callback Payload').first().json.slotId, mode: $('Flatten Callback Payload').first().json.captionMode, run: $('Flatten Callback Payload').first().json.runUrl, note: 'حدث لا حالة: يُكتب فقط عند سقوط المحاذاة ولا يمسحه رندر ناجح لاحق — قارئ الحرّاس يحسبه خلال 24 ساعة ثم يتجاهله. الفيديو سليم لكن بلا كاراوكي; راجع سطر whisper[...] في سجل الرندر' }) }}",
+            "state_key": "t2-captions-fail",
+            "verdict": "CAPTIONS-FAIL"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-captions-fail"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "3e70404f-dcb3-44a3-b5be-101ab0082e3c",
+      "name": "Visuals Fell Back?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Flatten Callback Payload').first().json.visualsFellBack }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "35513243-641d-478b-8ff7-99f9b7aadc0b",
+      "name": "Write t2-visuals-fail",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        160
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $('Flatten Callback Payload').first().json.slotId, mode: $('Flatten Callback Payload').first().json.visualsMode, run: $('Flatten Callback Payload').first().json.runUrl, note: 'حدث لا حالة: رندر أنمي/ألعاب طلب مرئيات مولّدة وسقط للستوك — الفيديو سليم لكن بلقطات عامة. راجع مجموعة Generate AI visuals في سجل الرندر (حصة Gemini، رفض أمان، نموذج متقاعد). لا يُمسح بنجاح لاحق؛ القارئ يحسبه 24 ساعة ثم يتجاهله' }) }}",
+            "state_key": "t2-visuals-fail",
+            "verdict": "VISUALS-FAIL"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-visuals-fail"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Render Callback Hook": {
+      "main": [
+        [
+          {
+            "node": "Flatten Callback Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flatten Callback Payload": {
+      "main": [
+        [
+          {
+            "node": "Route Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Callback": {
+      "main": [
+        [
+          {
+            "node": "Read Slot Stage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read Stage Before Fail",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [],
+        [],
+        []
+      ]
+    },
+    "Thumb URL Present?": {
+      "main": [
+        [
+          {
+            "node": "Store Thumb State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Slot Produced": {
+      "main": [
+        [
+          {
+            "node": "Clear t2-rendercb",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Write t2-captions",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Thumb URL Present?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slot Stage": {
+      "main": [
+        [
+          {
+            "node": "Stage Allows Produced?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage Allows Produced?": {
+      "main": [
+        [
+          {
+            "node": "Mark Slot Produced",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Stage Before Fail": {
+      "main": [
+        [
+          {
+            "node": "Still Rendering?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still Rendering?": {
+      "main": [
+        [
+          {
+            "node": "Release Record Lease",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Write t2-rendercb",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-captions": {
+      "main": [
+        [
+          {
+            "node": "Captions Fell Back?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Visuals Fell Back?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Captions Fell Back?": {
+      "main": [
+        [
+          {
+            "node": "Write t2-captions-fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visuals Fell Back?": {
+      "main": [
+        [
+          {
+            "node": "Write t2-visuals-fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "ZEk1f81OIZRmLR8O",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T19:31:23.217Z",
+      "updatedAt": "2026-09-10T19:31:23.217Z"
+    }
+  ],
+  "activeVersion": null
+}

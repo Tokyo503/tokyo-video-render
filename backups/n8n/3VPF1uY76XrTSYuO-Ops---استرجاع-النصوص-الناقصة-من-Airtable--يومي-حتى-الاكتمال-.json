@@ -1,0 +1,428 @@
+{
+  "id": "3VPF1uY76XrTSYuO",
+  "name": "Ops — استرجاع النصوص الناقصة من Airtable (يومي حتى الاكتمال)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T16:10:15.154Z",
+  "updatedAt": "2026-09-23T21:50:13.000Z",
+  "isArchived": true,
+  "versionId": "e931d28f-392f-4768-9c54-cad1dc5ddc74",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "01b08f20-f066-44aa-b998-8aa1847320c6",
+      "name": "Daily 05:20",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "20 5 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f54acb00-e3c4-4bb8-be44-761395cf4dda",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d82033f5-36ae-4be5-b99f-6e324da605d1",
+      "name": "Who Needs Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// صفوف استُوردت من لقطة 17 سبتمبر بلا نصوص طويلة (needs_text_backfill) ولها سجل Airtable.\nconst S = v => String(v == null ? '' : v).trim();\nconst rows = $input.all().map(i => i.json || {}).filter(r => S(r.slot_id) && S(r.slot_id).indexOf('probe-') !== 0);\nconst need = rows.filter(r => r.needs_text_backfill === true && S(r.airtable_id) !== '' && (S(r.hook) === '' || S(r.script) === ''));\nreturn [{ json: { need: need.length, ids: need.map(r => r.slot_id) } }];"
+      }
+    },
+    {
+      "id": "0071ecc3-348d-403a-94e2-d984c95c58b9",
+      "name": "Anything To Fill?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.need }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "698d6c6f-ca7e-4682-a292-8b513c04ad99",
+      "name": "Airtable Slots (paged)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb?pageSize=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "offset",
+                    "value": "={{ $response.body.offset }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !($response.body && $response.body.offset) }}",
+              "limitPagesFetched": true,
+              "maxRequests": 4
+            }
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "fea9cb13-3abe-4565-b9ee-1b8ce66bfed3",
+      "name": "Match And Merge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// يملأ الحقول الفارغة فقط في n8n — لا يكتب فوق نص أحدث. أسماء حقول Airtable تُطابق بلا حساسية لحالة الأحرف.\nconst S = v => String(v == null ? '' : v).trim();\nconst pages = $input.all().map(i => i.json || {});\nconst bad = pages.filter(p => Number(p.statusCode) !== 200);\nconst recs = []; pages.forEach(p => ((p.body || {}).records || []).forEach(r => recs.push(r)));\nif (!recs.length) {\n  const p = bad[0] || {};\n  const msg = JSON.stringify(p.body || p.error || '').slice(0, 300);\n  const limited = /429|too many requests|billing|limit/i.test(msg) || Number(p.statusCode) === 429;\n  return [{ json: { verdict: limited ? 'BACKFILL-WAIT-OK' : 'BACKFILL-FAIL', updates: [], note: limited ? 'حد Airtable الشهري ما زال مستنفداً — يُعاد المحاولة يومياً 05:20 حتى التصفير' : 'فشل غير متوقع في قراءة Airtable', status: p.statusCode || null, msg } }];\n}\nconst byId = {}; recs.forEach(r => { byId[r.id] = r.fields || {}; });\nconst pick = (f, names) => { const keys = Object.keys(f); for (const n of names) { const k = keys.find(x => x.toLowerCase() === n.toLowerCase()); if (k && S(f[k]) !== '') return S(f[k]); } return ''; };\nconst MAP = { hook: ['Hook'], script: ['Script'], caption: ['Caption'], title_seo: ['Title (SEO)'], hashtags: ['Hashtags'], cta: ['CTA'], onscreen_text: ['Onscreen text', 'On-screen text', 'Onscreen Text'], thumbnail_concept: ['Thumbnail concept', 'Thumbnail Concept'], production_brief: ['Production brief', 'Production Brief'] };\nconst ids = $('Who Needs Text').first().json.ids || [];\nconst rows = $('Read All Slots').all().map(i => i.json || {}).filter(r => ids.indexOf(r.slot_id) !== -1);\nconst updates = []; let missingRec = 0;\nfor (const r of rows) {\n  const f = byId[S(r.airtable_id)];\n  if (!f) { missingRec++; continue; }\n  const u = { slot_id: r.slot_id }; let filled = 0;\n  for (const col of Object.keys(MAP)) { const cur = S(r[col]); const at = pick(f, MAP[col]); u[col] = cur !== '' ? cur : at; if (cur === '' && at !== '') filled++; }\n  u.needs_text_backfill = !(S(u.hook) !== '' && S(u.script) !== '');\n  u._filled = filled;\n  updates.push(u);\n}\nreturn [{ json: { verdict: 'BACKFILL-OK', updates, candidates: rows.length, filled_rows: updates.filter(u => u._filled > 0).length, still_missing: updates.filter(u => u.needs_text_backfill).length, no_airtable_record: missingRec, airtable_records: recs.length } }];"
+      }
+    },
+    {
+      "id": "dfa4c4a0-82f8-4b33-af0b-8d75c796c7d5",
+      "name": "Write t2-textbackfill",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-textbackfill"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-textbackfill",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ candidates: $json.candidates, filled_rows: $json.filled_rows, still_missing: $json.still_missing, no_airtable_record: $json.no_airtable_record, airtable_records: $json.airtable_records, status: $json.status, msg: $json.msg, note: $json.note }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "00d6584d-5791-49df-8348-1904bcb24662",
+      "name": "Write t2-textbackfill (nothing)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        288
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-textbackfill"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-textbackfill",
+            "verdict": "BACKFILL-DONE-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "{\"note\":\"لا صف ينتظر نصوصاً — لا نداء Airtable\"}"
+          }
+        }
+      }
+    },
+    {
+      "id": "efed254e-ff78-48dd-9cc1-51b9f001f1f1",
+      "name": "Explode Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return (($input.first().json || {}).updates || []).map(u => ({ json: u }));"
+      }
+    },
+    {
+      "id": "fc5a21d0-1432-4ed7-b9bf-9e79cc00ebc8",
+      "name": "Fill Empty Texts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "hook": "={{ $json.hook }}",
+            "script": "={{ $json.script }}",
+            "caption": "={{ $json.caption }}",
+            "title_seo": "={{ $json.title_seo }}",
+            "hashtags": "={{ $json.hashtags }}",
+            "cta": "={{ $json.cta }}",
+            "onscreen_text": "={{ $json.onscreen_text }}",
+            "thumbnail_concept": "={{ $json.thumbnail_concept }}",
+            "production_brief": "={{ $json.production_brief }}",
+            "needs_text_backfill": "={{ $json.needs_text_backfill }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 05:20": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Who Needs Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Who Needs Text": {
+      "main": [
+        [
+          {
+            "node": "Anything To Fill?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything To Fill?": {
+      "main": [
+        [
+          {
+            "node": "Airtable Slots (paged)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-textbackfill (nothing)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Airtable Slots (paged)": {
+      "main": [
+        [
+          {
+            "node": "Match And Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match And Merge": {
+      "main": [
+        [
+          {
+            "node": "Write t2-textbackfill",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Explode Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Updates": {
+      "main": [
+        [
+          {
+            "node": "Fill Empty Texts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 05:20": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "3VPF1uY76XrTSYuO",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T16:10:15.156Z",
+      "updatedAt": "2026-09-22T16:10:15.156Z"
+    }
+  ],
+  "activeVersion": null
+}

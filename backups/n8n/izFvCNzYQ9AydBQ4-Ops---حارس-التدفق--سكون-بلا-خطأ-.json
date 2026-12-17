@@ -1,0 +1,286 @@
+{
+  "id": "izFvCNzYQ9AydBQ4",
+  "name": "Ops — حارس التدفق (سكون بلا خطأ)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:00:33.860Z",
+  "updatedAt": "2026-10-01T07:34:28.000Z",
+  "isArchived": true,
+  "versionId": "55813342-2e02-41eb-bfa3-3c75a4190fc8",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "84af0bd8-e238-48a4-ac3b-9d74b5d09689",
+      "name": "Daily 07:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 7,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cdf0285d-9df9-491c-9fc5-eb8fa70f4254",
+      "name": "Read flow-prev",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "flow-prev"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "66d5e3ef-4c16-413f-8eb8-12dc4ebac731",
+      "name": "Detect Stall",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\n// يقرأ من لقطة Slots (04:00) بدل نداءي Airtable — وكان كل نداء مسقوفاً بمئة سجل بلا ترقيم.\nconst row = $input.first() ? $input.first().json : null;\nlet snap = null;\ntry { snap = JSON.parse((row && row.payload) || 'null'); } catch (e) { snap = null; }\nconst reachable = !!(snap && Array.isArray(snap.slots));\nconst all = reachable ? snap.slots : [];\nconst ageH = (() => { if (!snap || !snap.taken_at) return null; const t = new Date(String(snap.taken_at).replace(' ', 'T') + '+03:00').getTime(); return isNaN(t) ? null : (Date.now() - t) / 3600000; })();\nconst stale = ageH === null || ageH > 30;\n\nconst INV = ['Scripted', 'Approved', 'Produced'];\nconst inv = all.filter(s => INV.indexOf(s.st) !== -1).length;\nconst pub = all.filter(s => s.pub).length;\n\nconst prevRow = j('Read flow-prev');\nlet prev = {};\ntry { prev = JSON.parse(prevRow.payload || '{}'); } catch (e) { prev = {}; }\nconst prevInv = prev.inv != null ? Number(prev.inv) : null;\nconst prevPub = prev.pub != null ? Number(prev.pub) : null;\nconst hasPrev = prevInv !== null && prevPub !== null;\n\n// السكون بلا خطأ: العطل الذي لا يرفع استثناءً ولا يُسقِط سيراً.\n// النسخة القديمة تشترط جمود الطرفين معاً، فتفوتها حالة النشر المتوقف ما دام المخزون يتحرك.\nlet verdict = 'FLOW-OK';\nconst notes = [];\nif (!reachable) { verdict = 'FLOW-UNREACHABLE'; }\nelse if (stale) { verdict = 'FLOW-SNAPSHOT-STALE'; }\nelse if (hasPrev) {\n  const invSame = inv === prevInv;\n  const pubSame = pub === prevPub;\n  if (invSame && pubSame) { verdict = 'STALL'; notes.push('\\u0644\\u0627 \\u0627\\u0644\\u0645\\u062e\\u0632\\u0648\\u0646 \\u062a\\u062d\\u0631\\u0643 \\u0648\\u0644\\u0627 \\u0627\\u0644\\u0645\\u0646\\u0634\\u0648\\u0631'); }\n  else if (pubSame) { verdict = 'PUBLISH-STALL'; notes.push('\\u0627\\u0644\\u0645\\u062e\\u0632\\u0648\\u0646 \\u064a\\u062a\\u062d\\u0631\\u0643 \\u0648\\u0627\\u0644\\u0646\\u0634\\u0631 \\u0648\\u0627\\u0642\\u0641 \\u0645\\u0646\\u0630 \\u0623\\u0645\\u0633'); }\n}\n\nreturn [{ json: {\n  verdict, inv, pub,\n  prevInv: hasPrev ? prevInv : '\\u0644\\u0627 \\u064a\\u0648\\u062c\\u062f',\n  prevPub: hasPrev ? prevPub : '\\u0644\\u0627 \\u064a\\u0648\\u062c\\u062f',\n  hasPrev, reachable, notes,\n  scanned: all.length,\n  snapshotAgeHours: ageH === null ? null : Math.round(ageH * 10) / 10,\n  truncated: false\n} }];"
+      }
+    },
+    {
+      "id": "c0440865-bf56-46f6-8b87-3af08ca306ff",
+      "name": "Write t2-flow",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-flow"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-flow",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ inv: $json.inv, pub: $json.pub, prev_inv: $json.prevInv, prev_pub: $json.prevPub, scanned: $json.scanned, snapshot_age_hours: $json.snapshotAgeHours, source: 'slots-snapshot', why: $json.notes, next: ($json.verdict === \"STALL\" || $json.verdict === \"PUBLISH-STALL\") ? \"افحص بالترتيب: آخر تشغيلة للرندر، ثم مخرج كاتب السكربت، ثم مفتاح switch\" : \"\" }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "a3442425-cade-47eb-b6e1-ac8ca5d45d9b",
+      "name": "Write flow-prev",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "flow-prev"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "flow-prev",
+            "verdict": "FLOW-SNAPSHOT",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ inv: $('Detect Stall').first().json.inv, pub: $('Detect Stall').first().json.pub }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "bcba9fff-3e89-4f35-9ee9-26a50877997d",
+      "name": "Read Snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      }
+    }
+  ],
+  "connections": {
+    "Daily 07:30": {
+      "main": [
+        [
+          {
+            "node": "Read flow-prev",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect Stall": {
+      "main": [
+        [
+          {
+            "node": "Write t2-flow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-flow": {
+      "main": [
+        [
+          {
+            "node": "Write flow-prev",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read flow-prev": {
+      "main": [
+        [
+          {
+            "node": "Read Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Detect Stall",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 07:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "izFvCNzYQ9AydBQ4",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:00:33.863Z",
+      "updatedAt": "2026-09-12T03:00:33.863Z"
+    }
+  ],
+  "activeVersion": null
+}

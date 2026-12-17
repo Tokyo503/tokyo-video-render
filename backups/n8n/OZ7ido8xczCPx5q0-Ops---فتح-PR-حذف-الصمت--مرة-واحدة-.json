@@ -1,0 +1,86 @@
+{
+  "id": "OZ7ido8xczCPx5q0",
+  "name": "Ops — فتح PR حذف الصمت (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T22:48:03.723Z",
+  "updatedAt": "2026-09-16T22:48:52.000Z",
+  "isArchived": true,
+  "versionId": "9fbcfd02-a443-4c66-b482-d909c276f7f1",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "2c721cb2-ae87-4fdb-b9ba-300eeef04c81",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "564d152e-df46-4ffc-a2b4-e68d3d7f81a1",
+      "name": "Get Main Ref",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/pulls",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ title: 'render: tighten Gemini TTS pauses (guarded)', head: 'feat/voice-tighten', base: 'main', body: 'Caps internal pauses >0.35s to 0.15s and trims edge silence before duration/subtitle timing.\\n\\nGuards: tightened audio is used only if it keeps >=60% of original duration and >=1s; ffprobe failures read as 0 so a bad trim is rejected instead of aborting the render (set -euo pipefail). TIGHTEN_VOICE=0 disables.\\n\\nTested locally on ffmpeg 6.1: normal (5.9s->4.7s), very quiet voice (rejected, original kept), disabled, no-pause input.\\n\\nDo not merge before the first production render on main (baseline).' }) }}",
+        "sendBody": true,
+        "specifyBody": "json"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Get Main Ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "OZ7ido8xczCPx5q0",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T22:48:03.726Z",
+      "updatedAt": "2026-09-16T22:48:03.726Z"
+    }
+  ],
+  "activeVersion": null
+}

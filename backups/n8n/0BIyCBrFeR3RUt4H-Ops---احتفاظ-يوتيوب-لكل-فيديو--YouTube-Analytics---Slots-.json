@@ -1,0 +1,271 @@
+{
+  "id": "0BIyCBrFeR3RUt4H",
+  "name": "Ops — احتفاظ يوتيوب لكل فيديو (YouTube Analytics → Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T15:59:42.697Z",
+  "updatedAt": "2026-10-01T09:09:27.201Z",
+  "isArchived": false,
+  "versionId": "bee3d656-f1e2-465d-985e-9279d1f173c7",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "4da20647-0da6-4a98-8297-594a0d9e9cb4",
+      "name": "Sat 18:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 18 * * 6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4f3b575e-7a97-4c8d-8aa0-358514e0fd2f",
+      "name": "YT Analytics Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2026-01-01&endDate={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd') }}&metrics=views,averageViewDuration,averageViewPercentage&dimensions=video&sort=-views&maxResults=200",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "64fecb86-3710-4101-ad46-24af43a322ab",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "3088564f-6041-4b0e-914d-9edc91381b2f",
+      "name": "Match Videos To Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// احتفاظ يوتيوب لكل فيديو من YouTube Analytics (باعتماد يوتيوب الحالي — نطاق youtube يكفي، لا صلاحية جديدة).\n// averageViewPercentage = متوسط نسبة ما شوهد من طول الفيديو؛ averageViewDuration بالثواني. يُطابق بـyoutube_video_id.\n// لا تطابق = لا عناصر: يتوقف السير ولا يُكتب t2-ytretention، فيبلّغ قارئ الحرّاس عن نبضة متوقفة بعد 8 أيام.\nconst r = $('YT Analytics Report').first().json || {};\nconst rows = ((r.body || {}).rows) || [];\nconst byVid = {};\nrows.forEach(x => { byVid[String(x[0])] = { pct: Math.round(Number(x[3]) * 100) / 100, sec: Number(x[2]) }; });\nconst S = v => String(v == null ? '' : v).trim();\nconst out = [];\n$input.all().map(i => i.json || {}).forEach(s => { const v = byVid[S(s.youtube_video_id)]; if (v && S(s.slot_id)) out.push({ json: { slot_id: s.slot_id, pct: v.pct, sec: v.sec, http: r.statusCode, reported: rows.length } }); });\nreturn out;"
+      }
+    },
+    {
+      "id": "e0726f0a-b35a-431c-b611-297c76a19a24",
+      "name": "Write Retention",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "yt_avg_view_pct": "={{ $json.pct }}",
+            "yt_avg_view_sec": "={{ $json.sec }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "bb36fade-0281-4fc0-b1ae-90f0194f9c1a",
+      "name": "Write t2-ytretention",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-ytretention"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-ytretention",
+            "verdict": "YTRET-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ reported: $('Match Videos To Slots').first().json.reported, matched: $('Match Videos To Slots').all().length, note: 'احتفاظ يوتيوب لكل فيديو في yt_avg_view_pct/yt_avg_view_sec' }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Sat 18:30": {
+      "main": [
+        [
+          {
+            "node": "YT Analytics Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YT Analytics Report": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Match Videos To Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Match Videos To Slots": {
+      "main": [
+        [
+          {
+            "node": "Write Retention",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Retention": {
+      "main": [
+        [
+          {
+            "node": "Write t2-ytretention",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Sat 18:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "0BIyCBrFeR3RUt4H",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T15:59:42.699Z",
+      "updatedAt": "2026-09-22T15:59:42.699Z"
+    }
+  ],
+  "activeVersion": null
+}

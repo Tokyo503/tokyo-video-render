@@ -1,0 +1,336 @@
+{
+  "id": "iedZKArPKuvi5kBE",
+  "name": "Content — بذور الأنمي (مواسم جارية → Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T13:59:05.348Z",
+  "updatedAt": "2026-10-01T07:34:54.000Z",
+  "isArchived": true,
+  "versionId": "72e5e47e-a0b5-4a8c-b322-864de0ddffd0",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "67fb5394-4ae4-4c53-a4bf-b832b33e338d",
+      "name": "Saturday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                6
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "341abe26-1286-44bc-aacb-ee63b46868bb",
+      "name": "Read Learn Latest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "learn-latest"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "bcb9f5a9-afc2-4c31-9875-d9d749a84e40",
+      "name": "Build Slot Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "slot-id",
+              "name": "slotId",
+              "type": "string",
+              "value": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd-HHmm') }}-TT-{{ $json.anilistId }}"
+            },
+            {
+              "id": "cycle",
+              "name": "cycle",
+              "type": "string",
+              "value": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM') }}"
+            },
+            {
+              "id": "brief",
+              "name": "brief",
+              "type": "string",
+              "value": "=[بذرة آلية — تحتاج مراجعة] موسم يُعرض الآن ويتصدّر الرواج: {{ $json.titleEnglish || $json.titleRomaji }} ({{ $json.titleRomaji }}) — النوع: {{ $json.genres }} — الحلقة {{ $json.nextEpisode }} تنزل {{ DateTime.fromISO($json.nextAiringISO).setZone(\"Asia/Riyadh\").toFormat(\"cccc d MMMM HH:mm\") }} بتوقيت السعودية. استوديو: {{ $json.studio }}. المصدر: {{ $json.url }}\n\nملاحظة: العنوان بالإنجليزية من AniList — اكتب اسماً عربياً مألوفاً للجمهور الخليجي في الخطّاف.\n\n—— توجيه الأداء (آلي، من حلقة التعلّم — آخر تحديث {{ $(\"Read Learn Latest\").first().json.checked_at || \"لا يوجد بعد\" }}):\n{{ $(\"Read Learn Latest\").first().json.verdict || \"لا يوجد حكم بعد\" }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ff31c560-b96b-49f5-aebd-6b1f8bd5647a",
+      "name": "Sticky Note 9adef468",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## العنوان العربي\nحقل Title Arabic كان في جدول Airtable وهو بيان يدوي — مزامنة AniList لا تكتبه أصلاً.\nبعد القراءة المباشرة من AniList لم يعد متاحاً، فالمذكّرة تحمل العنوان الإنجليزي مع توجيه صريح\nلمحوّل البذور (08:30) أن يكتب اسماً عربياً مألوفاً في الخطّاف — وهو يكتب الخطّاف بالعربية أصلاً.",
+        "color": 3
+      }
+    },
+    {
+      "id": "cbc84ee0-da70-4080-af29-505f1659392d",
+      "name": "Sticky Note 7bd16f86",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## السلوت يُنشأ في n8n لا في Airtable\nمنذ 2026-09-19: البذرة تُكتب في جدول slots (qNJsnQQumsn1QDId) بعلامة dirty، والمرآة اليومية تنشئ السجل المقابل في Airtable لاحقاً.\nحقل CHECK (fldhy0yI54u3tAuP5) سقط — بلا عمود مقابل.\n\nقراءة جدول الأنمي ما زالت على Airtable — الجدول لم يُنقل.\nوكما في Make 5946901: هذا البذّار لا يحدّث جدول الأنمي بعد الإنشاء.",
+        "color": 4
+      }
+    },
+    {
+      "id": "a99a42ff-a477-49db-99ad-80dd676bbac5",
+      "name": "Create Slot in n8n store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "format": "short",
+            "hook": "={{ $json.brief }}",
+            "month": "={{ $json.cycle }}",
+            "needs_text_backfill": false,
+            "owner": "unclaimed",
+            "pillar": "Anime",
+            "platform": "TikTok",
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Idea",
+            "updated_by": "n8n:anime-seeder",
+            "version": 1
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "disabled": false
+    },
+    {
+      "id": "141c8daf-12b1-4aa8-bc94-953c80792613",
+      "name": "AniList Airing",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsonBody": "{\"query\":\"query { Page(page: 1, perPage: 50) { media(status_in: [RELEASING], type: ANIME, format_in: [TV, ONA], sort: TRENDING_DESC, isAdult: false) { id title { romaji english } format status seasonYear episodes averageScore popularity trending genres siteUrl studios(isMain: true) { nodes { name } } nextAiringEpisode { episode airingAt } } } }\",\"variables\":{}}",
+        "method": "POST",
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://graphql.anilist.co"
+      }
+    },
+    {
+      "id": "3b29d2f9-34f2-4457-a25a-96d8e3a5db9c",
+      "name": "Pick Airing Seasons",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// المصدر AniList مباشرة — الأعلى رواجاً (trending) عبر الأنواع كلها، مع استبعاد ما لا يناسب القناة (Ecchi/Hentai)،\n// وتنويع إجباري: لا أكثر من عملين من النوع الرئيسي نفسه. السقف 8.\n// 2026-09-23: يتخطّى أي أنمي حُوّل إلى خطّاف أو بذرته ما زالت تنتظر — خلال 30 يوماً.\n// 2026-09-23 (الدور 14، البند 2): يستبعد أنمي الأطفال — تصنيف Mahou Shoujo وعناوين معروفة (Precure، Pokémon، Beyblade، Digimon، BanG Dream) — الجمهور 16–35.\nconst media = ((($('AniList Airing').first().json || {}).data || {}).Page || {}).media || [];\nconst now = Date.now();\nconst from = now - 14 * 86400000;\nconst to = now + 7 * 86400000;\nconst BLOCK = ['Ecchi', 'Hentai', 'Mahou Shoujo'];\nconst KIDS_TITLE = /precure|pok[eé]mon|pocket monsters|beyblade|digimon|bandori|bang dream|aikatsu|pretty cure|shinkalion|yo-kai/i;\nconst MAX = 8;\nconst RECENT_DAYS = 30;\nconst t = (v) => String(v == null ? '' : v);\nconst ageOf = (r) => {\n  const m = t(r.slot_id).match(/^(\\d{4})-(\\d{2})(?:-(\\d{2}))?/);\n  let ts = m ? new Date(m[1] + '-' + m[2] + '-' + (m[3] || '01') + 'T00:00:00Z').getTime() : (r.createdAt ? new Date(t(r.createdAt)).getTime() : NaN);\n  return isNaN(ts) ? 9999 : (now - ts) / 86400000;\n};\n\nconst recent = new Set();\n$('Read Recent Slots').all().forEach(i => {\n  const r = i.json || {};\n  if (ageOf(r) > RECENT_DAYS) return;\n  const h = t(r.hook);\n  const isSeed = h.indexOf('بذرة آلية') !== -1;\n  if (isSeed && h.indexOf('تحتاج مراجعة') === -1) return;\n  const m = (h + ' ' + t(r.production_brief)).match(/anilist\\.co\\/anime\\/(\\d+)/);\n  if (m) recent.add(m[1]);\n});\n\nconst picked = [];\nconst perGenre = {};\nlet skippedRecent = 0, skippedKids = 0;\nfor (const m of media) {\n  if (!m || m.status !== 'RELEASING') continue;\n  const a = m.nextAiringEpisode;\n  if (!a || !a.airingAt) continue;\n  const ts = a.airingAt * 1000;\n  if (!(ts > from && ts < to)) continue;\n  const genres = m.genres || [];\n  if (genres.some(g => BLOCK.indexOf(g) !== -1)) continue;\n  const tt = m.title || {};\n  if (KIDS_TITLE.test(t(tt.romaji) + ' ' + t(tt.english))) { skippedKids++; continue; }\n  if (recent.has(String(m.id))) { skippedRecent++; continue; }\n  const key = genres[0] || 'other';\n  if ((perGenre[key] || 0) >= 2) continue;\n  perGenre[key] = (perGenre[key] || 0) + 1;\n  picked.push(m);\n  if (picked.length >= MAX) break;\n}\n\nreturn picked.map(function (m) {\n  const tt = m.title || {};\n  const studio = (((m.studios || {}).nodes || [])[0] || {}).name || '';\n  return { json: {\n    anilistId: m.id,\n    titleRomaji: tt.romaji || '',\n    titleEnglish: tt.english || '',\n    studio: studio,\n    genres: (m.genres || []).slice(0, 3).join(', '),\n    trending: m.trending || 0,\n    nextEpisode: m.nextAiringEpisode.episode,\n    nextAiringISO: new Date(m.nextAiringEpisode.airingAt * 1000).toISOString(),\n    url: m.siteUrl || '',\n    skippedRecent: skippedRecent,\n    skippedKids: skippedKids\n  } };\n});"
+      }
+    },
+    {
+      "id": "efc479c3-2b16-4cc2-ab61-fe528c0c5f64",
+      "name": "Read Recent Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        500,
+        200
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      }
+    }
+  ],
+  "connections": {
+    "Saturday 07:00": {
+      "main": [
+        [
+          {
+            "node": "Read Learn Latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slot Payload": {
+      "main": [
+        [
+          {
+            "node": "Create Slot in n8n store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Learn Latest": {
+      "main": [
+        [
+          {
+            "node": "AniList Airing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Airing Seasons": {
+      "main": [
+        [
+          {
+            "node": "Build Slot Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AniList Airing": {
+      "main": [
+        [
+          {
+            "node": "Read Recent Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Recent Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Airing Seasons",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Saturday 07:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "iedZKArPKuvi5kBE",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T13:59:05.350Z",
+      "updatedAt": "2026-09-10T13:59:05.350Z"
+    }
+  ],
+  "activeVersion": null
+}

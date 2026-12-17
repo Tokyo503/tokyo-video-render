@@ -1,0 +1,215 @@
+{
+  "id": "EuGNKIzIRyOUamAM",
+  "name": "Anime — مزامنة الإيسيكاي (AniList → Airtable)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T02:45:07.334Z",
+  "updatedAt": "2026-09-12T17:52:23.000Z",
+  "isArchived": true,
+  "versionId": "661c640e-d863-4620-ab1a-167ebc599275",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "d94eb747-be3c-40bb-88c8-f933cc079a4b",
+      "name": "Weekly Sat 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                6
+              ],
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e22acc6c-e158-4cd2-9cca-ec9477ebfa98",
+      "name": "AniList Popular 50",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://graphql.anilist.co",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={\"query\":\"query ($page: Int, $perPage: Int) { Page(page: $page, perPage: $perPage) { media(tag: \\\"Isekai\\\", minimumTagRank: 60, type: ANIME, sort: POPULARITY_DESC, isAdult: false) { id title { romaji english } format status seasonYear episodes averageScore popularity genres siteUrl coverImage { extraLarge } studios(isMain: true) { nodes { name } } nextAiringEpisode { episode airingAt } } } }\",\"variables\":{\"page\":1,\"perPage\":50}}",
+        "options": {}
+      }
+    },
+    {
+      "id": "28470f1a-d321-4397-a296-bac7d0edfdff",
+      "name": "Collect",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      }
+    },
+    {
+      "id": "a2dc83d0-2a80-4ed5-9001-7ca30a813492",
+      "name": "AniList Airing 25",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://graphql.anilist.co",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={\"query\":\"query { Page(page: 1, perPage: 25) { media(tag: \\\"Isekai\\\", minimumTagRank: 60, status_in: [RELEASING, NOT_YET_RELEASED], type: ANIME, sort: POPULARITY_DESC, isAdult: false) { id title { romaji english } format status seasonYear episodes averageScore popularity genres siteUrl coverImage { extraLarge } studios(isMain: true) { nodes { name } } nextAiringEpisode { episode airingAt } } } }\",\"variables\":{}}",
+        "options": {}
+      }
+    },
+    {
+      "id": "7406b290-0d30-45f2-9138-74cf3f2733af",
+      "name": "Build Upsert Batches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = [];\nconst seen = new Set();\n\nfor (const item of $input.all()) {\n  const media = (item.json && item.json.data && item.json.data.Page && item.json.data.Page.media) || [];\n  for (const m of media) {\n    if (!m || m.id == null || seen.has(m.id)) continue;\n    seen.add(m.id);\n    rows.push({\n      'AniList ID': m.id,\n      'Title': (m.title && m.title.romaji) || '',\n      'Title English': (m.title && m.title.english) || '',\n      'Format': m.format || '',\n      'Release Status': m.status || '',\n      'Season Year': m.seasonYear == null ? null : m.seasonYear,\n      'Episodes': m.episodes == null ? null : m.episodes,\n      'Average Score': m.averageScore == null ? null : m.averageScore,\n      'Popularity': m.popularity == null ? null : m.popularity,\n      'Genres': Array.isArray(m.genres) ? m.genres.join(', ') : '',\n      'Studio': (m.studios && m.studios.nodes && m.studios.nodes[0] && m.studios.nodes[0].name) || '',\n      'Next Episode': (m.nextAiringEpisode && m.nextAiringEpisode.episode != null) ? m.nextAiringEpisode.episode : null,\n      'Next Airing': (m.nextAiringEpisode && m.nextAiringEpisode.airingAt) ? new Date(m.nextAiringEpisode.airingAt * 1000).toISOString() : null,\n      'AniList URL': m.siteUrl || '',\n      'Cover Image': (m.coverImage && m.coverImage.extraLarge) || '',\n      'Last Synced': new Date().toISOString()\n    });\n  }\n}\n\nconst batches = [];\nfor (let i = 0; i < rows.length; i += 10) {\n  batches.push({\n    json: {\n      payload: {\n        performUpsert: { fieldsToMergeOn: ['AniList ID'] },\n        typecast: true,\n        records: rows.slice(i, i + 10).map(f => ({ fields: f }))\n      },\n      titles: rows.length\n    }\n  });\n}\nreturn batches;"
+      }
+    },
+    {
+      "id": "d39e1bcc-1a3f-4dbf-9872-89e07247168c",
+      "name": "Airtable Upsert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXZ1yS47DKBrp4X",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.payload) }}",
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Sat 06:00": {
+      "main": [
+        [
+          {
+            "node": "AniList Popular 50",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "AniList Airing 25",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AniList Popular 50": {
+      "main": [
+        [
+          {
+            "node": "Collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect": {
+      "main": [
+        [
+          {
+            "node": "Build Upsert Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AniList Airing 25": {
+      "main": [
+        [
+          {
+            "node": "Collect",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Build Upsert Batches": {
+      "main": [
+        [
+          {
+            "node": "Airtable Upsert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "EuGNKIzIRyOUamAM",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T02:45:07.335Z",
+      "updatedAt": "2026-09-12T02:45:07.335Z"
+    }
+  ],
+  "activeVersion": null
+}

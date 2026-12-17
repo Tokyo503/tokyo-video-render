@@ -1,0 +1,150 @@
+{
+  "id": "4hieeb2LTz5HMu03",
+  "name": "Content — Publish Reminder (assets ready)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T02:03:50.266Z",
+  "updatedAt": "2026-09-23T17:06:55.000Z",
+  "isArchived": true,
+  "versionId": "52533f50-b78a-41a9-b976-90c3ec31c1bb",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "9b021a4d-cb14-4fd3-b229-64658f0ffd39",
+      "name": "Daily 17:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 17,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bb4f3802-fe4d-46e1-8edf-98a249cba35a",
+      "name": "Find Slots Scheduled Today",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "apph9fDzXbIki9FPk"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblXgWRSxkVYrdMHb"
+        },
+        "filterByFormula": "AND({Status}='Scheduled', IS_SAME({Scheduled at}, TODAY(), 'day'))",
+        "returnAll": false,
+        "limit": 3
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "5c2b9a69-4a0e-4911-a779-1edcbe5bdd97",
+      "name": "DM Publish Reminder",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=📢 *جاهز للنشر اليوم*\n\n*Slot:* {{ ($json.fields ?? $json)[\"Slot ID\"] }}\n*الركيزة:* {{ ($json.fields ?? $json).Pillar }} · {{ ($json.fields ?? $json).Platform }} · {{ ($json.fields ?? $json).Format }}\n\n*الخطّاف:* {{ ($json.fields ?? $json).Hook }}\n*الكابشن:* {{ ($json.fields ?? $json).Caption }}\n*الهاشتاقات:* {{ ($json.fields ?? $json).Hashtags }}\n*🎬 الفيديو:* {{ ($json.fields ?? $json)[\"Video URL\"] || \"ارفع يدوياً (Gaming/Anime)\" }}\n\n_بعد النشر، غيّر الحالة إلى Published يدوياً_",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "d0eb0ff5-06e5-4092-aeec-1464049bccae",
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Daily 17:00": {
+      "main": [
+        [
+          {
+            "node": "Find Slots Scheduled Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Slots Scheduled Today": {
+      "main": [
+        [
+          {
+            "node": "DM Publish Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "4hieeb2LTz5HMu03",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T02:03:50.269Z",
+      "updatedAt": "2026-09-10T02:03:50.269Z"
+    }
+  ],
+  "activeVersion": null
+}

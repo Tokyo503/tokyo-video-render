@@ -1,0 +1,582 @@
+{
+  "id": "mAg6z0Vdd5rKTMbj",
+  "name": "Ops — تدقيق تطابق الخطّاف والسكربت",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T15:00:16.406Z",
+  "updatedAt": "2026-10-01T07:34:13.000Z",
+  "isArchived": true,
+  "versionId": "15776aa1-0779-4fcc-8716-eb1e54678762",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "0b8966c7-0b22-42a5-a749-6255b7b98ddc",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "edc7e8bb-a51f-49c1-a9d1-c4834b0ee4ac",
+      "name": "One Item Per Slot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المصدر صار جدول slots في n8n — نفس شرط Airtable: سلوتات خط الإنتاج الأربع.\nconst s = (v) => String(v == null ? '' : v).trim();\nconst ok = ['Scripted', 'Approved', 'Produced', 'Scheduled'];\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '' && s(r.slot_id).indexOf('probe-') !== 0);\n// 3000 حرفاً لا 800: القصّ القديم كان يخفي ذكر العمل في آخر السكربت فيحكم القاضي بعدم التطابق ظلماً.\nreturn rows.filter(r => ok.indexOf(s(r.status)) !== -1).map(r => ({ json: {\n  id: s(r.airtable_id),\n  slot: r.slot_id,\n  status: s(r.status),\n  pillar: s(r.pillar),\n  hook: s(r.hook),\n  script: s(r.script).slice(0, 3000),\n  title: s(r.title_seo),\n  hashtags: s(r.hashtags),\n  video: s(r.video_url),\n  priorVersion: r.version != null ? Number(r.version) : 0\n} }));"
+      }
+    },
+    {
+      "id": "3b362e25-b2bd-4adb-9b2e-2980d709c785",
+      "name": "Judge Hook vs Script",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        80
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=السكربت هو المرجع. أجب عن سؤالين:\nHOOK: هل الخطّاف عن نفس موضوع السكربت (نفس اللعبة أو الأنمي أو موضوع الزراعة)؟ خطّاف عام لا يسمّي عملاً لكنه ينطبق على السكربت = MATCH.\nTITLE: افحص العنوان والهاشتاقات بحثاً عن اسم عمل أو شخص فقط: اسم لعبة، أو أنمي/مانجا، أو شخصية خيالية، أو شخص حقيقي. إن وُجد اسم عمل أو شخصية لا يظهر في السكربت لا حرفياً ولا بصيغة أخرى لنفس الاسم (قراند = جتا = GTA، إلدن رينج = إلدن رينغ = Elden Ring، البوتس = البوثوس) فالجواب MISMATCH. اسم شخص حقيقي غير مذكور في السكربت = MISMATCH دائماً.\nلا يُحسب أبداً ولا يُسبّب MISMATCH: اسم القناة (Tokyo، طوكيو، Tokyo_Channel)، أسماء المدن والدول والمناطق (الرياض، جدة، السعودية، الخليج، الحجاز)، الشركات والمنصات والأجهزة (سوني، PS5، اكس بوكس، Steam، نينتندو، PC، يوتيوب، تيك توك، Shorts)، الأوصاف العامة والأنواع (أنمي، قيمنق، جيمنج، زراعة، نباتات، تكتيك، استراتيجية، شونين)، والكلمات الدعائية (اكسبلور، توصيات، تحدي). إن كانا فارغين أجب MATCH.\nأخرج سطراً واحداً بهذا الشكل حرفياً ولا شيء غيره:\nHOOK=MATCH TITLE=MATCH\n(استبدل MATCH بـ MISMATCH حيث يلزم)\n\nالخطّاف: {{ $json.hook }}\nالعنوان: {{ $json.title }}\nالهاشتاقات: {{ $json.hashtags }}\n\nالسكربت: {{ $json.script }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "83e4434c-ff04-43e8-8a65-775146b61068",
+      "name": "Decide Resets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const slots = $('One Item Per Slot').all().map(i => i.json);\nconst verdicts = $input.all().map(i => { try { return String(i.json.content.parts[0].text || '').trim().toUpperCase(); } catch (e) { return 'ERROR'; } });\nconst garbageTitle = t => /\\bwait\\b|selection:|^\\s*\\*|\\n/i.test(t);\n\nconst reset = [], titleOnly = [], unjudged = [], resets = [];\n\nslots.forEach((s, i) => {\n  const v = verdicts[i] || 'ERROR';\n  if (!s.script) return;\n  const hm = v.match(/HOOK\\s*=\\s*(MISMATCH|MATCH)/);\n  const tm = v.match(/TITLE\\s*=\\s*(MISMATCH|MATCH)/);\n  if (!hm) { unjudged.push(s.slot); return; }\n\n  if (hm[1] === 'MISMATCH') {\n    // السكربت عن غير موضوع خطّافه: تفريغ كامل ورجوع إلى Idea.\n    reset.push({ slot: s.slot, status: s.status, hook: s.hook.slice(0, 60) });\n    resets.push({ kind: 'hook', slotId: s.slot, priorVersion: s.priorVersion });\n    return;\n  }\n\n  if ((tm && tm[1] === 'MISMATCH') || garbageTitle(s.title)) {\n    // العنوان أو الهاشتاقات تذكر عملاً غير موجود في السكربت: مسح الأربعة فقط.\n    titleOnly.push({ slot: s.slot, title: s.title.slice(0, 60) });\n    resets.push({ kind: 'title', slotId: s.slot, priorVersion: s.priorVersion });\n  }\n});\n\nreturn [{ json: { checked: slots.length, reset, titleOnly, unjudged, resets, expected: resets.length, hasBatches: resets.length > 0 } }];"
+      }
+    },
+    {
+      "id": "2e773f71-cb1a-497b-90b1-458dfce06e2a",
+      "name": "Anything To Write?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasBatches }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "7f354d67-9a60-4c80-8a26-15cb1d8c725e",
+      "name": "One Item Per Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// صف لكل إعادة ضبط — الكتابة في n8n مجانية فلا حاجة لدفعات عشرة.\nreturn ($('Decide Resets').first().json.resets || []).map(r => ({ json: r }));"
+      }
+    },
+    {
+      "id": "296310c2-d769-4b83-a802-8be4efac9179",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Decide Resets').first().json;\nlet written = 0;\ntry { written += $('Reset To Idea').all().length; } catch (e) {}\ntry { written += $('Clear Title Fields').all().length; } catch (e) {}\nconst ok = written === (d.expected || 0);\nreturn [{ json: {\n  state_key: 't2-scriptmatch',\n  verdict: !ok ? 'SCRIPTMATCH-WRITE-FAIL' : (d.unjudged.length > d.checked / 2 ? 'SCRIPTMATCH-FAIL' : 'SCRIPTMATCH-OK'),\n  checked_at: $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm'),\n  payload: JSON.stringify({ checked: d.checked, reset_to_idea: d.reset, title_cleared: d.titleOnly, unjudged: d.unjudged, written: written, expected: d.expected, source: 'n8n:slots', rule: 'سكربت يتكلم عن موضوع غير خطّافه يرجع Idea بسكربت فارغ فيعيد الكاتب كتابته من الخطّاف' })\n} }];"
+      }
+    },
+    {
+      "id": "c40edcdc-d71b-4562-acb3-10e036208971",
+      "name": "Write t2-scriptmatch",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-scriptmatch"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-scriptmatch",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $json.checked_at }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      },
+      "disabled": false
+    },
+    {
+      "id": "68e763e3-a2a2-4710-aaf3-e97823ab3cfe",
+      "name": "Daily 12:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -160
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "daysInterval": 1,
+              "field": "days",
+              "triggerAtHour": 12,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "85e512ba-ffc8-45af-955f-e92b7479eae5",
+      "name": "List Pipeline Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        80
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "626bd030-5cb7-4759-96d6-5ef00193e13d",
+      "name": "Reset Kind",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "hook"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                }
+              },
+              "outputKey": "hook"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "operator": {
+                      "operation": "equals",
+                      "type": "string"
+                    },
+                    "rightValue": "title"
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                }
+              },
+              "outputKey": "title"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6138803a-c749-4634-8be1-01ecfdf25db3",
+      "name": "Reset To Idea",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        -120
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "caption": "",
+            "dirty": true,
+            "hashtags": "",
+            "lease_until": "",
+            "onscreen_text": "",
+            "render_id": "",
+            "render_submitted_at": "",
+            "script": "",
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Idea",
+            "thumbnail_concept": "",
+            "title_seo": "",
+            "updated_by": "n8n:scriptmatch:hook",
+            "version": "={{ $json.priorVersion + 1 }}",
+            "video_url": "",
+            "narration": "",
+            "narration_for": "",
+            "narration_retries": 0
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "867fb7af-55d5-42f2-9f72-c16abd8eb7de",
+      "name": "Clear Title Fields",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        40
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "hashtags": "",
+            "onscreen_text": "",
+            "slot_id": "={{ $json.slotId }}",
+            "thumbnail_concept": "",
+            "title_seo": "",
+            "updated_by": "n8n:scriptmatch:title"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "One Item Per Slot": {
+      "main": [
+        [
+          {
+            "node": "Judge Hook vs Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Hook vs Script": {
+      "main": [
+        [
+          {
+            "node": "Decide Resets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide Resets": {
+      "main": [
+        [
+          {
+            "node": "Anything To Write?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything To Write?": {
+      "main": [
+        [
+          {
+            "node": "One Item Per Batch",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summary": {
+      "main": [
+        [
+          {
+            "node": "Write t2-scriptmatch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 12:30": {
+      "main": [
+        [
+          {
+            "node": "List Pipeline Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "List Pipeline Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Pipeline Slots": {
+      "main": [
+        [
+          {
+            "node": "One Item Per Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Item Per Batch": {
+      "main": [
+        [
+          {
+            "node": "Reset Kind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Kind": {
+      "main": [
+        [
+          {
+            "node": "Reset To Idea",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Clear Title Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset To Idea": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Title Fields": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 13:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Daily 12:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "mAg6z0Vdd5rKTMbj",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T15:00:16.408Z",
+      "updatedAt": "2026-09-17T15:00:16.408Z"
+    }
+  ],
+  "activeVersion": null
+}

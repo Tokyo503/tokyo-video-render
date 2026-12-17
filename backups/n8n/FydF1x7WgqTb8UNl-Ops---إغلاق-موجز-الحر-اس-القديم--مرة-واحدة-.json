@@ -1,0 +1,180 @@
+{
+  "id": "FydF1x7WgqTb8UNl",
+  "name": "Ops — إغلاق موجز الحرّاس القديم (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T21:25:28.624Z",
+  "updatedAt": "2026-09-17T21:25:54.000Z",
+  "isArchived": true,
+  "versionId": "1563f6fd-1aa4-4ec3-862e-ef6711c2cfaf",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "8185c3cf-08c0-4a33-9324-c539a8b78ac5",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6dc3a9a5-3c79-4d62-b74e-7a88da8a76eb",
+      "name": "Explain Closure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues/3/comments",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: \"يُغلق بطلب المالك في 17 سبتمبر 2026. محتوى هذا الموجز يعود إلى 12 سبتمبر ولم يعد يمثل الوضع: أحكامه الخمسة عولجت أو تجاوزها الزمن، ومفتاح النشر كان OFF ثم فُتح. كتم التكرار يمنع فتح موجز جديد ما دام هذا مفتوحاً، فإغلاقه يعيد القارئ إلى فتح موجز نظيف عند أول خلل قادم.\\n\\nآخر موجز (17 سبتمبر 23:45): 26 مفتاحاً سليماً، و3 أحكام معروفة — ثلاث سلوتات Scheduled عالقة في طابور النشر، وقرار حقوق النشر الذي قبله المالك، ونقص البذّارات الذي يُعالج السبت.\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "c95db816-304e-41ac-acdd-2c3d79591a80",
+      "name": "Close Issue 3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues/3",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ state: \"closed\", state_reason: \"completed\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "9947a358-a8c1-422e-913c-e83480ba6be5",
+      "name": "Close Issue 4",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues/4",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ state: \"closed\", state_reason: \"completed\" }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Explain Closure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explain Closure": {
+      "main": [
+        [
+          {
+            "node": "Close Issue 3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Close Issue 3": {
+      "main": [
+        [
+          {
+            "node": "Close Issue 4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "FydF1x7WgqTb8UNl",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T21:25:28.627Z",
+      "updatedAt": "2026-09-17T21:25:28.627Z"
+    }
+  ],
+  "activeVersion": null
+}

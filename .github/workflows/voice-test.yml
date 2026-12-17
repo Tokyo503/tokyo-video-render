@@ -1,0 +1,44 @@
+name: voice-test
+
+# Round 72 #1: a one-off listening test - the channel's current voice against Audar-TTS Flash / Turbo (open Arabic
+# voices with a licence that allows a monetised channel) on the same narrations. Uploads the mp3s to the public Supabase
+# bucket voice-test and sends the links to the owner's phone. Publishes nothing, changes nothing in the pipeline. Manual only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read   # reads the rendered videos (release assets) with gh
+
+concurrency:
+  group: voice-test
+  cancel-in-progress: false
+
+jobs:
+  voices:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet --break-system-packages torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          python3 -m pip install --quiet --break-system-packages llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+          python3 -m pip install --quiet --break-system-packages neucodec soundfile huggingface_hub numpy
+          # neucodec imports torchtune; the newest torch / torchao / torchtune do not load together (nf4tensor gone from
+          # torchao, flex_attention missing for an older torchao), so one set from mid-2025 is pinned, CPU wheels
+          python3 -m pip install --quiet --break-system-packages --force-reinstall --no-deps torch==2.7.1 torchaudio==2.7.1 --index-url https://download.pytorch.org/whl/cpu
+          python3 -m pip install --quiet --break-system-packages --force-reinstall --no-deps "torchao==0.12.0" "torchtune==0.6.1"
+          python3 -c "import torch, neucodec, llama_cpp; print('imports ok, torch', torch.__version__)"
+      - name: Voice test (voice_test.py)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}   # NeuCodec is gated on Hugging Face; empty = the Audar takes are skipped
+          DRY_RUN: "0"
+        run: python3 voice_test.py

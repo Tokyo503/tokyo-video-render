@@ -1,0 +1,89 @@
+{
+  "id": "FEL5ZEbiF3y3REnr",
+  "name": "Ops — مسبار YouTube Analytics (قراءة فقط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T15:58:46.118Z",
+  "updatedAt": "2026-09-22T17:16:39.000Z",
+  "isArchived": true,
+  "versionId": "64d1f8ac-2f82-44d0-b3c1-c8c3635fc9f9",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "d85c6323-5773-4b62-8435-707a14e639ba",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ff1a4578-ec80-455a-a2d5-5d2fb816bd09",
+      "name": "YT Analytics Probe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2026-08-01&endDate=2026-09-21&metrics=views,averageViewDuration,averageViewPercentage&dimensions=video&sort=-views&maxResults=10",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "YT Analytics Probe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "FEL5ZEbiF3y3REnr",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T15:58:46.120Z",
+      "updatedAt": "2026-09-22T15:58:46.120Z"
+    }
+  ],
+  "activeVersion": null
+}

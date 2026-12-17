@@ -1,0 +1,139 @@
+name: claude-patch
+run-name: claude-patch ${{ inputs.path }}
+
+# Round 27 #1: Claude's write path that does not live in n8n. Claude dispatches this workflow from the Supabase
+# connector (pg_net POST with the vault token, the same way the clock fires), so n8n can be switched off.
+# Two modes, both fail closed (nothing is committed on any mismatch):
+#   replacements_b64 = base64 of a JSON list [[old, new], ...]; every old must match exactly once, applied in order.
+#   content_b64      = base64 of a whole new file; refused if the file already exists.
+# expect_size (optional) = the file length in UTF-16 units after the change, the same check the n8n patch tool made.
+# Round 33 #1: path "(bundle)" = many files in ONE commit (replacements_b64 then holds base64 JSON
+#   [{"path": ..., "replacements": [[old, new], ...]} | {"path": ..., "content": "..."}]), all checked before any is
+#   written, so Workflow Security runs once per batch of Claude's changes instead of once per file.
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: "repo-relative file path"
+        required: true
+      message:
+        description: "commit message"
+        required: true
+      replacements_b64:
+        description: "base64 JSON [[old, new], ...] for an existing file"
+        default: ""
+      content_b64:
+        description: "base64 content for a new file"
+        default: ""
+      expect_size:
+        description: "UTF-16 length after the change"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claude-patch
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Apply the change
+        env:
+          P: ${{ inputs.path }}
+          R: ${{ inputs.replacements_b64 }}
+          C: ${{ inputs.content_b64 }}
+          X: ${{ inputs.expect_size }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, sys
+          p, r, c, x = os.environ['P'].strip(), os.environ['R'].strip(), os.environ['C'].strip(), os.environ['X'].strip()
+          # round 109 #7: workflows (and the rest of .github/) are never written by this path - a dispatch could otherwise
+          # widen a workflow's permissions or secrets and land it on main without review. Those changes go through a PR.
+          def protected(q):
+              return q.startswith('.github/') or q == '.github'
+          if not p or '..' in p.split('/') or p.startswith('/') or p.startswith('.git/') or protected(p):
+              sys.exit('refused path: %r (.github/ changes go through a pull request)' % p)
+          if r and c:
+              sys.exit('give replacements_b64 or content_b64, not both')
+          if p == '(bundle)':
+              # round 33 #1: every file checked first (all-or-nothing), then written; the paths go to the commit step
+              out = {}
+              for k, it in enumerate(json.loads(base64.b64decode(r).decode('utf-8')), 1):
+                  q = str(it.get('path') or '').strip()
+                  if not q or '..' in q.split('/') or q.startswith('/') or q.startswith('.git/') or protected(q) or ' ' in q or q in out:
+                      sys.exit('bundle item %d: refused path %r' % (k, q))
+                  if 'replacements' in it:
+                      if not os.path.isfile(q):
+                          sys.exit('bundle item %d: no such file %s' % (k, q))
+                      s = open(q, encoding='utf-8').read()
+                      for i, (old, new) in enumerate(it['replacements'], 1):
+                          n = s.count(old)
+                          if n != 1:
+                              sys.exit('bundle %s replacement %d matched %d times (must be 1): %r' % (q, i, n, old[:120]))
+                          s = s.replace(old, new)
+                  elif 'content' in it:
+                      if os.path.exists(q):
+                          sys.exit('bundle item %d: file exists - use replacements: %s' % (k, q))
+                      s = it['content']
+                  else:
+                      sys.exit('bundle item %d: nothing to do' % k)
+                  out[q] = s
+              if not out:
+                  sys.exit('empty bundle')
+              for q, s in out.items():
+                  os.makedirs(os.path.dirname(q) or '.', exist_ok=True)
+                  open(q, 'w', encoding='utf-8').write(s)
+                  print('applied: %s (%d UTF-16 units)' % (q, len(s.encode('utf-16-le')) // 2))
+              with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as fh:
+                  fh.write('CLAUDE_PATHS=' + ' '.join(out) + '\n')
+              sys.exit(0)
+          if r:
+              if not os.path.isfile(p):
+                  sys.exit('no such file: ' + p)
+              s = open(p, encoding='utf-8').read()
+              for i, (old, new) in enumerate(json.loads(base64.b64decode(r).decode('utf-8')), 1):
+                  n = s.count(old)
+                  if n != 1:
+                      sys.exit('replacement %d matched %d times (must be 1): %r' % (i, n, old[:120]))
+                  s = s.replace(old, new)
+          elif c:
+              if os.path.exists(p):
+                  sys.exit('file exists - use replacements_b64: ' + p)
+              s = base64.b64decode(c).decode('utf-8')
+              os.makedirs(os.path.dirname(p) or '.', exist_ok=True)
+          else:
+              sys.exit('nothing to do')
+          size = len(s.encode('utf-16-le')) // 2
+          if x and size != int(x):
+              sys.exit('size after change %d != expected %s - nothing written' % (size, x))
+          open(p, 'w', encoding='utf-8').write(s)
+          print('applied: %s (%d UTF-16 units)' % (p, size))
+          PY
+      - name: Commit and push
+        env:
+          P: ${{ inputs.path }}
+          MSG: ${{ inputs.message }}
+          PAT: ${{ secrets.GH_MODELS_TOKEN }}
+          GHT: ${{ github.token }}
+        run: |
+          git config user.name "Tokyo503"
+          git config user.email "196570877+Tokyo503@users.noreply.github.com"
+          if [ "$P" = "(bundle)" ]; then git add -- $CLAUDE_PATHS; else git add -- "$P"; fi   # round 33 #1: a bundle stages every file it wrote
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -q -m "$MSG"
+          push() { git push -q "https://x-access-token:$1@github.com/${GITHUB_REPOSITORY}.git" HEAD:main; }
+          if push "$PAT"; then echo "pushed with the repo token (Workflow Security runs on this commit)"; exit 0; fi
+          git pull -q --rebase "https://x-access-token:$GHT@github.com/${GITHUB_REPOSITORY}.git" main
+          if push "$PAT"; then echo "pushed after rebase"; exit 0; fi
+          # round 109 #7: no job-token fallback - a commit pushed with it skips Workflow Security. Fail visibly instead.
+          echo "::error::repo token refused the push - nothing was pushed (fix GH_MODELS_TOKEN, then dispatch again)"
+          exit 1

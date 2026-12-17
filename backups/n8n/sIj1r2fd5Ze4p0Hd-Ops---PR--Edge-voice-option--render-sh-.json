@@ -1,0 +1,306 @@
+{
+  "id": "sIj1r2fd5Ze4p0Hd",
+  "name": "Ops — PR: Edge voice option (render.sh)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T23:09:27.304Z",
+  "updatedAt": "2026-10-01T07:37:13.000Z",
+  "isArchived": true,
+  "versionId": "958f9063-42ba-49fa-a51d-ffb0b9ea388d",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "5caf0c36-7cbb-4099-8513-194be40517dd",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c59c5a2c-763e-4c0c-b0c9-2f87be211c79",
+      "name": "Get Main Ref",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/ref/heads/main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "97241e4f-e932-47d9-b89a-65dc94ba6572",
+      "name": "Create Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ref: \"refs/heads/claude/edge-voice-option\", sha: $json.object.sha }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "f3d1b7a4-ed03-45bd-8bd1-f498c9c1cba0",
+      "name": "Get File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "9c65b899-42c4-48d8-a950-1b3b6c32ff31",
+      "name": "Patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const f = $('Get File').first().json;\nconst src = Buffer.from(String(f.content || ''), 'base64').toString('utf8');\nconst anchor = 'size = 0\\n\\nif gemini_key:\\n';\nconst count = src.split(anchor).length - 1;\nif (count !== 1) throw new Error('anchor found ' + count + ' times; render.sh changed, patch aborted');\nif (src.indexOf('edge_voice') !== -1) throw new Error('edge voice patch already present');\nconst block = \"size = 0\\n\\n# Optional Edge voice for A/B tests: VOICE=edge-ar-SA-HamedNeural (Saudi accent).\\n# Off unless the dispatcher sends an edge- voice. Any failure falls through to Gemini unchanged.\\nedge_voice = os.environ.get(\\\"VOICE\\\", \\\"\\\").strip()\\nif edge_voice.startswith(\\\"edge-\\\"):\\n    import re\\n    edge_name = edge_voice[5:]\\n    if re.fullmatch(r\\\"ar-[A-Z]{2}-[A-Za-z]{2,30}Neural\\\", edge_name):\\n        try:\\n            subprocess.run(\\n                [sys.executable, \\\"-m\\\", \\\"pip\\\", \\\"install\\\", \\\"--quiet\\\", \\\"--disable-pip-version-check\\\",\\n                 \\\"--break-system-packages\\\", \\\"edge-tts>=7,<8\\\"],\\n                check=True, timeout=240, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,\\n            )\\n            subprocess.run(\\n                [sys.executable, \\\"-m\\\", \\\"edge_tts\\\", \\\"--voice\\\", edge_name, \\\"--text\\\", text,\\n                 \\\"--write-media\\\", \\\"voice.mp3\\\"],\\n                check=True, timeout=240, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,\\n            )\\n            if os.path.exists(\\\"voice.mp3\\\") and os.path.getsize(\\\"voice.mp3\\\") > 1000:\\n                size = os.path.getsize(\\\"voice.mp3\\\")\\n                print(f\\\"edge tts ok: voice={edge_name}\\\")\\n        except Exception as exc:\\n            print(f\\\"edge tts failed ({type(exc).__name__}); falling back to gemini\\\")\\n    else:\\n        print(\\\"edge voice name rejected; falling back to gemini\\\")\\n\\nif gemini_key and not size:\\n\";\nconst out = src.replace(anchor, block);\nreturn [{ json: { content: Buffer.from(out, 'utf8').toString('base64'), sha: f.sha, old_len: src.length, new_len: out.length } }];"
+      }
+    },
+    {
+      "id": "92078d53-6ce4-4ed4-b936-fc5b698b050c",
+      "name": "Commit To Branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: \"render.sh: optional Edge ar-SA voice for A/B (off unless VOICE=edge-*)\", content: $json.content, sha: $json.sha, branch: \"claude/edge-voice-option\" }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "a7510e04-5d11-471d-a25d-53764eb4c90a",
+      "name": "Open PR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/pulls",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ title: \"Optional Edge ar-SA voice for voice A/B test\", head: \"claude/edge-voice-option\", base: \"main\", draft: false, body: \"Adds an opt-in Edge TTS path to render.sh.\\n\\n- Activates ONLY when the dispatcher sends VOICE=edge-<ar-XX-NameNeural> (validated by regex).\\n- Default dispatches (Fenrir/Charon/Kore) are untouched: Gemini TTS runs exactly as before.\\n- Any Edge failure falls through to Gemini, then Google Cloud TTS, unchanged.\\n- No secrets, no new network downloads of media, logs print only exception class names.\\n\\nPurpose: A/B test a Saudi-accent voice (ar-SA-HamedNeural) against the current Gemini voices, controlled from n8n (voice-experiment key, default OFF).\" }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Get Main Ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Main Ref": {
+      "main": [
+        [
+          {
+            "node": "Create Branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Branch": {
+      "main": [
+        [
+          {
+            "node": "Get File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get File": {
+      "main": [
+        [
+          {
+            "node": "Patch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch": {
+      "main": [
+        [
+          {
+            "node": "Commit To Branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Commit To Branch": {
+      "main": [
+        [
+          {
+            "node": "Open PR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "sIj1r2fd5Ze4p0Hd",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T23:09:27.307Z",
+      "updatedAt": "2026-09-22T23:09:27.307Z"
+    }
+  ],
+  "activeVersion": null
+}

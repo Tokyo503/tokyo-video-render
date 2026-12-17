@@ -1,0 +1,204 @@
+{
+  "id": "6SNSAnFmFeIhYgpz",
+  "name": "Ops — حارس اتساق البيانات (Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T02:58:01.352Z",
+  "updatedAt": "2026-10-01T07:36:43.000Z",
+  "isArchived": true,
+  "versionId": "131b34af-1b34-4f5e-a9ae-47ed8a2365c9",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "dd263b62-9cce-41fc-9b56-6ae2d26ce720",
+      "name": "Every 2d 13:40",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "40 13 */2 * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "06250127-72b4-4e79-9717-46cc05e8204e",
+      "name": "Judge Consistency",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// يقرأ من لقطة Slots اليومية (12:00) بدل أن يستهلك نداء Airtable خاصاً به.\nconst row = $input.first() ? $input.first().json : null;\nlet snap = null;\ntry { snap = JSON.parse((row && row.payload) || 'null'); } catch (e) { snap = null; }\nconst reachable = !!(snap && Array.isArray(snap.slots));\nconst slots = reachable ? snap.slots : [];\n\nconst ageH = (() => { if (!snap || !snap.taken_at) return null; const t = new Date(String(snap.taken_at).replace(' ', 'T') + '+03:00').getTime(); return isNaN(t) ? null : (Date.now() - t) / 3600000; })();\nconst stale = ageH === null || ageH > 30;\n\nconst weekAgo = Date.now() - 7 * 24 * 3600000;\nconst older = s => { const t = new Date(s).getTime(); return !isNaN(t) && t < weekAgo; };\nconst inProduction = ['Approved', 'Produced', 'Scheduled', 'Published'];\n\nconst hits = [];\nfor (const s of slots) {\n  if (s.st === 'Quarantined') continue;\n  const why = [];\n  if (s.pub && s.st !== 'Published') why.push('published-url-without-published');\n  if (s.st === 'Produced' && !s.vid) why.push('produced-without-video');\n  if (s.st === 'Scheduled' && s.vid && older(s.chk)) why.push('scheduled-stuck-7d');\n  if (s.dr === 'DRIFT' || (s.sn && s.st && s.sn !== s.st)) why.push('smc-drift');\n  if (s.dr === 'UNGOVERNED' && inProduction.indexOf(s.st) !== -1) why.push('ungoverned-in-production');\n  if (why.length) hits.push({ slot: s.s, status: s.st, why });\n}\n\nconst drifted = hits.filter(h => h.why.indexOf('smc-drift') !== -1).length;\nconst ungoverned = hits.filter(h => h.why.indexOf('ungoverned-in-production') !== -1).map(h => h.slot);\nconst count = hits.length;\n// SLOTS-CLEAN لم يكن ضمن الأحكام السليمة عند القارئ، فيوم نظيف كان سيصير إنذاراً — صار SLOTS-CLEAR.\nconst verdict = !reachable ? 'SLOTS-UNREACHABLE' : (stale ? 'SLOTS-SNAPSHOT-STALE' : (count > 0 ? 'SLOTS-INCONSISTENT' : 'SLOTS-CLEAR'));\n\nreturn [{ json: { verdict, count, drifted, ungovernedCount: ungoverned.length, ungoverned: ungoverned.slice(0, 15), truncated: false, reachable, snapshotAgeHours: ageH === null ? null : Math.round(ageH * 10) / 10, scanned: slots.length, ids: hits.slice(0, 25).map(h => h.slot + ' (' + h.why.join('+') + ')') } }];"
+      }
+    },
+    {
+      "id": "4e212ac7-6ccc-4b08-b16c-2d3e25ac7325",
+      "name": "Write t2-slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-slots"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-slots",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ count: $json.count, drifted: $json.drifted, ungoverned: $json.ungovernedCount, ungoverned_slots: $json.ungoverned, scanned: $json.scanned, snapshot_age_hours: $json.snapshotAgeHours, source: 'slots-snapshot', checks: \"published-url-without-published | produced-without-video | scheduled-stuck-7d | smc-drift | ungoverned-in-production\", slots: $json.ids }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "3994700b-cd47-494e-ab90-33287e0e682b",
+      "name": "Read Snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      }
+    }
+  ],
+  "connections": {
+    "Judge Consistency": {
+      "main": [
+        [
+          {
+            "node": "Write t2-slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 2d 13:40": {
+      "main": [
+        [
+          {
+            "node": "Read Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Judge Consistency",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 07:45": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Daily 13:40": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Every 2d 13:40": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "6SNSAnFmFeIhYgpz",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T02:58:01.356Z",
+      "updatedAt": "2026-09-12T02:58:01.356Z"
+    }
+  ],
+  "activeVersion": null
+}

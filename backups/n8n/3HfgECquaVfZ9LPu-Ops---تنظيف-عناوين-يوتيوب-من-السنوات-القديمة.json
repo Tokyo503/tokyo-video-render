@@ -1,0 +1,310 @@
+{
+  "id": "3HfgECquaVfZ9LPu",
+  "name": "Ops — تنظيف عناوين يوتيوب من السنوات القديمة",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:00:27.146Z",
+  "updatedAt": "2026-10-01T09:09:33.722Z",
+  "isArchived": false,
+  "versionId": "2cfa7785-3fdb-4909-a688-33167b6c86d7",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "467e1852-de26-4f71-82f3-a0464984b4ad",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d2078f9f-fc22-4ccf-9878-0ca881428854",
+      "name": "Search My Videos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/channels?part=contentDetails&mine=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {}
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "b109c253-39c5-4af2-aa36-c8aae8e0663d",
+      "name": "Pick Stale Titles",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// عناوين فيها سنة قديمة (2024/2025) تُنظّف. المصدر قائمة الرفع (playlistItems — وحدة واحدة) لا search (100 وحدة).\nconst items = (($input.first().json || {}).items) || [];\nconst out = [];\nfor (const it of items) {\n  const s = it.snippet || {}; const id = s.resourceId && s.resourceId.videoId; const t = String(s.title || '');\n  if (!id || !/20(24|25)/.test(t)) continue;\n  let fixed = t.replace(/\\s*(قبل|في|بـ?)\\s*نهاية\\s*20(24|25)/g, '').replace(/\\s*(لعام|لسنة|عام|سنة)\\s*20(24|25)/g, '').replace(/\\s*\\(?20(24|25)\\)?/g, '').replace(/\\s{2,}/g, ' ').trim();\n  if (fixed.length < 10 || fixed === t) continue;\n  out.push({ json: { id, oldTitle: t, newTitle: fixed.slice(0, 100) } });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "aa417da6-21d6-4cbc-88e3-e906d9416fd7",
+      "name": "Get Snippet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://www.googleapis.com/youtube/v3/videos?part=snippet&id=' + $json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {}
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "2602a2ff-3e12-44e8-8a00-0a095890dc79",
+      "name": "Build Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const v = (($input.item.json || {}).items || [])[0];\nconst p = $('Pick Stale Titles').item.json;\nif (!v) return { json: { skip: true } };\nconst s = v.snippet || {};\nreturn { json: { skip: false, id: v.id, oldTitle: p.oldTitle, newTitle: p.newTitle, body: JSON.stringify({ id: v.id, snippet: { title: p.newTitle, description: s.description || '', tags: s.tags || [], categoryId: s.categoryId || '20', defaultLanguage: s.defaultLanguage, defaultAudioLanguage: s.defaultAudioLanguage } }) } };"
+      }
+    },
+    {
+      "id": "3e638fa1-7e89-4477-b89d-c0b1d658c6b8",
+      "name": "Update Title",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://www.googleapis.com/youtube/v3/videos?part=snippet",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "72c2e482-d886-49bb-9018-2a14bee1aeff",
+      "name": "Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map((i, k) => { const r = i.json || {}; const b = $('Build Update').all()[k].json; return { json: { id: b.id, status: r.statusCode, oldTitle: b.oldTitle, newTitle: b.newTitle, error: (r.body && r.body.error && r.body.error.message) || null } }; });"
+      }
+    },
+    {
+      "id": "3228be03-8e93-4777-a634-eb648b2e937c",
+      "name": "List Uploads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        340,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {},
+        "url": "={{ 'https://www.googleapis.com/youtube/v3/playlistItems?part=snippet&maxResults=50&playlistId=' + $json.items[0].contentDetails.relatedPlaylists.uploads }}"
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "8a6efbcb-daf6-4f54-93e0-c15f6ef6aa1b",
+      "name": "Weekly Mon 10:05",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "5 10 * * 1",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Search My Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Stale Titles": {
+      "main": [
+        [
+          {
+            "node": "Get Snippet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Snippet": {
+      "main": [
+        [
+          {
+            "node": "Build Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Update": {
+      "main": [
+        [
+          {
+            "node": "Update Title",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Title": {
+      "main": [
+        [
+          {
+            "node": "Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search My Videos": {
+      "main": [
+        [
+          {
+            "node": "List Uploads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Uploads": {
+      "main": [
+        [
+          {
+            "node": "Pick Stale Titles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Mon 10:05": {
+      "main": [
+        [
+          {
+            "node": "Search My Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Weekly Mon 10:05": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "3HfgECquaVfZ9LPu",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:00:27.147Z",
+      "updatedAt": "2026-09-24T03:00:27.147Z"
+    }
+  ],
+  "activeVersion": null
+}

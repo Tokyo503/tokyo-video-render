@@ -1,0 +1,229 @@
+{
+  "id": "jicyGAD5oqQ4BbyX",
+  "name": "Ops — حارس حصة YouTube API",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:09:35.077Z",
+  "updatedAt": "2026-10-01T07:33:37.000Z",
+  "isArchived": true,
+  "versionId": "b9e4dc90-4a55-41f1-b1a7-037039d136ce",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "1ffc3f0a-f72c-4c3b-a448-95f59af1acba",
+      "name": "Every 2h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "5 */2 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b8cd4541-7bc3-4abb-a500-aa54f2626dbb",
+      "name": "YouTube Probe (1 unit)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/videos?part=id&id=f4MohhEGOGM",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "5b239820-6f33-4cd4-8b8f-986310346be9",
+      "name": "Read Prev",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-ytquota"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "0dfd67fd-e65c-43e7-a105-6b70efc7400c",
+      "name": "Judge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// حارس حصة يوتيوب: كل ساعتين نداء بوحدة واحدة. 403 quotaExceeded = الحصة انتهت — يُسجَّل أول وقت نفاد في اليوم (يوم الحصة يبدأ 10:00 الرياض).\n// بعد أيام يظهر متى تنفد عادةً، فيُعرف المستهلك من الجدول الزمني بدل تخمينه.\nconst r = $('YouTube Probe (1 unit)').first().json || {};\nconst code = Number(r.statusCode || 0);\nconst body = r.body || {};\nconst msg = JSON.stringify(body).slice(0, 200);\nconst exhausted = code === 403 && /quota/i.test(msg);\nconst now = new Date(Date.now() + 3 * 3600000);\nconst stamp = now.toISOString().slice(0, 16).replace('T', ' ');\nconst qday = new Date(now.getTime() - 10 * 3600000).toISOString().slice(0, 10); // يوم الحصة\nlet prev = {}; try { prev = JSON.parse(($input.first().json || {}).payload || '{}'); } catch (e) { prev = {}; }\nconst log = Array.isArray(prev.log) ? prev.log : [];\nif (!log.length || log[log.length - 1].day !== qday) log.push({ day: qday, first_exhausted_at: null, probes: [] });\nconst today = log[log.length - 1];\ntoday.probes.push(stamp.slice(11) + (exhausted ? '✗' : '✓'));\nif (exhausted && !today.first_exhausted_at) today.first_exhausted_at = stamp;\nconst verdict = exhausted ? 'YTQUOTA-EXHAUSTED' : 'YTQUOTA-OK';\nconst needs = (exhausted && Number(stamp.slice(11, 13)) < 21) ? 'yes' : 'no';\nreturn [{ json: { verdict, needs, payload: JSON.stringify({ status: code, exhausted, last_probe: stamp, quota_day: qday, log: log.slice(-7), note: exhausted ? 'حصة YouTube API نفدت قبل نشرة 21:00 — الرفع سيفشل ويرجع لمسار Upload-Post الاحتياطي' : 'الحصة متاحة' }) } }];"
+      }
+    },
+    {
+      "id": "95c87695-fc69-4db8-b646-b74be87b20db",
+      "name": "Write t2-ytquota",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-ytquota"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-ytquota",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "={{ $json.needs }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 2h": {
+      "main": [
+        [
+          {
+            "node": "YouTube Probe (1 unit)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Probe (1 unit)": {
+      "main": [
+        [
+          {
+            "node": "Read Prev",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Prev": {
+      "main": [
+        [
+          {
+            "node": "Judge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge": {
+      "main": [
+        [
+          {
+            "node": "Write t2-ytquota",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Every 2h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "jicyGAD5oqQ4BbyX",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:09:35.079Z",
+      "updatedAt": "2026-09-24T03:09:35.079Z"
+    }
+  ],
+  "activeVersion": null
+}

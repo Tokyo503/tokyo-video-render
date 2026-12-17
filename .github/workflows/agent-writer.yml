@@ -1,0 +1,141 @@
+name: agent-writer
+
+# Stage 2 of moving the fleet off n8n: the script writer (Idea -> Scripted) on Supabase.
+# Scheduled 00:15 Riyadh (21:15 UTC): writes for real into Supabase; the n8n sync
+# (two-way since 2026-09-25) pulls gh: rows with a higher version into n8n at 00:50,
+# well before the narrator (02:30) and approver (03:00). Manual runs stay dry by default.
+on:
+  # No GitHub cron: the n8n clock dispatches the writer at 00:15 Riyadh. A late second GitHub run would write four
+  # more scripts (the cron ran it 2 h 41 min late on 2026-09-26), so the clock is the only trigger, like the dispatcher.
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = print what would be written, write nothing"
+        default: "1"
+      only_slot:
+        description: "optional slot_id to force"
+        default: ""
+      max_picks:
+        description: "ideas per run (n8n writer uses 4)"
+        default: "1"
+      review_only:
+        description: "round 50 #3: 1 = run only the second reviewer (no writer / narrator / approver)"
+        default: "0"
+      review_max:
+        description: "round 50 #3: most approved narrations the reviewer reads in one run"
+        default: "30"
+      free_text:
+        description: "2026-11-26: 1 = free text mode for this run only (test before the FREE_TEXT variable)"
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-writer
+  cancel-in-progress: false
+
+jobs:
+  write:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 25   # round 45: Claude-arm calls take longer than Gemini
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Script writer (Supabase)
+        if: ${{ inputs.review_only != '1' }}
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ inputs.free_text == '1' && '1' || vars.FREE_TEXT }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # round 45
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          ONLY_SLOT: ${{ inputs.only_slot }}
+          MAX_PICKS: ${{ github.event_name == 'schedule' && '4' || inputs.max_picks || '1' }}
+          WRITER_SHORT_RETRY: ${{ vars.WRITER_SHORT_RETRY }}   # 2026-11-29: a too-short script gets one more try (0 rolls back)
+          GARDEN_PLANT_DAYS: ${{ vars.GARDEN_PLANT_DAYS }}   # daily dev 2026-11-30: a Gardening plant used in the last 30 days is written last (0 rolls back)
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}   # 2026-11-29: third free text provider (CF_TEXT=0 rolls back)
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          CF_JUDGE: ${{ vars.CF_JUDGE }}
+          CF_TEXT: ${{ vars.CF_TEXT }}
+        run: python3 writer.py
+
+      - name: Voice-over writer (Supabase)
+        if: ${{ !cancelled() && inputs.review_only != '1' }}
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ inputs.free_text == '1' && '1' || vars.FREE_TEXT }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # round 45
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}   # 2026-11-29: third free text provider (CF_TEXT=0 rolls back)
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          CF_JUDGE: ${{ vars.CF_JUDGE }}
+          CF_TEXT: ${{ vars.CF_TEXT }}
+          GARDEN_SHORT: ${{ vars.GARDEN_SHORT }}   # weekly 2026-11-29 #2: Gardening voice-over 32-38 words (0 rolls back)
+        run: python3 narrator.py
+
+      - name: Fact check before the approver (round 80 #1)
+        if: ${{ !cancelled() && inputs.review_only != '1' }}
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # 2026-11-26 free text mode: the free Groq / Gemini judges
+          FREE_TEXT: ${{ inputs.free_text == '1' && '1' || vars.FREE_TEXT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          # 2026-11-27: second free judge, gpt-oss-120b on Cloudflare Workers AI (CF_JUDGE=0 rolls back)
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          CF_JUDGE: ${{ vars.CF_JUDGE }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 factcheck.py
+
+      - name: Approver (Supabase)
+        if: ${{ !cancelled() && inputs.review_only != '1' }}
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ inputs.free_text == '1' && '1' || vars.FREE_TEXT }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}   # 2026-11-29: third free text provider (CF_TEXT=0 rolls back)
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          CF_JUDGE: ${{ vars.CF_JUDGE }}
+          CF_TEXT: ${{ vars.CF_TEXT }}
+        run: python3 approver.py
+
+      - name: Second reviewer (Claude Opus, round 50 #3)
+        if: ${{ !cancelled() }}
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # 2026-11-26 free text mode: the free Groq / Gemini judges
+          FREE_TEXT: ${{ inputs.free_text == '1' && '1' || vars.FREE_TEXT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}   # 2026-11-27: second free judge (CF_JUDGE=0 rolls back)
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          CF_JUDGE: ${{ vars.CF_JUDGE }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          REVIEW_MAX: ${{ inputs.review_max || '30' }}
+          FREE_REVIEWER: ${{ vars.FREE_REVIEWER }}   # 2026-11-26: 1 = the reviewer also runs in free text mode
+        run: python3 reviewer.py

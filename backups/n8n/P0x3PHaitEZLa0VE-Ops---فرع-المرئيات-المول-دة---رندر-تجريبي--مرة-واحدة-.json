@@ -1,0 +1,692 @@
+{
+  "id": "P0x3PHaitEZLa0VE",
+  "name": "Ops — فرع المرئيات المولّدة + رندر تجريبي (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T20:08:22.866Z",
+  "updatedAt": "2026-09-21T20:19:26.000Z",
+  "isArchived": true,
+  "versionId": "41151ea4-1fbf-4039-b657-a557d5e5f2ef",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "3af09111-ca72-4ef4-a5b5-52f1e6f09eb1",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "e79f93b8-8297-4c4e-8ecf-c34e03ae6b5e",
+      "name": "Main ref",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/ref/heads/main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "446f6435-85a5-474a-b565-8f44bf4b16be",
+      "name": "Create branch",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ref: \"refs/heads/ai-visuals\", sha: $json.object.sha }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "1eab91b5-bdbc-406e-b4c0-24e9e4c2bea5",
+      "name": "Prepare gen_visuals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function fnv(s){let h=0x811c9dc5;const b=Buffer.from(s,\"utf8\");for(const c of b){h^=c;h=Math.imul(h,0x01000193)>>>0;}return h;}\nconst G = \"IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJHZW5lcmF0ZSB0aHJlZSBvcmlnaW5hbCB2ZXJ0aWNhbCBzdGlsbHMgZm9yIGEgc2hvcnQgZnJvbSBpdHMgbmFycmF0aW9uLgoKVXNhZ2U6IGdlbl92aXN1YWxzLnB5ICJuYXJyYXRpb24gdGV4dCIgInN0eWxlIGhpbnQiIG91dF9kaXIKCldoeTogZm9yIGFuaW1lIGFuZCBnYW1lIHRvcGljcyB0aGUgY2hhbm5lbCBuZXZlciBzaG93cyB0aGUgd29yaydzIG93biBmb290YWdlLgpJbnN0ZWFkIG9mIGdlbmVyaWMgc3RvY2sgY2xpcHMsIGVhY2ggcmVuZGVyIGdldHMgdGhyZWUgQUktZ2VuZXJhdGVkIHNjZW5lcyB0aGF0CmZvbGxvdyB0aGUgc2NyaXB0IOKAlCBvcmlnaW5hbCwgc3R5bGlzZWQsIGluc3BpcmVkLWJ5IChuZXZlciBhIGNvcHkgb2YgYQp0cmFkZW1hcmtlZCBjaGFyYWN0ZXIgb3IgYSBmcmFtZSBmcm9tIHRoZSB3b3JrKSwgd2l0aCBubyB0ZXh0IG9yIGxvZ29zLgoKVHdvIEdlbWluaSBjYWxsczogdGhlIHRleHQgbW9kZWwgdHVybnMgdGhlIG5hcnJhdGlvbiBpbnRvIHRocmVlIEVuZ2xpc2ggc2NlbmUKcHJvbXB0cyAoSlNPTiksIHRoZW4gYW4gaW1hZ2UgbW9kZWwgcmVuZGVycyBlYWNoIG9uZS4gVGhlIGltYWdlIG1vZGVsIG5hbWUgaXMKZGlzY292ZXJlZCBmcm9tIExpc3RNb2RlbHMgdW5sZXNzIFZJU1VBTFNfTU9ERUwgaXMgc2V0LCBzbyBhIHJlbmFtZWQgb3IgcmV0aXJlZAptb2RlbCBkZWdyYWRlcyB0byB0aGUgbmV4dCBjYW5kaWRhdGUgaW5zdGVhZCBvZiBicmVha2luZyB0aGUgcmVuZGVyLgoKQW55IGZhaWx1cmUgZXhpdHMgbm9uLXplcm8gYW5kIHdyaXRlcyBub3RoaW5nIHVzYWJsZSwgc28gcmVuZGVyLnNoIGZhbGxzIGJhY2sgdG8Kc3RvY2sgZm9vdGFnZTsgdGhpcyBzY3JpcHQgbXVzdCBuZXZlciBibG9jayBhIHJlbmRlci4KIiIiCmltcG9ydCBiYXNlNjQKaW1wb3J0IGpzb24KaW1wb3J0IG9zCmltcG9ydCByZQppbXBvcnQgc3lzCmltcG9ydCB0aW1lCmltcG9ydCB1cmxsaWIuZXJyb3IKaW1wb3J0IHVybGxpYi5yZXF1ZXN0CgpuYXJyYXRpb24sIGhpbnQsIG91dF9kaXIgPSBzeXMuYXJndlsxXSwgc3lzLmFyZ3ZbMl0sIHN5cy5hcmd2WzNdCkFQSSA9ICJodHRwczovL2dlbmVyYXRpdmVsYW5ndWFnZS5nb29nbGVhcGlzLmNvbS92MWJldGEiCktFWSA9IChvcy5lbnZpcm9uLmdldCgiR0VNSU5JX0FQSV9LRVkiKSBvciAiIikuc3RyaXAoKQpURVhUX01PREVMID0gb3MuZW52aXJvbi5nZXQoIlZJU1VBTFNfVEVYVF9NT0RFTCIpIG9yICJnZW1pbmktMy1mbGFzaC1wcmV2aWV3IgpJTUFHRV9NT0RFTCA9IChvcy5lbnZpcm9uLmdldCgiVklTVUFMU19NT0RFTCIpIG9yICIiKS5zdHJpcCgpCkNPVU5UID0gMwoKaWYgbm90IEtFWToKICAgIHJhaXNlIFN5c3RlbUV4aXQoIkdFTUlOSV9BUElfS0VZIG1pc3NpbmciKQppZiBub3QgbmFycmF0aW9uLnN0cmlwKCk6CiAgICByYWlzZSBTeXN0ZW1FeGl0KCJlbXB0eSBuYXJyYXRpb24iKQoKCmRlZiBjYWxsKHBhdGgsIGJvZHksIHRpbWVvdXQ9MTIwKToKICAgIHJlcSA9IHVybGxpYi5yZXF1ZXN0LlJlcXVlc3QoCiAgICAgICAgZiJ7QVBJfS97cGF0aH0iLAogICAgICAgIGRhdGE9anNvbi5kdW1wcyhib2R5KS5lbmNvZGUoInV0Zi04IiksCiAgICAgICAgaGVhZGVycz17IkNvbnRlbnQtVHlwZSI6ICJhcHBsaWNhdGlvbi9qc29uIiwgIngtZ29vZy1hcGkta2V5IjogS0VZfSwKICAgICkKICAgIHdpdGggdXJsbGliLnJlcXVlc3QudXJsb3BlbihyZXEsIHRpbWVvdXQ9dGltZW91dCkgYXMgcmVzcDoKICAgICAgICByZXR1cm4ganNvbi5sb2FkKHJlc3ApCgoKZGVmIGxpc3RfaW1hZ2VfbW9kZWxzKCk6CiAgICAiIiJOZXdlc3QgZ2VtaW5pIGltYWdlIG1vZGVscyBmaXJzdCAoVklTVUFMU19NT0RFTCB3aW5zIHdoZW4gc2V0KS4iIiIKICAgIGlmIElNQUdFX01PREVMOgogICAgICAgIHJldHVybiBbSU1BR0VfTU9ERUxdCiAgICByZXEgPSB1cmxsaWIucmVxdWVzdC5SZXF1ZXN0KGYie0FQSX0vbW9kZWxzP3BhZ2VTaXplPTIwMCIsIGhlYWRlcnM9eyJ4LWdvb2ctYXBpLWtleSI6IEtFWX0pCiAgICB3aXRoIHVybGxpYi5yZXF1ZXN0LnVybG9wZW4ocmVxLCB0aW1lb3V0PTYwKSBhcyByZXNwOgogICAgICAgIG1vZGVscyA9IGpzb24ubG9hZChyZXNwKS5nZXQoIm1vZGVscyIsIFtdKQogICAgZm91bmQgPSBbXQogICAgZm9yIG0gaW4gbW9kZWxzOgogICAgICAgIG5hbWUgPSBzdHIobS5nZXQoIm5hbWUiLCAiIikpLnJlcGxhY2UoIm1vZGVscy8iLCAiIikKICAgICAgICBpZiAiaW1hZ2UiIG5vdCBpbiBuYW1lIG9yICJlbWJlZGRpbmciIGluIG5hbWUgb3IgImdlbWluaSIgbm90IGluIG5hbWU6CiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgaWYgImdlbmVyYXRlQ29udGVudCIgbm90IGluIChtLmdldCgic3VwcG9ydGVkR2VuZXJhdGlvbk1ldGhvZHMiKSBvciBbXSk6CiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgdmVyID0gcmUuc2VhcmNoKHIiKFxkKyg/OlwuXGQrKT8pIiwgbmFtZSkKICAgICAgICByYW5rID0gKGZsb2F0KHZlci5ncm91cCgxKSkgaWYgdmVyIGVsc2UgMC4wLCAxIGlmICJmbGFzaCIgaW4gbmFtZSBlbHNlIDAsIDAgaWYgInByZXZpZXciIGluIG5hbWUgZWxzZSAxKQogICAgICAgIGZvdW5kLmFwcGVuZCgocmFuaywgbmFtZSkpCiAgICBmb3VuZC5zb3J0KHJldmVyc2U9VHJ1ZSkKICAgIHJldHVybiBbbiBmb3IgXywgbiBpbiBmb3VuZF1bOjNdCgoKIyAtLS0gMS4gc2NlbmUgcHJvbXB0cyBmcm9tIHRoZSBuYXJyYXRpb24gLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tCnN0eWxlID0gInN0eWxpc2VkIGFuaW1lLWluc3BpcmVkIGRpZ2l0YWwgcGFpbnRpbmciIGlmICJhbmltZSIgaW4gaGludC5sb3dlcigpIGVsc2UgXAogICAgICAgICJjaW5lbWF0aWMgdmlkZW8tZ2FtZSBjb25jZXB0IGFydCIgaWYgImdhbWluZyIgaW4gaGludC5sb3dlcigpIGVsc2UgImNpbmVtYXRpYyBwaG90b2dyYXBoaWMgc3RpbGwiCmFzayA9ICgKICAgICJZb3Ugd3JpdGUgaW1hZ2UgcHJvbXB0cyBmb3IgYW4gYXV0b21hdGVkIEFyYWJpYyBzaG9ydC1mb3JtIHZpZGVvIGNoYW5uZWwuICIKICAgIGYiUmVhZCB0aGUgbmFycmF0aW9uIGJlbG93IGFuZCB3cml0ZSBleGFjdGx5IHtDT1VOVH0gcHJvbXB0cywgb25lIHBlciBrZXkgYmVhdCwgaW4gb3JkZXIsICIKICAgICJmb3IgdmVydGljYWwgOToxNiBpbWFnZXMgdGhhdCBJTExVU1RSQVRFIHRoZSBuYXJyYXRpb24ncyBtb29kIGFuZCBzdWJqZWN0LlxuIgogICAgIkhhcmQgcnVsZXMgZm9yIGV2ZXJ5IHByb21wdDogb3JpZ2luYWwgYXJ0d29yayBvbmx5IOKAlCBuZXZlciBuYW1lIG9yIGRlcGljdCBhIHRyYWRlbWFya2VkIGNoYXJhY3RlciwgIgogICAgImxvZ28sIGZyYW5jaGlzZSB0aXRsZSwgcmVhbCBwZXJzb24gb3IgYSBzcGVjaWZpYyBmcmFtZSBmcm9tIGFueSBhbmltZSwgZ2FtZSBvciBmaWxtOyBkZXNjcmliZSBhbiAiCiAgICAib3JpZ2luYWwgY2hhcmFjdGVyIG9yIHNjZW5lIElOU1BJUkVEIGJ5IHRoZSB0aGVtZSBpbnN0ZWFkIChlLmcuICdhIGxvbmUgc3dvcmRzbWFuIGluIGEgcnVpbmVkIGNpdHkgYXQgZHVzaycpLiAiCiAgICAiTm8gdGV4dCwgbGV0dGVycywgY2FwdGlvbnMsIHdhdGVybWFya3Mgb3IgVUkgaW4gdGhlIGltYWdlLiAiCiAgICBmIlN0eWxlIGZvciBhbGwgdGhyZWU6IHtzdHlsZX0sIGRyYW1hdGljIGxpZ2h0aW5nLCBoaWdoIGRldGFpbCwgcG9ydHJhaXQgb3JpZW50YXRpb24sIHRoZSBtYWluIHN1YmplY3QgY2VudHJlZCAiCiAgICAiYW5kIGF3YXkgZnJvbSB0aGUgdG9wIGFuZCBib3R0b20gZmlmdGhzIG9mIHRoZSBmcmFtZSAodGV4dCBpcyBvdmVybGFpZCB0aGVyZSkuICIKICAgICJPdXRwdXQgT05MWSBhIEpTT04gYXJyYXkgb2Ygc3RyaW5ncywgbm8gbWFya2Rvd24uXG5cbiIKICAgIGYiTmFycmF0aW9uIChBcmFiaWMpOlxue25hcnJhdGlvbi5zdHJpcCgpfSIKKQp0MCA9IHRpbWUudGltZSgpCmRhdGEgPSBjYWxsKGYibW9kZWxzL3tURVhUX01PREVMfTpnZW5lcmF0ZUNvbnRlbnQiLCB7CiAgICAiY29udGVudHMiOiBbeyJyb2xlIjogInVzZXIiLCAicGFydHMiOiBbeyJ0ZXh0IjogYXNrfV19XSwKICAgICJnZW5lcmF0aW9uQ29uZmlnIjogeyJ0ZW1wZXJhdHVyZSI6IDAuOCwgInJlc3BvbnNlTWltZVR5cGUiOiAiYXBwbGljYXRpb24vanNvbiJ9LAp9LCB0aW1lb3V0PTkwKQp0cnk6CiAgICB0ZXh0ID0gIiIuam9pbihwLmdldCgidGV4dCIsICIiKSBmb3IgcCBpbiBkYXRhWyJjYW5kaWRhdGVzIl1bMF1bImNvbnRlbnQiXVsicGFydHMiXSkKICAgIHByb21wdHMgPSBqc29uLmxvYWRzKHRleHQuc3RyaXAoKS5zdHJpcCgiYCIpLnJlcGxhY2UoImpzb25cbiIsICIiLCAxKSkKZXhjZXB0IEV4Y2VwdGlvbiBhcyBleGM6ICAjIG5vcWE6IEJMRTAwMQogICAgcmFpc2UgU3lzdGVtRXhpdChmInNjZW5lIHByb21wdHMgdW5yZWFkYWJsZSAoe3R5cGUoZXhjKS5fX25hbWVfX30pIikKcHJvbXB0cyA9IFtzdHIocCkuc3RyaXAoKSBmb3IgcCBpbiBwcm9tcHRzIGlmIHN0cihwKS5zdHJpcCgpXQppZiBsZW4ocHJvbXB0cykgPCBDT1VOVDoKICAgIHJhaXNlIFN5c3RlbUV4aXQoZiJvbmx5IHtsZW4ocHJvbXB0cyl9IHNjZW5lIHByb21wdHMiKQpwcm9tcHRzID0gcHJvbXB0c1s6Q09VTlRdCnByaW50KGYic2NlbmUgcHJvbXB0cyByZWFkeSB2aWEge1RFWFRfTU9ERUx9IGluIHt0aW1lLnRpbWUoKSAtIHQwOi4xZn1zIikKZm9yIGksIHAgaW4gZW51bWVyYXRlKHByb21wdHMsIDEpOgogICAgcHJpbnQoZiIgIHNjZW5lIHtpfToge3BbOjE0MF19IikKCgojIC0tLSAyLiByZW5kZXIgZWFjaCBwcm9tcHQgd2l0aCBhbiBpbWFnZSBtb2RlbCAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0KZGVmIGV4dHJhY3RfaW1hZ2UocmVzcCk6CiAgICBmb3IgY2FuZCBpbiByZXNwLmdldCgiY2FuZGlkYXRlcyIpIG9yIFtdOgogICAgICAgIGZvciBwYXJ0IGluIChjYW5kLmdldCgiY29udGVudCIpIG9yIHt9KS5nZXQoInBhcnRzIikgb3IgW106CiAgICAgICAgICAgIGlubGluZSA9IHBhcnQuZ2V0KCJpbmxpbmVEYXRhIikgb3IgcGFydC5nZXQoImlubGluZV9kYXRhIikKICAgICAgICAgICAgaWYgaW5saW5lIGFuZCBpbmxpbmUuZ2V0KCJkYXRhIik6CiAgICAgICAgICAgICAgICByZXR1cm4gYmFzZTY0LmI2NGRlY29kZShpbmxpbmVbImRhdGEiXSksIHN0cihpbmxpbmUuZ2V0KCJtaW1lVHlwZSIpIG9yIGlubGluZS5nZXQoIm1pbWVfdHlwZSIpIG9yICIiKQogICAgcmV0dXJuIE5vbmUsICIiCgoKZGVmIGdlbmVyYXRlKG1vZGVsLCBwcm9tcHQpOgogICAgZ3VhcmQgPSAoIk9yaWdpbmFsIGFydHdvcmssIG5vIHRleHQsIG5vIGxvZ29zLCBubyB0cmFkZW1hcmtlZCBjaGFyYWN0ZXJzLiAiICsgcHJvbXB0KQogICAgYm9kaWVzID0gWwogICAgICAgIHsiY29udGVudHMiOiBbeyJyb2xlIjogInVzZXIiLCAicGFydHMiOiBbeyJ0ZXh0IjogZ3VhcmR9XX1dLAogICAgICAgICAiZ2VuZXJhdGlvbkNvbmZpZyI6IHsicmVzcG9uc2VNb2RhbGl0aWVzIjogWyJJTUFHRSJdLCAiaW1hZ2VDb25maWciOiB7ImFzcGVjdFJhdGlvIjogIjk6MTYifX19LAogICAgICAgIHsiY29udGVudHMiOiBbeyJyb2xlIjogInVzZXIiLCAicGFydHMiOiBbeyJ0ZXh0IjogZ3VhcmQgKyAiIFBvcnRyYWl0IG9yaWVudGF0aW9uIDk6MTYuIn1dfV0sCiAgICAgICAgICJnZW5lcmF0aW9uQ29uZmlnIjogeyJyZXNwb25zZU1vZGFsaXRpZXMiOiBbIlRFWFQiLCAiSU1BR0UiXX19LAogICAgXQogICAgbGFzdCA9ICJubyBpbWFnZSBpbiByZXNwb25zZSIKICAgIGZvciBib2R5IGluIGJvZGllczoKICAgICAgICB0cnk6CiAgICAgICAgICAgIHJhdywgbWltZSA9IGV4dHJhY3RfaW1hZ2UoY2FsbChmIm1vZGVscy97bW9kZWx9OmdlbmVyYXRlQ29udGVudCIsIGJvZHksIHRpbWVvdXQ9MTUwKSkKICAgICAgICAgICAgaWYgcmF3IGFuZCBsZW4ocmF3KSA+IDIwMDAwOgogICAgICAgICAgICAgICAgcmV0dXJuIHJhdywgbWltZQogICAgICAgIGV4Y2VwdCB1cmxsaWIuZXJyb3IuSFRUUEVycm9yIGFzIGV4YzoKICAgICAgICAgICAgbGFzdCA9IGYiSFRUUCB7ZXhjLmNvZGV9IgogICAgICAgICAgICBpZiBleGMuY29kZSBub3QgaW4gKDQwMCwgNDA0KToKICAgICAgICAgICAgICAgIGJyZWFrCiAgICAgICAgZXhjZXB0IEV4Y2VwdGlvbiBhcyBleGM6ICAjIG5vcWE6IEJMRTAwMQogICAgICAgICAgICBsYXN0ID0gdHlwZShleGMpLl9fbmFtZV9fCiAgICByYWlzZSBSdW50aW1lRXJyb3IobGFzdCkKCgptb2RlbHMgPSBsaXN0X2ltYWdlX21vZGVscygpCmlmIG5vdCBtb2RlbHM6CiAgICByYWlzZSBTeXN0ZW1FeGl0KCJubyBnZW1pbmkgaW1hZ2UgbW9kZWwgYXZhaWxhYmxlIikKcHJpbnQoZiJpbWFnZSBtb2RlbCBjYW5kaWRhdGVzOiB7bW9kZWxzfSIpCgpvcy5tYWtlZGlycyhvdXRfZGlyLCBleGlzdF9vaz1UcnVlKQp1c2VkID0gTm9uZQpmb3IgbW9kZWwgaW4gbW9kZWxzOgogICAgb2sgPSBUcnVlCiAgICBmb3IgaSwgcHJvbXB0IGluIGVudW1lcmF0ZShwcm9tcHRzLCAxKToKICAgICAgICB0MSA9IHRpbWUudGltZSgpCiAgICAgICAgdHJ5OgogICAgICAgICAgICByYXcsIG1pbWUgPSBnZW5lcmF0ZShtb2RlbCwgcHJvbXB0KQogICAgICAgIGV4Y2VwdCBFeGNlcHRpb24gYXMgZXhjOiAgIyBub3FhOiBCTEUwMDEKICAgICAgICAgICAgcHJpbnQoZiIgIHttb2RlbH06IHNjZW5lIHtpfSBmYWlsZWQgKHtleGN9KSIpCiAgICAgICAgICAgIG9rID0gRmFsc2UKICAgICAgICAgICAgYnJlYWsKICAgICAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKG91dF9kaXIsIGYiYmd7aX0uanBnIiksICJ3YiIpIGFzIGZoOiAgIyBmZm1wZWcgc25pZmZzIHRoZSByZWFsIGZvcm1hdAogICAgICAgICAgICBmaC53cml0ZShyYXcpCiAgICAgICAgcHJpbnQoZiIgIHNjZW5lIHtpfToge2xlbihyYXcpfSBieXRlcyB7bWltZX0gaW4ge3RpbWUudGltZSgpIC0gdDE6LjFmfXMiKQogICAgaWYgb2s6CiAgICAgICAgdXNlZCA9IG1vZGVsCiAgICAgICAgYnJlYWsKCmlmIG5vdCB1c2VkOgogICAgZm9yIGkgaW4gcmFuZ2UoMSwgQ09VTlQgKyAxKToKICAgICAgICB0cnk6CiAgICAgICAgICAgIG9zLnJlbW92ZShvcy5wYXRoLmpvaW4ob3V0X2RpciwgZiJiZ3tpfS5qcGciKSkKICAgICAgICBleGNlcHQgT1NFcnJvcjoKICAgICAgICAgICAgcGFzcwogICAgcmFpc2UgU3lzdGVtRXhpdCgiaW1hZ2UgZ2VuZXJhdGlvbiBmYWlsZWQgb24gZXZlcnkgY2FuZGlkYXRlIG1vZGVsIikKCnByaW50KGYidmlzdWFscyByZWFkeToge0NPVU5UfSBzdGlsbHMgdmlhIHt1c2VkfSBpbiB7dGltZS50aW1lKCkgLSB0MDouMWZ9cyB0b3RhbCIpCg==\";\nif (G.length !== 9796 || fnv(G) !== 2506925236) throw new Error(\"gen_visuals.py transcription corrupted: \" + G.length + \" \" + fnv(G));\nreturn [{ json: { body: { message: \"visuals: gen_visuals.py — three original 9:16 stills from the narration via Gemini (scene prompts + auto-discovered image model); non-zero exit means stock fallback\", content: G, branch: \"ai-visuals\" } } }];"
+      }
+    },
+    {
+      "id": "1556365f-ab71-41fc-a62b-e239a52f9c35",
+      "name": "Put gen_visuals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/gen_visuals.py",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "95822db1-d4e3-4fc2-b3ac-80eff9590a6f",
+      "name": "Fetch render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh?ref=ai-visuals",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2c61cb77-095e-4de3-a7d6-c68f7d190eed",
+      "name": "Patch render.sh",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json; let text = d(b.content);\nconst pairs = [\n [\"IyBUb2t5byA1MDMgcmVuZGVyIGVuZ2luZSB2NC4xIOKAlCByZWFsIHN0b2NrIGZvb3RhZ2UgKyB3b3JkLXRpbWVkIGthcmFva2UgY2FwdGlvbnMK\", \"IyBUb2t5byA1MDMgcmVuZGVyIGVuZ2luZSB2NC4zIOKAlCBnZW5lcmF0ZWQgc3RpbGxzIGZvciBhbmltZS9nYW1lcywgc3RvY2sgZm9vdGFnZSBvdGhlcndpc2UsIHdvcmQtdGltZWQga2FyYW9rZSBjYXB0aW9ucwo=\"],\n [\"IyBDYXB0aW9uczogQ0FMTE9VVCAobWlkLXZpZGVvIGxpbmUpLCBDQVBUSU9OX1NUWUxFPWZpbGx8Y3VycmVudCwgQ0FQVElPTl9BTElHTj1vZmYsIEFMSUdOX01PREVMCg==\", \"IyBDYXB0aW9uczogQ0FMTE9VVCAobWlkLXZpZGVvIGxpbmUpLCBDQVBUSU9OX1NUWUxFPWZpbGx8Y3VycmVudCwgQ0FQVElPTl9BTElHTj1vZmYsIEFMSUdOX01PREVMCiMgVmlzdWFsczogVklTVUFMUz1haSAodGhyZWUgb3JpZ2luYWwgc3RpbGxzIGZyb20gZ2VuX3Zpc3VhbHMucHk7IHN0b2NrIGZvb3RhZ2UgaWYgdGhhdCBmYWlscyksIFZJU1VBTFNfTU9ERUwK\"],\n [\"ZWNobyAiOjpncm91cDo6U291cmNlIHZpZGVvIGNsaXBzIgpweXRob24zIC0gPDwnUFknCg==\", \"QUlfT0s9MAppZiBbICIke1ZJU1VBTFM6LX0iID0gImFpIiBdOyB0aGVuCiAgZWNobyAiOjpncm91cDo6R2VuZXJhdGUgQUkgdmlzdWFscyIKICAjIEFuaW1lIGFuZCBnYW1lIHRvcGljcyBuZXZlciBzaG93IHRoZSB3b3JrJ3Mgb3duIGZvb3RhZ2U6IHRocmVlIG9yaWdpbmFsCiAgIyBzdGlsbHMgdGhhdCBmb2xsb3cgdGhlIHNjcmlwdCByZXBsYWNlIGdlbmVyaWMgc3RvY2suIEFueSBmYWlsdXJlIGhlcmUganVzdAogICMgbWVhbnMgdGhlIHN0b2NrIHBhdGggYmVsb3cgcnVucyBhcyB1c3VhbC4KICBpZiBweXRob24zICIkR0lUSFVCX1dPUktTUEFDRS9nZW5fdmlzdWFscy5weSIgIiROQVJSQVRJT04iICIke1FVRVJZOi19IiAuIFwKICAgICAgICYmIFsgLXMgYmcxLmpwZyBdICYmIFsgLXMgYmcyLmpwZyBdICYmIFsgLXMgYmczLmpwZyBdOyB0aGVuCiAgICBBSV9PSz0xCiAgZWxzZQogICAgcm0gLWYgYmcxLmpwZyBiZzIuanBnIGJnMy5qcGcKICAgIGVjaG8gImFpIHZpc3VhbHMgdW5hdmFpbGFibGU7IGZhbGxpbmcgYmFjayB0byBzdG9jayBmb290YWdlIgogIGZpCiAgZWNobyAiOjplbmRncm91cDo6IgpmaQoKZWNobyAiOjpncm91cDo6U291cmNlIHZpZGVvIGNsaXBzIgppZiBbICIkQUlfT0siID0gIjEiIF07IHRoZW4KICA6ID4gY2xpcHMudHh0CiAgZWNobyAiZ2VuZXJhdGVkIHN0aWxscyBpbiB1c2U7IHN0b2NrIHNlYXJjaCBza2lwcGVkIgplbHNlCnB5dGhvbjMgLSA8PCdQWScK\"],\n [\"cHJpbnQoZiJjbGlwcyByZWFkeToge3NhdmVkfSIpClBZCgppZiBbICEgLXMgY2xpcHMudHh0IF07IHRoZW4KICBlY2hvICJubyB2aWRlbyBjbGlwcyBhdmFpbGFibGU7IGZhbGxpbmcgYmFjayB0byBzdGlsbCBpbWFnZXMiCg==\", \"cHJpbnQoZiJjbGlwcyByZWFkeToge3NhdmVkfSIpClBZCmZpCgppZiBbICEgLXMgY2xpcHMudHh0IF07IHRoZW4KICBbICIkQUlfT0siID0gIjEiIF0gfHwgZWNobyAibm8gdmlkZW8gY2xpcHMgYXZhaWxhYmxlOyBmYWxsaW5nIGJhY2sgdG8gc3RpbGwgaW1hZ2VzIgo=\"]\n];\nfor (const [o, n] of pairs) { const O = d(o); if (text.split(O).length !== 2) throw new Error(\"render.sh anchor not found exactly once: \" + O.slice(0, 50)); text = text.replace(O, d(n)); }\nreturn [{ json: { body: { message: \"render v4.3: VISUALS=ai runs gen_visuals.py and feeds the three stills into the Ken Burns path; stock search is skipped only when all three exist\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"ai-visuals\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "61c1d1c0-c439-410c-9076-706050964974",
+      "name": "Put render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "4ea49dd6-d273-48ac-8310-972c6d5c904b",
+      "name": "Fetch render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml?ref=ai-visuals",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ebe0aef5-a205-44db-8e5a-3ad64c1049d5",
+      "name": "Patch render.yml",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json; let text = d(b.content);\nconst pairs = [\n [\"ICAgICAgY2FsbG91dDoKICAgICAgICBkZXNjcmlwdGlvbjogT3B0aW9uYWwgbWlkLXZpZGVvIG9uLXNjcmVlbiBsaW5lCiAgICAgICAgcmVxdWlyZWQ6IGZhbHNlCg==\", \"ICAgICAgY2FsbG91dDoKICAgICAgICBkZXNjcmlwdGlvbjogT3B0aW9uYWwgbWlkLXZpZGVvIG9uLXNjcmVlbiBsaW5lCiAgICAgICAgcmVxdWlyZWQ6IGZhbHNlCiAgICAgIHZpc3VhbHM6CiAgICAgICAgZGVzY3JpcHRpb246IFNldCB0byBhaSBmb3IgZ2VuZXJhdGVkIHN0aWxscyBpbnN0ZWFkIG9mIHN0b2NrIGZvb3RhZ2UKICAgICAgICByZXF1aXJlZDogZmFsc2UK\"],\n [\"a2V5cyA9IFsiaG9vayIsICJuYXJyYXRpb24iLCAicXVlcnkiLCAidmlkMSIsICJ2aWQyIiwgInZpZDMiLCAiaW1nMSIsICJpbWcyIiwgImltZzMiLCAic2xvdF9pZCIsICJyZWNvcmRfaWQiLCAibXVzaWMiLCAiY2FsbG91dCJdCg==\", \"a2V5cyA9IFsiaG9vayIsICJuYXJyYXRpb24iLCAicXVlcnkiLCAidmlkMSIsICJ2aWQyIiwgInZpZDMiLCAiaW1nMSIsICJpbWcyIiwgImltZzMiLCAic2xvdF9pZCIsICJyZWNvcmRfaWQiLCAibXVzaWMiLCAiY2FsbG91dCIsICJ2aXN1YWxzIl0K\"],\n [\"ICAgICAgICAgIENBUFRJT05fU1RZTEU6ICR7eyB2YXJzLkNBUFRJT05fU1RZTEUgfX0KICAgICAgICBydW46IHwKICAgICAgICAgIGNobW9kICt4IHJlbmRlci5zaAo=\", \"ICAgICAgICAgIENBUFRJT05fU1RZTEU6ICR7eyB2YXJzLkNBUFRJT05fU1RZTEUgfX0KICAgICAgICAgIFZJU1VBTFNfTU9ERUw6ICR7eyB2YXJzLlZJU1VBTFNfTU9ERUwgfX0KICAgICAgICBydW46IHwKICAgICAgICAgIGNobW9kICt4IHJlbmRlci5zaAo=\"]\n];\nfor (const [o, n] of pairs) { const O = d(o); if (text.split(O).length !== 2) throw new Error(\"render.yml anchor not found exactly once: \" + O.slice(0, 50)); text = text.replace(O, d(n)); }\nreturn [{ json: { body: { message: \"render.yml: visuals input and VISUALS_MODEL variable for generated stills\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"ai-visuals\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "794c6145-0719-4af4-b2cb-d4f3ab83479b",
+      "name": "Put render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "bba69db4-23d0-4b51-bc62-6978ffdddbf0",
+      "name": "Wait 20s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2464,
+        0
+      ],
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "webhookId": "50293ce8-0213-43f1-8485-9ae8730f0d30"
+    },
+    {
+      "id": "a92bfc8f-7ded-4cdc-a372-70428bfb938c",
+      "name": "Dispatch test render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2688,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"ref\":\"ai-visuals\",\"inputs\":{\"hook\":\"ضيعت عشر سنين تتابع قصة كاتبها كرهك في الأخير\",\"narration\":\"ضيعت عشر سنين من عمرك تتابع قصة كاتبها كرهك في الأخير. نهاية هجوم العمالقة ما كانت خيانة للجمهور بل كانت خيانة للبطل نفسه. إيرين اللي حلم بالحرية صار هو القفص. والكاتب تعمد يخليك تحس بالقهر عشان تفهم الرسالة. الحرية مو إنك تكسر الجدار بل إنك تعرف وش تسوي بعده. مين معه حق في النهاية إيرين ولا أرمين\",\"query\":\"Anime cinematic\",\"slot_id\":\"cap-test-visuals-1\",\"callout\":\"الحرية صارت قفص\",\"visuals\":\"ai\"}}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "a1daa6cf-6a05-4a87-b3e3-8ce759e40c75",
+      "name": "Wait 230s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2912,
+        0
+      ],
+      "parameters": {
+        "amount": 230,
+        "unit": "seconds"
+      },
+      "webhookId": "4b1641ca-2a80-43a4-9481-6168f9e16aa1"
+    },
+    {
+      "id": "41d7cb22-344c-4535-948f-ba41ee8a0c43",
+      "name": "Latest dispatch run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3136,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/runs?event=workflow_dispatch&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "7f581b63-265b-4444-b90b-1ea5538f9f23",
+      "name": "Pick run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = ($input.first().json.workflow_runs || [])[0] || {};\nreturn [{ json: { id: r.id, run: r.run_number, status: r.status, conclusion: r.conclusion, branch: r.head_branch, sha: (r.head_sha || \"\").slice(0, 7), tag: \"v-cap-test-visuals-1-\" + r.run_number } }];"
+      }
+    },
+    {
+      "id": "b6642f0a-8f98-4107-af31-bab52a1f8541",
+      "name": "Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3584,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs/\" + $json.id + \"/jobs\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "3b996550-4f27-4ee0-847a-9cbe33f4e737",
+      "name": "Render job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const js = $input.first().json.jobs || [];\nconst j = js.find(x => x.name === \"render\") || {};\nconst p = js.find(x => x.name === \"publish\") || {};\nreturn [{ json: { job_id: j.id, render: j.conclusion, render_status: j.status, publish: p.conclusion } }];"
+      }
+    },
+    {
+      "id": "55e3ca3c-a766-433c-8c03-e5f699da63b7",
+      "name": "Log redirect",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4032,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/jobs/\" + $json.job_id + \"/logs\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "ec28319c-f8be-4f7f-af69-10672a8ffbb0",
+      "name": "Fetch log blob",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4256,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.headers.location }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "ab3e0768-c74f-4388-a187-d6ce434db3f2",
+      "name": "Extract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4480,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = String($input.first().json.data || \"\");\nconst keys = [\"scene prompts\", \"scene 1\", \"scene 2\", \"scene 3\", \"image model\", \"visuals ready\", \"ai visuals unavailable\", \"generated stills\", \"failed (\", \"Traceback\", \"SystemExit\", \"alignment:\", \"caption_mode=\", \"still images\", \"Cache restored\", \"size=\"];\nconst lines = raw.split(\"\\n\").filter(l => keys.some(k => l.includes(k)) && !l.includes(\"[36;1m\")).map(l => l.replace(/^\\S+\\s/, \"\").slice(0, 260)).slice(0, 30);\nreturn [{ json: { run: $(\"Pick run\").first().json, jobs: $(\"Render job\").first().json, branch_create: $(\"Create branch\").first().json.statusCode, dispatch: $(\"Dispatch test render\").first().json.statusCode, lines } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Main ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Main ref": {
+      "main": [
+        [
+          {
+            "node": "Create branch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create branch": {
+      "main": [
+        [
+          {
+            "node": "Prepare gen_visuals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare gen_visuals": {
+      "main": [
+        [
+          {
+            "node": "Put gen_visuals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put gen_visuals": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Patch render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Put render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put render.sh": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.yml": {
+      "main": [
+        [
+          {
+            "node": "Patch render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch render.yml": {
+      "main": [
+        [
+          {
+            "node": "Put render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put render.yml": {
+      "main": [
+        [
+          {
+            "node": "Wait 20s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 20s": {
+      "main": [
+        [
+          {
+            "node": "Dispatch test render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch test render": {
+      "main": [
+        [
+          {
+            "node": "Wait 230s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 230s": {
+      "main": [
+        [
+          {
+            "node": "Latest dispatch run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest dispatch run": {
+      "main": [
+        [
+          {
+            "node": "Pick run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick run": {
+      "main": [
+        [
+          {
+            "node": "Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jobs": {
+      "main": [
+        [
+          {
+            "node": "Render job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render job": {
+      "main": [
+        [
+          {
+            "node": "Log redirect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log redirect": {
+      "main": [
+        [
+          {
+            "node": "Fetch log blob",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch log blob": {
+      "main": [
+        [
+          {
+            "node": "Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "P0x3PHaitEZLa0VE",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T20:08:22.869Z",
+      "updatedAt": "2026-09-21T20:08:22.869Z"
+    }
+  ],
+  "activeVersion": null
+}

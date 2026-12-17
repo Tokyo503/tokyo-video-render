@@ -1,0 +1,26 @@
+name: tts-judge
+
+# Round 81 (2026-10-19): scores round 78's TTS listening samples (accuracy against the narration + a blind ranking)
+# to pick the Gemini 3.8 TTS model for the render (agents/tts_judge.py). Publishes nothing, changes nothing. Manual only.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  judge:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Judge the TTS samples (tts_judge.py)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DRY_RUN: "0"
+        run: python3 tts_judge.py

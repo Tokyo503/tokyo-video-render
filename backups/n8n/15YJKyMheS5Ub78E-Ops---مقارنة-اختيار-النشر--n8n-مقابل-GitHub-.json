@@ -1,0 +1,104 @@
+{
+  "id": "15YJKyMheS5Ub78E",
+  "name": "Ops — مقارنة اختيار النشر (n8n مقابل GitHub)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-25T03:31:17.550Z",
+  "updatedAt": "2026-10-01T07:37:18.000Z",
+  "isArchived": true,
+  "versionId": "d57a98c5-0f90-479a-b12d-6ec1d3469a03",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "85739987-0d81-4078-ad72-457a1eca4ec4",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "58ed54c6-9cd6-4faf-8ac6-eb3b47003d39",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "549513e0-0700-4f0c-990a-434339d81547",
+      "name": "Pick (n8n rule)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// نسخة حرفية من «Pick Publishable Slot» في الناشر UWMkCPwhxos3zdBa — تعرض أول خمسة بدل واحد، بلا كتابة.\nconst RULE = { statuses: ['Produced', 'Scheduled'], required: ['video_url', 'title_seo', 'pillar'], mustBeEmpty: ['published_url'], excludePrefix: 'probe-', respectSchedule: true, newLookMinRun: 87, legacyFirstFromHour: 20, holdDegraded: { fallbackPillars: ['Anime', 'Gaming'], visualsFallback: 'stock-fallback', captionFallback: 'weighted', maxRerenders: 1 } };\nconst s = (v) => String(v == null ? '' : v).trim();\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '');\nconst H = RULE.holdDegraded;\nconst degraded = (r) => (H.fallbackPillars.indexOf(s(r.pillar)) !== -1 && s(r.visuals_mode) === H.visualsFallback) || s(r.caption_mode) === H.captionFallback;\nconst held = (r) => degraded(r) && Number(r.rerender_count || 0) < H.maxRerenders;\nconst eligible = rows.filter(r => RULE.statuses.indexOf(s(r.status)) !== -1 && s(r.slot_id).indexOf(RULE.excludePrefix) !== 0 && RULE.required.every(f => s(r[f]) !== '') && RULE.mustBeEmpty.every(f => s(r[f]) === ''));\nconst heldList = eligible.filter(held).map(r => s(r.slot_id));\nconst cand = eligible.filter(r => !held(r));\nconst now = Date.now();\nconst when = (r) => { const t = s(r.scheduled_at); if (!t) { return null; } const ms = new Date(t).getTime(); return isNaN(ms) ? null : ms; };\nconst runOf = (r) => { const m = s(r.video_url).match(/\\/download\\/v-.*?-(\\d+)\\//); return m ? Number(m[1]) : 0; };\nconst newLook = (r) => runOf(r) >= RULE.newLookMinRun;\nconst notYet = RULE.respectSchedule ? cand.filter(r => { const w = when(r); return w !== null && w > now; }) : [];\nconst ready = cand.filter(r => notYet.indexOf(r) === -1);\nconst fifo = (list) => { const due = list.filter(r => when(r) !== null).sort((a, b) => when(a) - when(b)); const undated = list.filter(r => when(r) === null).sort((a, b) => s(a.slot_id).localeCompare(s(b.slot_id))); return due.concat(undated); };\nconst fresh = fifo(ready.filter(newLook));\nconst legacy = fifo(ready.filter(r => !newLook(r)));\nconst hour = $now.setZone('Asia/Riyadh').hour;\nconst legacyFirst = hour >= RULE.legacyFirstFromHour;\nconst queue = legacyFirst ? legacy.concat(fresh) : fresh.concat(legacy);\nreturn [{ json: { hour, layer: legacyFirst ? 'legacy-first' : 'fresh-first', queue_depth: queue.length, fresh_depth: fresh.length, legacy_depth: legacy.length, not_yet_due: notYet.length, held: heldList, next5: queue.slice(0, 5).map(r => s(r.slot_id)) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick (n8n rule)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "15YJKyMheS5Ub78E",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-25T03:31:17.552Z",
+      "updatedAt": "2026-09-25T03:31:17.552Z"
+    }
+  ],
+  "activeVersion": null
+}

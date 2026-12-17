@@ -1,0 +1,92 @@
+{
+  "id": "nPk4uGiVWFjqavcj",
+  "name": "Ops — إخفاء فيديو unknown (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T22:19:41.883Z",
+  "updatedAt": "2026-09-16T22:26:54.000Z",
+  "isArchived": true,
+  "versionId": "cb76a698-88a1-4e68-8150-3f84c26c85f4",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "fc05c6c0-dbfa-46d6-8b3f-2f14db33342b",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "5f4904f9-a060-4576-b2c2-e84e61b97a72",
+      "name": "Set Private",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://www.googleapis.com/youtube/v3/videos?part=status",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"id\":\"fRnDgPHKBng\",\"status\":{\"privacyStatus\":\"private\",\"embeddable\":true,\"selfDeclaredMadeForKids\":false}}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Set Private",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "nPk4uGiVWFjqavcj",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T22:19:41.885Z",
+      "updatedAt": "2026-09-16T22:19:41.885Z"
+    }
+  ],
+  "activeVersion": null
+}

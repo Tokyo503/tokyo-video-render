@@ -1,0 +1,55 @@
+name: agent-analyzers
+
+# Stage 5: the analysers on Actions (agents/analyzers.py) — ports of four n8n workflows:
+#   weekly  — Weekly Performance Insights (qFzyaKNcAOJW8s4U) + caption/visuals/voice A/B (ZCiIoHSdRgvGRXm6):
+#             Monday 06:00 Riyadh, backup 08:00 (a same-day repeat steps aside)
+#   pace    — measured words per second per voice (6pJPSCd9WfBG7eml): daily 16:00 Riyadh
+#   brief   — performance brief + SMC drift (72SmZbeuBCMmaa75): odd days 05:00 Riyadh
+# Keys go through the ops-state bridge (from-gh/<key>.json); the n8n sync pulls them into ops_state.
+# Manual runs are a dry plan unless dry_run=0.
+run-name: analyzers-${{ github.event_name == 'schedule' && ((github.event.schedule == '0 2 */2 * *' && 'brief') || (github.event.schedule == '0 13 * * *' && 'pace') || 'weekly') || inputs.job || 'all' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "weekly | insights | captionab | pace | brief | all"
+        required: false
+        default: "all"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+      force:
+        description: "1 = run weekly even if it already ran today"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-analyzers
+  cancel-in-progress: false
+
+jobs:
+  analyzers:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Analysers (insights / caption A/B / voice pace / brief + drift)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # round 48 #3
+          JOB: ${{ github.event_name == 'schedule' && ((github.event.schedule == '0 2 */2 * *' && 'brief') || (github.event.schedule == '0 13 * * *' && 'pace') || 'weekly') || inputs.job || 'all' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          FORCE: ${{ inputs.force || '0' }}
+        run: python3 analyzers.py

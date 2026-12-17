@@ -1,0 +1,267 @@
+{
+  "id": "I1I6DTQZhJ7krnxg",
+  "name": "Ops — فحص أول رندر إنتاجي بالكاراوكي (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T14:43:10.989Z",
+  "updatedAt": "2026-09-21T14:52:02.000Z",
+  "isArchived": true,
+  "versionId": "34482a9b-c1b2-4606-b3a5-ccb8b4ab985b",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "a2af647c-5019-45cb-81ac-41f1dbc2a48b",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d2737eb5-cd28-49ee-a2cc-4d5d4991b25e",
+      "name": "Dispatch runs today",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/runs?event=repository_dispatch&per_page=4",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "4f4ce8eb-3378-4c2a-9e8a-0efb6b611127",
+      "name": "Pick newest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rs = ($input.first().json.workflow_runs || []).map(r => ({ run: r.run_number, id: r.id, conclusion: r.conclusion, status: r.status, created: r.created_at, sha: (r.head_sha || \"\").slice(0, 7) }));\nreturn [{ json: { runs: rs, newest_id: rs[0] && rs[0].id } }];"
+      }
+    },
+    {
+      "id": "b63bf92f-5589-4c4a-b386-d8ead3cd8e11",
+      "name": "Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs/\" + $json.newest_id + \"/jobs\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "340967e6-bcdd-4d3a-a3b5-40c7bb075273",
+      "name": "Render job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = ($input.first().json.jobs || []).find(x => x.name === \"render\") || {};\nreturn [{ json: { job_id: j.id, conclusion: j.conclusion, steps: (j.steps || []).map(s => s.name + \":\" + s.conclusion) } }];"
+      }
+    },
+    {
+      "id": "5972063a-156c-4943-a915-6eb28fec26ad",
+      "name": "Log redirect",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/jobs/\" + $json.job_id + \"/logs\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "2f10a92c-1788-4776-be75-56dc4c30131b",
+      "name": "Fetch log blob",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.headers.location }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "784b42b8-105c-4e28-9c66-99108cf7e326",
+      "name": "Extract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = String($input.first().json.data || \"\");\nconst keys = [\"Cache restored\", \"Cache not found\", \"cache hit\", \"whisper:\", \"alignment:\", \"wrote \", \"subtitle track\", \"voice=\", \"Traceback\", \"fall back\", \"faster-whisper\"];\nconst lines = raw.split(\"\\n\").filter(l => keys.some(k => l.includes(k)) && !l.includes(\"[36;1m\")).map(l => l.replace(/^\\S+\\s/, \"\").slice(0, 220)).slice(0, 25);\nreturn [{ json: { runs: $(\"Pick newest\").first().json.runs, render_steps: $(\"Render job\").first().json.steps, lines } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Dispatch runs today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch runs today": {
+      "main": [
+        [
+          {
+            "node": "Pick newest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick newest": {
+      "main": [
+        [
+          {
+            "node": "Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jobs": {
+      "main": [
+        [
+          {
+            "node": "Render job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render job": {
+      "main": [
+        [
+          {
+            "node": "Log redirect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log redirect": {
+      "main": [
+        [
+          {
+            "node": "Fetch log blob",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch log blob": {
+      "main": [
+        [
+          {
+            "node": "Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "I1I6DTQZhJ7krnxg",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T14:43:10.991Z",
+      "updatedAt": "2026-09-21T14:43:10.991Z"
+    }
+  ],
+  "activeVersion": null
+}

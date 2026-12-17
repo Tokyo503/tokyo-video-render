@@ -1,0 +1,472 @@
+{
+  "id": "x64SoYL95aUZ8gUM",
+  "name": "Ops — الدفعة ٨: موسيقى الركائز + caption_style + تنظيف المعاينة (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T01:17:36.943Z",
+  "updatedAt": "2026-09-22T17:16:01.000Z",
+  "isArchived": true,
+  "versionId": "4eb30763-e5f2-4996-b8f0-23449c303b78",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "9785d967-412b-49ef-b7dc-8d8dfaa78db7",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1a8111b7-a91a-48ee-bbbc-336244b36d06",
+      "name": "Fetch render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "d0511a0d-e6f1-4edb-80c5-cf5f302607e8",
+      "name": "Patch render.sh",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json; let text = d(b.content);\nconst pairs = [[\"SEFWRV9NVVNJQz0wCmlmIFsgLW4gIiR7TVVTSUM6LX0iIF0gXAogICYmIHB5dGhvbjMgIiRTQUZFX0RPV05MT0FERVIiICIkTVVTSUMiIG11c2ljLm1wMyBcCiAgICAgICAtLW1heC1ieXRlcyA1MjQyODgwMCAtLW1pbi1ieXRlcyAxMDI0IC0tdGltZW91dCA2MCBcCiAgJiYgWyAtcyBtdXNpYy5tcDMgXTsgdGhlbgogIEhBVkVfTVVTSUM9MTsgZWNobyAibXVzaWMgZG93bmxvYWRlZCIKZWxzZQogIGVjaG8gIm5vIG11c2ljIgpmaQo=\", \"SEFWRV9NVVNJQz0wCmNhc2UgIiR7TVVTSUM6LX0iIGluCiAgYXNzZXQ6KikKICAgICMgQmVkcyBwaW5uZWQgaW4gdGhlIHJlcG8gKGFzc2V0cy9tdXNpYywgTWl4a2l0IGZyZWUgbGljZW5zZSk6IG5vIG5ldHdvcmssIG5vIG9yaWdpbiBjaGVjay4KICAgIEJFRD0iJHtNVVNJQyNhc3NldDp9IgogICAgaWYgW1sgIiRCRUQiID1+IF5bYS16XSskIF1dICYmIFsgLXMgIiRHSVRIVUJfV09SS1NQQUNFL2Fzc2V0cy9tdXNpYy8kQkVELm1wMyIgXTsgdGhlbgogICAgICBjcCAiJEdJVEhVQl9XT1JLU1BBQ0UvYXNzZXRzL211c2ljLyRCRUQubXAzIiBtdXNpYy5tcDM7IEhBVkVfTVVTSUM9MTsgZWNobyAibXVzaWMgYmVkOiAkQkVEIChyZXBvIGFzc2V0KSIKICAgIGVsc2UKICAgICAgZWNobyAidW5rbm93biBtdXNpYyBiZWQgJyRCRUQnOyBubyBtdXNpYyIKICAgIGZpIDs7CiAgIiIpCiAgICBlY2hvICJubyBtdXNpYyIgOzsKICAqKQogICAgaWYgcHl0aG9uMyAiJFNBRkVfRE9XTkxPQURFUiIgIiRNVVNJQyIgbXVzaWMubXAzIFwKICAgICAgICAgLS1tYXgtYnl0ZXMgNTI0Mjg4MDAgLS1taW4tYnl0ZXMgMTAyNCAtLXRpbWVvdXQgNjAgXAogICAgICAgJiYgWyAtcyBtdXNpYy5tcDMgXTsgdGhlbgogICAgICBIQVZFX01VU0lDPTE7IGVjaG8gIm11c2ljIGRvd25sb2FkZWQiCiAgICBlbHNlCiAgICAgIGVjaG8gIm11c2ljIGRvd25sb2FkIGZhaWxlZDsgbm8gbXVzaWMiCiAgICBmaSA7Owplc2FjCg==\"]];\nfor (const [o, n] of pairs) { const O = d(o); if (text.split(O).length !== 2) throw new Error(\"anchor not found exactly once: \" + O.slice(0, 50)); text = text.replace(O, d(n)); }\nreturn [{ json: { body: { message: \"render v4.4: MUSIC=asset:<pillar> uses the beds pinned in assets/music (no network); URL form unchanged\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "82b3ccfc-e2ce-4d8c-a1e6-9a7e0121c241",
+      "name": "Put render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "7d35787f-11c1-4473-8f28-8dcb62948a33",
+      "name": "Wait 5s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      },
+      "webhookId": "bbbe5548-3ad2-4937-a52e-b2c61b2a715e"
+    },
+    {
+      "id": "402a4889-5d13-419b-b46f-b47884cd5adb",
+      "name": "Fetch render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ff15a4ce-6f93-4be3-93b6-ced53c757224",
+      "name": "Patch render.yml",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json; let text = d(b.content);\nconst pairs = [\n[\"ICAgICAgdmlzdWFsczoKICAgICAgICBkZXNjcmlwdGlvbjogU2V0IHRvIGFpIGZvciBnZW5lcmF0ZWQgc3RpbGxzIGluc3RlYWQgb2Ygc3RvY2sgZm9vdGFnZQogICAgICAgIHJlcXVpcmVkOiBmYWxzZQo=\", \"ICAgICAgdmlzdWFsczoKICAgICAgICBkZXNjcmlwdGlvbjogU2V0IHRvIGFpIGZvciBnZW5lcmF0ZWQgc3RpbGxzIGluc3RlYWQgb2Ygc3RvY2sgZm9vdGFnZQogICAgICAgIHJlcXVpcmVkOiBmYWxzZQogICAgICBjYXB0aW9uX3N0eWxlOgogICAgICAgIGRlc2NyaXB0aW9uOiBmaWxsIChkZWZhdWx0KSBvciBjdXJyZW50OyBvdmVycmlkZXMgdGhlIENBUFRJT05fU1RZTEUgdmFyaWFibGUKICAgICAgICByZXF1aXJlZDogZmFsc2UK\"],\n[\"a2V5cyA9IFsiaG9vayIsICJuYXJyYXRpb24iLCAicXVlcnkiLCAidmlkMSIsICJ2aWQyIiwgInZpZDMiLCAiaW1nMSIsICJpbWcyIiwgImltZzMiLCAic2xvdF9pZCIsICJyZWNvcmRfaWQiLCAibXVzaWMiLCAiY2FsbG91dCIsICJ2aXN1YWxzIl0K\", \"a2V5cyA9IFsiaG9vayIsICJuYXJyYXRpb24iLCAicXVlcnkiLCAidmlkMSIsICJ2aWQyIiwgInZpZDMiLCAiaW1nMSIsICJpbWcyIiwgImltZzMiLCAic2xvdF9pZCIsICJyZWNvcmRfaWQiLCAibXVzaWMiLCAiY2FsbG91dCIsICJ2aXN1YWxzIiwgImNhcHRpb25fc3R5bGUiXQo=\"],\n[\"ICAgICAgICAgIENBUFRJT05fU1RZTEU6ICR7eyB2YXJzLkNBUFRJT05fU1RZTEUgfX0K\", \"ICAgICAgICAgIENBUFRJT05fU1RZTEU6ICR7eyBlbnYuQ0FQVElPTl9TVFlMRSB8fCB2YXJzLkNBUFRJT05fU1RZTEUgfX0K\"]\n];\nfor (const [o, n] of pairs) { const O = d(o); if (text.split(O).length !== 2) throw new Error(\"anchor not found exactly once: \" + O.slice(0, 50)); text = text.replace(O, d(n)); }\nreturn [{ json: { body: { message: \"render.yml: per-dispatch caption_style input (falls back to the CAPTION_STYLE variable) for the fill/current A/B\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "51ae8604-359e-4f69-a7f2-4007dccaf084",
+      "name": "Put render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "bf601ec0-ff89-4bad-acba-9b7d3a463df2",
+      "name": "Get preview release",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/tags/v-cap-test-visuals-1-86",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "0246bb90-a169-4540-9336-3cdab95fe0e5",
+      "name": "Delete preview release",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/\" + ($json.body && $json.body.id) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "4f7803e0-e114-4fe1-8cb3-a52c214b30b0",
+      "name": "Delete preview tag",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs/tags/v-cap-test-visuals-1-86",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "174b7b70-d5e8-4eec-8fcc-9d08f0fc1b4e",
+      "name": "Wait 80s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2464,
+        0
+      ],
+      "parameters": {
+        "amount": 80,
+        "unit": "seconds"
+      },
+      "webhookId": "047e3fbd-9175-4427-aa92-a79b8344d304"
+    },
+    {
+      "id": "0d569eaa-4f37-415b-ae54-13b70c9f56cc",
+      "name": "Workflow Security run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2688,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/workflow-security.yml/runs?branch=main&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "51d654a9-a69b-40b4-98be-018ec4a56fd0",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c = n => (($(n).first().json.commit) || {}).sha;\nconst s = (($input.first().json.workflow_runs) || [])[0] || {};\nreturn [{ json: { render_sh: c(\"Put render.sh\"), render_yml: c(\"Put render.yml\"), preview_release: $(\"Delete preview release\").first().json.statusCode, preview_tag: $(\"Delete preview tag\").first().json.statusCode, security: { status: s.status, conclusion: s.conclusion, head_sha: s.head_sha } } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Patch render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Put render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put render.sh": {
+      "main": [
+        [
+          {
+            "node": "Wait 5s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5s": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.yml": {
+      "main": [
+        [
+          {
+            "node": "Patch render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch render.yml": {
+      "main": [
+        [
+          {
+            "node": "Put render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put render.yml": {
+      "main": [
+        [
+          {
+            "node": "Get preview release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get preview release": {
+      "main": [
+        [
+          {
+            "node": "Delete preview release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete preview release": {
+      "main": [
+        [
+          {
+            "node": "Delete preview tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete preview tag": {
+      "main": [
+        [
+          {
+            "node": "Wait 80s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 80s": {
+      "main": [
+        [
+          {
+            "node": "Workflow Security run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Security run": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "x64SoYL95aUZ8gUM",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T01:17:36.945Z",
+      "updatedAt": "2026-09-22T01:17:36.945Z"
+    }
+  ],
+  "activeVersion": null
+}

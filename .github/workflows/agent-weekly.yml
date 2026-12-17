@@ -1,0 +1,56 @@
+name: agent-weekly
+
+# Stage 5: weekly jobs on Actions (agents/weekly.py).
+#   snapshot — port of the n8n tables backup (465opZwkP4SKffcI): Sunday 04:30 Riyadh, backup cron 07:30
+#   digest   — port of the n8n weekly digest (GwCYN3pbE6qaRKBV): Monday 07:45 Riyadh, backup cron 10:45
+# GitHub drops scheduled runs, so each job has a second cron; a job that already ran that day steps aside.
+# Manual runs are a dry plan unless dry_run=0.
+run-name: weekly-${{ github.event_name == 'schedule' && ((github.event.schedule == '30 1 * * 0' || github.event.schedule == '30 4 * * 0') && 'snapshot' || 'digest') || inputs.job || 'digest' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "digest | snapshot | all | minutes"
+        required: false
+        default: "digest"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+      force:
+        description: "1 = run even if the job already ran today"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write   # repository_dispatch n8n-alert = the weekly digest e-mail
+  actions: read     # round 30 #7: the run list for the Actions-minutes estimate
+
+concurrency:
+  group: agent-weekly
+  cancel-in-progress: false
+
+jobs:
+  weekly:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Weekly digest / tables snapshot
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          VAULT_DEPLOY_KEY: ${{ secrets.VAULT_DEPLOY_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # round 46: the hook audit had no text key since the move off n8n
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # round 46 #5
+          GH_TOKEN: ${{ github.token }}
+          JOB: ${{ github.event_name == 'schedule' && ((github.event.schedule == '30 1 * * 0' || github.event.schedule == '30 4 * * 0') && 'snapshot' || 'digest') || inputs.job || 'digest' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          FORCE: ${{ inputs.force || '0' }}
+        run: python3 weekly.py

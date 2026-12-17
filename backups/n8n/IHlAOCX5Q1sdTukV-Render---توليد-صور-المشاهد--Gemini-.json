@@ -1,0 +1,434 @@
+{
+  "id": "IHlAOCX5Q1sdTukV",
+  "name": "Render — توليد صور المشاهد (Gemini)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T04:04:34.175Z",
+  "updatedAt": "2026-10-01T07:36:48.000Z",
+  "isArchived": true,
+  "versionId": "0d457ed4-29ce-4ef7-b426-fbc852feab26",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "381834d8-21b5-4b40-a992-0fee545a35b7",
+      "name": "Run Once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "bec25679-383a-41fc-85bc-bca734e2484a",
+      "name": "Pick A Slot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb?maxRecords=1&fields%5B%5D=Slot%20ID&fields%5B%5D=Pillar&fields%5B%5D=Hook&fields%5B%5D=Script&filterByFormula=AND%28%7BStatus%7D%3D%27Approved%27%2C%20%7BVideo%20URL%7D%3D%27%27%2C%20%7BRender%20ID%7D%3D%27%27%29",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "52a62d92-8628-4f9b-abb6-a64552cb3b6e",
+      "name": "Prep Slot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\nconst res = j('Pick A Slot');\nconst recs = Array.isArray(res.records) ? res.records : [];\nif (recs.length === 0) { return [{ json: { found: false, slot: '', pillar: '', script: '' } }]; }\nconst f = recs[0].fields || {};\nreturn [{ json: {\n  found: true,\n  recordId: recs[0].id,\n  slot: f['Slot ID'] || '',\n  pillar: f['Pillar'] || '',\n  hook: f['Hook'] || '',\n  script: String(f['Script'] || '').slice(0, 2500)\n} }];"
+      }
+    },
+    {
+      "id": "90a3ae9e-bb07-49d6-b1ed-cd854d2c89fa",
+      "name": "Scene Prompts",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=اقرأ السكربت التالي واستخرج ثلاثة مشاهد بصرية تمثّل بدايته ووسطه ونهايته.\n\nلكل مشهد اكتب وصفاً بالإنجليزية لتوليد صورة رأسية 9:16 سينمائية.\n\nقيود إلزامية:\n- لا تذكر أي اسم علامة تجارية أو لعبة أو أنمي أو شخصية معروفة إطلاقاً. صف الأجواء والعناصر العامة بدل الأسماء.\n- لا نصوص ولا حروف داخل الصورة.\n- لا وجوه مشاهير ولا أشخاص حقيقيين.\n- أسلوب واحد متسق عبر الثلاثة: إضاءة سينمائية، ألوان مشبعة، عمق ميدان.\n\nأخرج JSON خاماً فقط بلا ماركداون:\n[\"وصف المشهد الأول\",\"وصف الثاني\",\"وصف الثالث\"]\n\nالركيزة: {{ $json.pillar }}\nالسكربت:\n{{ $json.script }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.4
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "id": "c9828675-4b2c-46d5-b261-7bae6ca52767",
+      "name": "Split Scenes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\nconst slot = j('Prep Slot');\nlet raw = '';\ntry { raw = String(j('Scene Prompts').content.parts[0].text || '').trim(); } catch (e) { raw = ''; }\nlet arr = null;\ntry { arr = JSON.parse(raw.replace(/```json/g, '').replace(/```/g, '').trim()); } catch (e) { arr = null; }\nif (!Array.isArray(arr) || arr.length === 0) { return []; }\nreturn arr.slice(0, 3).map((p, i) => ({ json: {\n  slot: slot.slot, recordId: slot.recordId, index: i + 1, prompt: String(p)\n} }));"
+      }
+    },
+    {
+      "id": "7f1df9ff-f262-4a7d-8e82-b3dad6ffc4bd",
+      "name": "Generate Image",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "image",
+        "operation": "generate",
+        "modelId": {
+          "__rl": true,
+          "cachedResultName": "gemini-3.1-flash-image-preview",
+          "mode": "list",
+          "value": "models/gemini-3.1-flash-image-preview"
+        },
+        "prompt": "={{ $json.prompt }} — vertical 9:16 composition, cinematic lighting, rich saturated colour, shallow depth of field, no text, no logos, no recognisable real people",
+        "options": {
+          "binaryPropertyOutput": "data"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "e190d061-9bf7-427a-9934-f3eda896ca4f",
+      "name": "Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// كل عنصر هنا نتيجة مشاركة صورة. نجمع معرّفات الملفات من عقدة الرفع.\nconst up = $('Upload To Drive').all().map(i => i.json || {});\nconst ids = up.map(f => f.id).filter(v => v).map(String);\nconst slot = (() => { try { return $('Prep Slot').first().json.slot || ''; } catch (e) { return ''; } })();\nconst recordId = (() => { try { return $('Prep Slot').first().json.recordId || ''; } catch (e) { return ''; } })();\nconst hook = (() => { try { return $('Prep Slot').first().json.hook || ''; } catch (e) { return ''; } })();\nconst narration = (() => { try { return $('Prep Slot').first().json.script || ''; } catch (e) { return ''; } })();\n\n// نفس نمط الروابط الذي يستخدمه ناشر الأرشيف عندك.\nconst url = id => 'https://drive.usercontent.google.com/download?id=' + id + '&export=download';\nconst imgs = ids.map(url);\n\nconst verdict = imgs.length === 3 ? 'SCENES-READY' : (imgs.length > 0 ? 'SCENES-PARTIAL' : 'SCENES-FAILED');\n\nreturn [{ json: {\n  verdict, slot, recordId, generated: imgs.length,\n  img1: imgs[0] || '', img2: imgs[1] || '', img3: imgs[2] || '',\n  dispatch: {\n    event_type: 'render',\n    client_payload: {\n      hook, narration, slot_id: slot, record_id: recordId,\n      img1: imgs[0] || '', img2: imgs[1] || '', img3: imgs[2] || ''\n    }\n  }\n} }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "e0bee517-961b-4022-b94d-fed25b5345cb",
+      "name": "Upload To Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "cachedResultName": "/ (Root folder)",
+          "mode": "list",
+          "value": "root"
+        },
+        "inputDataFieldName": "data",
+        "name": "={{ $json.slot }}-scene-{{ $json.index }}.png",
+        "operation": "upload",
+        "options": {
+          "simplifyOutput": true
+        },
+        "resource": "file"
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "c949037b-4930-4926-b34b-7412b3bf820c",
+      "name": "Make Public",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "operation": "share",
+        "options": {},
+        "permissionsUi": {
+          "permissionsValues": {
+            "allowFileDiscovery": false,
+            "role": "reader",
+            "type": "anyone"
+          }
+        },
+        "resource": "file"
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "342ec64f-c8a5-44f7-944a-30675b74ce1c",
+      "name": "Dispatch Render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify($json.dispatch) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": false
+    },
+    {
+      "id": "a2e9aec1-4b5b-4050-8d2c-d85430762d99",
+      "name": "Stamp Render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ fields: { fld1xhhVDQGgVXgdU: 'gh-' + $now.toMillis(), fldTrqz7ZvmOOA0kp: $now.toISO() }, typecast: true }) }}",
+        "method": "PATCH",
+        "nodeCredentialType": "airtableTokenApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $('Report').first().json.recordId }}"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run Once": {
+      "main": [
+        [
+          {
+            "node": "Pick A Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick A Slot": {
+      "main": [
+        [
+          {
+            "node": "Prep Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prep Slot": {
+      "main": [
+        [
+          {
+            "node": "Scene Prompts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scene Prompts": {
+      "main": [
+        [
+          {
+            "node": "Split Scenes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Scenes": {
+      "main": [
+        [
+          {
+            "node": "Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Image": {
+      "main": [
+        [
+          {
+            "node": "Upload To Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload To Drive": {
+      "main": [
+        [
+          {
+            "node": "Make Public",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make Public": {
+      "main": [
+        [
+          {
+            "node": "Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Render": {
+      "main": [
+        [
+          {
+            "node": "Stamp Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "IHlAOCX5Q1sdTukV",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T04:04:34.177Z",
+      "updatedAt": "2026-09-12T04:04:34.177Z"
+    }
+  ],
+  "activeVersion": null
+}

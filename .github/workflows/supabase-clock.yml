@@ -1,0 +1,238 @@
+name: supabase-clock
+
+# الدور 23 #3: ساعة الأسطول تنتقل من n8n (dspGWAUJHHlEolAc) إلى Supabase pg_cron + pg_net.
+# كل موعد = سطر في جدول JOBS أدناه (بتوقيت UTC = الرياض ناقص 3 ساعات)، ويطلق وكيل GitHub بتوكن محفوظ مشفّراً في Supabase Vault.
+# action: install = ينشئ/يحدّث المواعيد (يحافظ على وضع live الحالي) · shadow = يسجّل فقط في clock_log بلا إطلاق
+#         live = يطلق فعلاً (يُفعَّل مع إطفاء ساعة n8n في نفس الخطوة) · status = المواعيد وآخر 12 سطراً في السجل
+run-name: supabase-clock-${{ inputs.action }}
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "install | shadow | live | status"
+        required: true
+        default: "status"
+
+permissions:
+  contents: read
+
+jobs:
+  clock:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - name: Supabase clock
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          GH_CLOCK_TOKEN: ${{ secrets.GH_MODELS_TOKEN }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys, urllib.error, urllib.request
+          REF = 'ghornzlhvqnzbijagvwy'
+          ACTION = os.environ.get('ACTION', 'status')
+          D0 = {'dry_run': '0'}
+          def J(job): return dict(D0, job=job)
+          # (name, cron UTC, workflow, inputs) — نسخة حرفية من جدول ساعة n8n (Agents Jobs + Publish + Render)
+          JOBS = [
+              ('publish', '0 6,8,10,13 * * *', 'agent-publish.yml', D0),   # round 98 #2: morning publish 09/11/13/16 Riyadh since 2026-10-28 (synced here in round 115 #1)
+              ('render', '15 11 * * *', 'agent-dispatch.yml', dict(D0, max_picks='4')),
+              ('writer', '15 21 * * *', 'agent-writer.yml', dict(D0, max_picks='8')),   # 2026-10-19 (round 79): 6 -> 8 - about 58% pass the reviewer, so 6 left ~3 approved a night against 4 renders a day (was 4 -> 6 on 2026-10-16); the stock caps still bound it
+              # round 25 #1: second approver pass 10:30 Riyadh, before the 14:15 render (if 00:15's approver failed)
+              ('approver-retry', '30 7 * * *', 'agent-approver.yml', D0),
+              ('guards-night', '30 22 * * *', 'agent-guards-ops.yml', J('night')),
+              ('vault-inbox', '25 4,16 * * *', 'agent-vault.yml', J('inbox')),   # twice a day - Actions minutes (round 36 #2)
+              ('textfill', '40 23 * * *', 'agent-content.yml', J('textfill')),
+              ('vault-refresh', '5 1 * * 0', 'agent-vault.yml', J('refresh')),
+              ('unstick', '30 1 * * *', 'agent-render-ops.yml', J('unstick')),
+              ('weekly-snapshot', '30 1 * * 0', 'agent-weekly.yml', J('snapshot')),
+              ('analyzers-brief', '0 2 1-31/2 * *', 'agent-analyzers.yml', J('brief')),
+              ('analyzers-weekly', '0 3 * * 1', 'agent-analyzers.yml', J('weekly')),
+              ('uploadpost-am', '30 3 * * *', 'agent-uploadpost.yml', J('auto')),
+              ('seeders', '0 4 * * 6', 'agent-seeders.yml', J('all')),
+              ('learn', '0 4 * * 1', 'agent-learn.yml', D0),
+              ('motionab', '30 4 * * 1', 'agent-motion.yml', J('motionab')),
+              ('weekly-digest', '45 4 * * 1', 'agent-weekly.yml', J('digest')),
+              ('guards-morning', '0 6 * * *', 'agent-guards-ops.yml', J('morning')),
+              ('falguard-am', '0 6 * * *', 'agent-motion.yml', J('falguard')),
+              ('seeds-cycle', '5 6 * * 3,6', 'agent-seeds.yml', J('cycle')),
+              # round 26 #1/#2: evergreen anime seeds when anime runs low, then a top-up conversion for short pillars (daily)
+              ('anime-evergreen', '10 6 * * *', 'agent-seeders.yml', J('evergreen')),
+              ('seeds-topup', '25 6 * * *', 'agent-seeds.yml', J('topup')),
+              # 2026-10-03: YouTube views/comments (Upload-Post post-analytics). The n8n importer ran Saturdays; its GitHub port
+              # (uploadpost_agents.py JOB=ytmetrics) was never put on the clock, so views stopped on 2026-09-25. Daily 10:40.
+              ('ytmetrics', '40 7 * * *', 'agent-uploadpost.yml', J('ytmetrics')),
+              ('planner', '0 7 * * *', 'agent-content.yml', J('planner')),
+              ('ytpending', '40 8,13,18 * * *', 'agent-uploadpost.yml', J('ytpending')),
+              ('scriptmatch', '30 9 * * *', 'agent-scriptmatch.yml', D0),
+              # ('rerender-old' left the live clock in round 96 #1, 2026-10-26 - round 115 #1 took it out of this table too)
+              ('optimizer', '0 10 * * *', 'agent-content.yml', J('optimizer')),
+              ('guards-midday', '30 10 * * *', 'agent-guards-ops.yml', J('midday')),
+              ('reader', '0 11 * * *', 'agent-reader.yml', J('reader')),
+              ('guards-afternoon', '0 12 * * *', 'agent-guards-ops.yml', J('afternoon')),
+              ('analyzers-pace', '0 13 * * *', 'agent-analyzers.yml', J('pace')),
+              ('uploadpost-pm', '15 18 * * *', 'agent-uploadpost.yml', J('auto')),   # round 31 #1: 21:15, so the 21:30 e-mail carries today's Instagram check
+              ('vault-notes', '35 20 * * *', 'agent-vault.yml', J('notes')),
+              # round 24 #1 stage 2: heartbeats + slots-extra parity + janitor (were derived inside the n8n sync)
+              ('beats', '55 2,6,10,14,18,22 * * *', 'agent-beats.yml', D0),
+              # round 28: #3 the day's publish notices as one e-mail 21:30 · #4 YouTube visibility Sunday 10:50 · #8 vault page 14:45
+              ('publish-digest', '30 18 * * *', 'n8n-alert.yml', dict(D0, mode='digest')),
+              ('ytvisibility', '50 7 * * 0', 'agent-youtube.yml', J('visibility')),
+              ('vault-daily', '45 11 * * *', 'agent-vault.yml', J('daily')),
+              # round 28 #6: Approved scripts older than 21 days are checked for time-bound claims before the 14:15 render
+              ('freshness', '45 10 * * *', 'agent-freshness.yml', D0),
+              # round 30 #2: the last GitHub-only schedules (GitHub ran crons up to 5 h late; the clock retries failed fires).
+              # n8n-heartbeat stays on GitHub cron on purpose: it is the watchdog of this clock.
+              ('uploadpost-retire', '0 9 * * *', 'agent-uploadpost.yml', J('retire')),
+              ('yt-retention', '30 15 * * 6', 'agent-youtube.yml', J('retention')),
+              ('yt-titles', '5 7 * * 1', 'agent-youtube.yml', J('titles')),
+              ('yt-authcheck', '20 4 * * *', 'agent-youtube.yml', J('authcheck')),
+              ('privacy-am', '15 3 * * *', 'agent-privacy.yml', D0),
+              ('scout', '30 6 * * 0', 'agent-scout.yml', D0),   # round 36: weekly scout (standing rule 2026-10-06), Sunday 09:30 Riyadh
+              ('geminiquota', '10 5,10,20 * * *', 'agent-guards-ops.yml', J('geminiquota')),
+              ('copyright', '30 2 * * 1', 'agent-guards-ops.yml', J('copyright')),
+              # round 115 #1 (2026-11-06, approved by the owner): jobs later rounds put on the live clock by SQL only, written back
+              # here - install unschedules every t503-* job missing from this table. SQL-only jobs (guard_fb_reach and the
+              # round 93 GTA 6 seeds) were renamed out of t503-* instead: guard-fb-reach, r93-gta-gt3, r93-gta-release.
+              ('actions-minutes', '30 10 * * *', 'agent-weekly.yml', J('minutes')),   # round 34 #5
+              ('planner-2', '35 11 * * *', 'agent-content.yml', J('planner')),
+              ('pubplan', '40 11 * * *', 'agent-guards-ops.yml', J('pubplan')),
+              ('fbrepost', '0 15 * * *', 'agent-publish.yml', dict(D0, mode='fbrepost')),
+              ('rivals', '30 5 * * 6', 'agent-youtube.yml', J('rivals')),
+              ('ytsearch', '40 6 * * 0', 'agent-youtube.yml', J('searchterms')),
+              ('music', '10 5 1 * *', 'agent-music.yml', D0),   # round 102 #1
+          ]
+
+          def q(sql):
+              req = urllib.request.Request('https://api.supabase.com/v1/projects/%s/database/query' % REF,
+                  data=json.dumps({'query': sql}).encode('utf-8'), method='POST',
+                  headers={'Authorization': 'Bearer ' + os.environ['SUPABASE_ACCESS_TOKEN'],
+                           'Content-Type': 'application/json', 'User-Agent': 'tokyo503-supabase-clock'})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      body = r.read().decode('utf-8')
+              except urllib.error.HTTPError as e:
+                  sys.exit('SQL failed (HTTP %d): %s' % (e.code, e.read().decode('utf-8')[:400]))
+              return json.loads(body) if body.strip() else []
+
+          lit = lambda s: "'" + str(s).replace("'", "''") + "'"
+
+          if ACTION == 'install':
+              q('create extension if not exists pg_cron; create extension if not exists pg_net;')
+              q('''create table if not exists public.clock_config (key text primary key, value text);
+                   insert into public.clock_config values ('live', '0') on conflict (key) do nothing;
+                   create table if not exists public.clock_log (id bigserial primary key, at timestamptz not null default now(),
+                       job text, workflow text, inputs jsonb, live boolean, request_id bigint);
+                   alter table public.clock_config enable row level security;
+                   alter table public.clock_log enable row level security;''')
+              q('''create or replace function public.clock_fire(p_job text, p_workflow text, p_inputs jsonb) returns void
+                   language plpgsql security definer set search_path = public, extensions as $f$
+                   declare v_live boolean; v_tok text; v_rid bigint;
+                   begin
+                     select coalesce((select value from public.clock_config where key = 'live'), '0') = '1' into v_live;
+                     if v_live then
+                       select decrypted_secret into v_tok from vault.decrypted_secrets where name = 'gh_clock_token';
+                       select net.http_post(
+                         url := 'https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/' || p_workflow || '/dispatches',
+                         body := jsonb_build_object('ref', 'main', 'inputs', p_inputs),
+                         headers := jsonb_build_object('Authorization', 'Bearer ' || v_tok, 'Accept', 'application/vnd.github+json',
+                                                       'Content-Type', 'application/json', 'User-Agent', 'tokyo503-supabase-clock'),
+                         timeout_milliseconds := 10000) into v_rid;
+                     end if;
+                     insert into public.clock_log (job, workflow, inputs, live, request_id) values (p_job, p_workflow, p_inputs, v_live, v_rid);
+                     delete from public.clock_log where at < now() - interval '30 days';
+                   end $f$;
+                   revoke all on function public.clock_fire(text, text, jsonb) from public, anon, authenticated;''')
+              tok = os.environ.get('GH_CLOCK_TOKEN', '')
+              if not re.fullmatch(r'[A-Za-z0-9_]{20,255}', tok):
+                  sys.exit('GH_MODELS_TOKEN is missing or malformed')
+              q('''do $v$ declare sid uuid; begin
+                     select id into sid from vault.secrets where name = 'gh_clock_token';
+                     if sid is null then perform vault.create_secret(%s, 'gh_clock_token');
+                     else perform vault.update_secret(sid, %s); end if; end $v$;''' % (lit(tok), lit(tok)))
+              names = []
+              for name, cron, wf, inputs in JOBS:
+                  jn = 't503-' + name
+                  names.append(jn)
+                  # weekly #14 (2026-11-02, approved by the owner): ytpending fires only while a YouTube upload is still pending at
+                  # Upload-Post - YouTube goes through Zernio since 2026-10-15 and no slot has been pending since (3 runs a day for nothing)
+                  GATE = {'ytpending': " where exists (select 1 from public.slots where published_url like 'pending-upload-post%')"}
+                  cmd = 'select public.clock_fire(%s, %s, %s::jsonb)' % (lit(name), lit(wf), lit(json.dumps(inputs))) + GATE.get(name, '')
+                  q('select cron.schedule(%s, %s, %s);' % (lit(jn), lit(cron), lit(cmd)))
+              stale = q("select jobname from cron.job where jobname like 't503-%%' and jobname not in (%s);"
+                        % ', '.join(lit(n) for n in names))
+              for r in stale:
+                  q('select cron.unschedule(%s);' % lit(r['jobname']))
+              print('@@installed %d jobs, removed %d stale' % (len(JOBS), len(stale)))
+              # round 24: one retry for a fire GitHub refused (5xx or 429) - a lost daily run (render, writer, publish) is a lost day.
+              # Only original fires, only once, only inside the window, never a 2xx/4xx or a timeout (GitHub may have run those).
+              q('alter table public.clock_log add column if not exists retry_of bigint;')
+              q('''create or replace function public.clock_retry(p_window interval default interval '30 minutes', p_fire boolean default true)
+                   returns table (o_log_id bigint, o_job text, o_workflow text, o_status int)
+                   language plpgsql security definer set search_path = public, extensions as $f$
+                   declare r record; v_tok text; v_rid bigint;
+                   begin
+                     if coalesce((select value from public.clock_config where key = 'live'), '0') <> '1' then return; end if;
+                     for r in
+                       select l.id, l.job, l.workflow, l.inputs, h.status_code
+                       from public.clock_log l join net._http_response h on h.id = l.request_id
+                       where l.live and l.retry_of is null and l.at > now() - p_window and l.at < now() - interval '2 minutes'
+                         and (h.status_code >= 500 or h.status_code = 429)
+                         and not exists (select 1 from public.clock_log x where x.retry_of = l.id)
+                       order by l.id
+                     loop
+                       o_log_id := r.id; o_job := r.job; o_workflow := r.workflow; o_status := r.status_code;
+                       if p_fire then
+                         select decrypted_secret into v_tok from vault.decrypted_secrets where name = 'gh_clock_token';
+                         select net.http_post(
+                           url := 'https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/' || r.workflow || '/dispatches',
+                           body := jsonb_build_object('ref', 'main', 'inputs', r.inputs),
+                           headers := jsonb_build_object('Authorization', 'Bearer ' || v_tok, 'Accept', 'application/vnd.github+json',
+                                                         'Content-Type', 'application/json', 'User-Agent', 'tokyo503-supabase-clock'),
+                           timeout_milliseconds := 10000) into v_rid;
+                         insert into public.clock_log (job, workflow, inputs, live, request_id, retry_of)
+                           values (r.job || ':retry', r.workflow, r.inputs, true, v_rid, r.id);
+                       end if;
+                       return next;
+                     end loop;
+                   end $f$;
+                   revoke all on function public.clock_retry(interval, boolean) from public, anon, authenticated;''')
+              q('select cron.schedule(%s, %s, %s);' % (lit('clock-retry'), lit('*/5 * * * *'), lit('select * from public.clock_retry()')))
+              print('@@retry job clock-retry installed (every 5 min, window 30 min, 5xx/429 only, once)')
+              # round 28 #2: keep GitHub's answer to every fire (pg_net drops responses after ~6 h)
+              q('alter table public.clock_log add column if not exists status_code int;')
+              q('alter table public.clock_log add column if not exists status_note text;')
+              q('''create or replace function public.clock_capture() returns int
+                   language plpgsql security definer set search_path = public, extensions as $f$
+                   declare n int;
+                   begin
+                     update public.clock_log l
+                        set status_code = h.status_code,
+                            status_note = case when h.status_code is null then left(coalesce(h.error_msg, case when h.timed_out then 'timeout' end, ''), 200) end
+                       from net._http_response h
+                      where h.id = l.request_id and l.status_code is null and l.status_note is null;
+                     get diagnostics n = row_count;
+                     return n;
+                   end $f$;
+                   revoke all on function public.clock_capture() from public, anon, authenticated;''')
+              q('select cron.schedule(%s, %s, %s);' % (lit('clock-status'), lit('*/15 * * * *'), lit('select public.clock_capture()')))
+              print('@@status job clock-status installed (every 15 min)')
+          elif ACTION == 'retrytest':
+              # round 24: what clock_retry would re-send over the last 24 h - nothing is sent (p_fire = false)
+              rows = q('select * from public.clock_retry(interval %s, false);' % lit('24 hours'))
+              for r in rows:
+                  print('@@retry-candidate log=%s job=%s workflow=%s status=%s' % (r['o_log_id'], r['o_job'], r['o_workflow'], r['o_status']))
+              print('@@retrytest done: %d candidate(s), nothing sent' % len(rows))
+          elif ACTION in ('live', 'shadow'):
+              q("update public.clock_config set value = %s where key = 'live';" % lit('1' if ACTION == 'live' else '0'))
+              print('@@clock mode = %s' % ACTION)
+          elif ACTION != 'status':
+              sys.exit('unknown action: ' + ACTION)
+          mode = q("select value from public.clock_config where key = 'live';")
+          jobs = q("select count(*) as n from cron.job where jobname like 't503-%' and active;")
+          print('@@mode live=%s · active jobs=%s' % ((mode or [{}])[0].get('value'), (jobs or [{}])[0].get('n')))
+          for r in q("select to_char(at at time zone 'Asia/Riyadh', 'MM-DD HH24:MI') as t, job, workflow, live, request_id from public.clock_log order by at desc limit 12;"):
+              print('@@log %s %s %s live=%s rid=%s' % (r['t'], r['job'], r['workflow'], r['live'], r['request_id']))
+          for r in q("select r.id, r.status_code, left(coalesce(r.content::text, r.error_msg, ''), 80) as body from net._http_response r order by r.id desc limit 5;"):
+              print('@@http %s %s %s' % (r['id'], r['status_code'], r['body']))
+          PY

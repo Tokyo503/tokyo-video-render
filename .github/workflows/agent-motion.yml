@@ -1,0 +1,61 @@
+name: agent-motion
+
+# Round 20: the hook-motion experiment's own agent (agents/motion.py).
+# JOB=falguard — ops_state t2-fal: the fal.ai balance (when the key may read it) plus motion renders that fell back to
+#   stills. Twice a day, after the 14:15 render batch and early morning; a repeat run only rewrites the same key.
+#   A scheduled FAL-FAIL / FAL-LOW ends red, so GitHub's failure e-mail is the alert.
+# JOB=motionab — ops_state t2-motionab: the weekly motion-vs-still read printed in Monday's digest
+#   (Sunday 19:00 Riyadh, Monday 04:30 as a backup for a dropped run; a repeat only rewrites the key).
+# Manual runs are dry unless dry_run=0.
+run-name: motion ${{ inputs.job || 'scheduled' }}${{ (github.event_name != 'schedule' && inputs.dry_run != '0') && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: falguard | motionab | all
+        required: false
+        default: falguard
+      dry_run:
+        description: 1 = print only (default), 0 = write for real
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-motion
+  cancel-in-progress: false
+
+jobs:
+  motion:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Hook-motion experiment
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}   # 2026-11-26: spend.py guards read free text mode (no free key needed here)
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # round 45
+          # 2026-10-02 23:21 Riyadh: AI Studio Billing showed $26.81 after a $25 top-up (auto-reload off).
+          # Round 46 #7, 2026-10-11 02:38 Riyadh: re-read $20.25. Google's own Oct 1-10 cost was $7.78 - about twice what the estimate counted. The anchor makes spend.py estimate
+          # the live balance instead of 'unknown'; update both lines after every top-up.
+          # 2026-10-18 03:37 Riyadh: re-read $18.44 (Oct 1-17 cost $9.69 on Google's page). From the 10-11 anchor Google charged
+          # $1.81 while the logged usage counted $1.06, so GEMINI_EST_FACTOR scales the logged spend up to Google's real bill.
+          GEMINI_DAYS_CACHE: ${{ vars.GEMINI_DAYS_CACHE }}   # 2026-12-09: finished days reused from the last run (the job hit its 10-min limit); 0 rolls back
+          GEMINI_ANCHOR_USD: '18.44'
+          GEMINI_ANCHOR_AT: '2026-10-18T03:37:00+03:00'
+          GEMINI_EST_FACTOR: '1.7'
+          # round 27 #5: fal.ai dashboard showed $24.50 on 2026-10-03 00:43 Riyadh; the guard counts motion renders from here
+          FAL_TOPUP_USD: '24.50'
+          FAL_TOPUP_AT: '2026-10-02T21:43:00Z'
+          FAL_PRE_SPENT: '0'
+          JOB: ${{ (github.event.schedule == '0 16 * * 0' || github.event.schedule == '30 1 * * 1') && 'motionab' || inputs.job || 'falguard' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 motion.py

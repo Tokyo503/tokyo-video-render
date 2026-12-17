@@ -1,0 +1,105 @@
+{
+  "id": "PTzN0YqBbJuh0Rcb",
+  "name": "Ops — فحص صحة ops_state (قراءة فقط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-26T23:25:30.060Z",
+  "updatedAt": "2026-09-26T23:25:30.060Z",
+  "isArchived": false,
+  "versionId": "aaf9cf3d-6509-484c-b482-f12ff564593a",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "a5cc69df-69bc-4f99-b911-61fcc64042df",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d0d8e074-fa5f-415c-962c-a3e3407d36db",
+      "name": "Read ops_state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "05044054-e8e2-4fd9-b817-c48e754133fe",
+      "name": "Judge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// قراءة فقط: كل مفتاح في ops_state مع حكمه وعمره بالساعات. «مشتبه» = حكم لا ينتهي بعلامة سلامة، أو needs_action=yes، أو عمره أكثر من 30 ساعة.\nconst now = $now.setZone('Asia/Riyadh');\nconst OK = /(-OK|-CLEAR|PASSED|OK$|CLEAR$|-RAN|-FRESH|-SENT|RULE-PUBLISHED|UPLOAD-CLEAR|SNAPSHOT-OK|WAIT-OK)$/;\nconst rows = $input.all().map(i => i.json || {}).filter(r => r.state_key);\nconst out = rows.map(r => {\n  let age = null;\n  try { const t = DateTime.fromFormat(String(r.checked_at || ''), 'yyyy-MM-dd HH:mm', { zone: 'Asia/Riyadh' }); if (t.isValid) age = Math.round(now.diff(t, 'hours').hours * 10) / 10; } catch (e) {}\n  const v = String(r.verdict || '');\n  const flags = [];\n  if (!OK.test(v)) flags.push('verdict');\n  if (String(r.needs_action || '') === 'yes') flags.push('needs_action');\n  if (age === null || age > 30) flags.push('age');\n  return { key: r.state_key, verdict: v, needs: r.needs_action || '', age, flags, payload: String(r.payload || '').slice(0, 220) };\n});\nout.sort((a, b) => b.flags.length - a.flags.length || String(a.key).localeCompare(String(b.key)));\nreturn [{ json: { total: out.length, suspicious: out.filter(x => x.flags.length).length,\n  lines: out.map(x => (x.flags.length ? '⚠ ' : '  ') + x.key + ' | ' + x.verdict + ' | na=' + x.needs + ' | ' + x.age + 'h' + (x.flags.length ? ' | ' + x.flags.join(',') + ' | ' + x.payload : '')) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Read ops_state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ops_state": {
+      "main": [
+        [
+          {
+            "node": "Judge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "PTzN0YqBbJuh0Rcb",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-26T23:25:30.061Z",
+      "updatedAt": "2026-09-26T23:25:30.061Z"
+    }
+  ],
+  "activeVersion": null
+}

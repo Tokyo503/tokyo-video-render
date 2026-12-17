@@ -1,0 +1,272 @@
+{
+  "id": "qOLzAiIwUdfGkvk8",
+  "name": "Ops — حارس المفاتيح والوعود",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:09:18.048Z",
+  "updatedAt": "2026-10-01T07:33:55.000Z",
+  "isArchived": true,
+  "versionId": "dc18ce70-8047-4e34-b1af-e06d0f0c636f",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "d711eef4-9830-4c1c-b851-b2cdb7420543",
+      "name": "Every 2d 13:50",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "50 13 */2 * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bd0caa53-bb1d-4102-afa7-68822d43782c",
+      "name": "Read All State",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "neq",
+              "keyValue": "___no_such_key___"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "837e181e-8faa-45ce-8498-73f64492652c",
+      "name": "Collect Slot Refs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $input.all().map(i => i.json || {});\nconst refs = [];\nconst claims = [];\n\nfunction add(key, val) {\n  if (val === null || val === undefined) return;\n  let s = String(val).trim();\n  if (!s) return;\n  if (s.indexOf('=') !== -1) return;\n  if (s.indexOf('http') === 0) return;\n  s = s.replace(/\\s*\\(.*\\)\\s*$/, '');\n  if (s.length < 8) return;\n  if (!/[0-9]/.test(s)) return;\n  refs.push({ key: key, slot: s });\n}\n\nfor (const r of rows) {\n  const key = String(r.state_key || '');\n  // اللقطة بيانات لا ادّعاءات — تُقرأ في Find Orphans ولا تُفحص كمرجع.\n  if (key === 'slots-snapshot') continue;\n  const verdict = String(r.verdict || '');\n  const at = String(r.checked_at || '');\n  let p = {};\n  try { p = JSON.parse(r.payload || '{}'); } catch (e) { p = {}; }\n  add(key, p.slot);\n  add(key, p.airtable);\n  if (Array.isArray(p.slots)) { for (const s of p.slots) { if (typeof s === 'string') add(key, s); } }\n\n  // الادّعاءات: فقط ما لا يُنقض شرعاً بعد كتابته (أحادي الاتجاه).\n  // لا نتحقق من فكّ العلوق ولا السحب لأن إعادة الرندر تمسح أثرهما بوجه حق.\n  // كل ادّعاء يحمل وقت كتابته (at) ليُقارن بوقت اللقطة: ادّعاء أحدث من اللقطة لا يُحكم عليه بعد.\n  if (key === 't2-approver' && Array.isArray(p.decisions)) {\n    for (const d of p.decisions) {\n      if (d && d.slot && String(d.risk || '') === 'none') {\n        add(key, d.slot);\n        claims.push({ key: key, slot: String(d.slot), field: 'Status', expect: 'stage>=Approved', at: at });\n      }\n    }\n  }\n  if (key === 't2-tiktok' && verdict === 'TT-OK' && p.airtable) {\n    claims.push({ key: key, slot: String(p.airtable), field: 'TikTok URL', expect: 'nonempty', at: at });\n  }\n  if (key === 't2-facebook' && verdict === 'FB-OK' && p.airtable) {\n    claims.push({ key: key, slot: String(p.airtable), field: 'FB URL', expect: 'nonempty', at: at });\n  }\n}\n\nconst seen = {};\nconst candidates = [];\nfor (const r of refs) { if (!seen[r.slot]) { seen[r.slot] = true; candidates.push(r.slot); } }\nfor (const c of claims) { if (!seen[c.slot]) { seen[c.slot] = true; candidates.push(c.slot); } }\n\nreturn [{ json: { refs, claims, candidates } }];"
+      }
+    },
+    {
+      "id": "037b9a71-eecf-4909-bab0-38d67e67abe1",
+      "name": "Find Orphans",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst prep = j('Collect Slot Refs');\n\n// مصدر Slots صار اللقطة اليومية الموجودة أصلاً ضمن صفوف ops_state — بلا نداء Airtable خاص.\nlet rows = [];\ntry { rows = $('Read All State').all().map(i => i.json || {}); } catch (e) { rows = []; }\nconst snapRow = rows.filter(r => String(r.state_key) === 'slots-snapshot')[0];\nlet snap = null;\ntry { snap = JSON.parse((snapRow && snapRow.payload) || 'null'); } catch (e) { snap = null; }\nconst reachable = !!(snap && Array.isArray(snap.slots));\nconst snapAt = (snap && snap.taken_at) ? String(snap.taken_at) : '';\nconst ageH = (() => { if (!snapAt) return null; const t = new Date(snapAt.replace(' ', 'T') + '+03:00').getTime(); return isNaN(t) ? null : (Date.now() - t) / 3600000; })();\nconst stale = ageH === null || ageH > 30;\n\n// الفهرس بمعرّفين: slot_id وairtable_id معاً — مفاتيح قديمة (thumb-*) تحمل معرّف Airtable في حقل airtable وليست يتيمة.\nconst byId = {};\nif (reachable) {\n  for (const s of snap.slots) {\n    if (!s) continue;\n    const f = { Status: s.st, 'TikTok URL': s.tt, 'FB URL': s.fb, by: String(s.ub || '') };\n    if (s.s) { byId[String(s.s)] = f; }\n    if (s.i) { byId[String(s.i)] = f; }\n  }\n}\n\nconst refs = Array.isArray(prep.refs) ? prep.refs : [];\nconst orphanSet = {};\nconst orphans = [];\nfor (const r of refs) {\n  if (byId[r.slot]) continue;\n  const sig = r.key + '|' + r.slot;\n  if (orphanSet[sig]) continue;\n  orphanSet[sig] = true;\n  orphans.push(r.key + ' → ' + r.slot);\n}\n\n// تراجع مشروع: حارس آخر أرجع السلوت عمداً (تدقيق التطابق، رفض التعليق، تدخل صاحب القناة).\nconst ROLLBACK = ['n8n:scriptmatch', 'n8n:render:skip', 'claude:'];\nconst rolledBack = by => ROLLBACK.some(p => by.indexOf(p) === 0);\n\nconst ORDER = ['Idea', 'Scripted', 'Approved', 'Produced', 'Scheduled', 'Published'];\nconst claims = Array.isArray(prep.claims) ? prep.claims : [];\nconst mismatches = [];\nconst rollbacks = [];\nconst notYetVisible = [];\nlet verified = 0;\nfor (const c of claims) {\n  // ادّعاء كُتب بعد اللقطة لا يمكن أن تراه اللقطة — يُحكم عليه في الدورة التالية لا الآن (كان يُحسب مخالفة وهمية).\n  if (snapAt && c.at && c.at > snapAt) { notYetVisible.push(c.key + ' → ' + c.slot + ' (كُتب ' + c.at + ' بعد اللقطة ' + snapAt + ')'); continue; }\n  const f = byId[c.slot];\n  if (!f) continue; // غيابه شأن حارس اليتامى لا هذا الفحص\n  verified++;\n  if (c.expect === 'stage>=Approved') {\n    const st = String(f['Status'] || '');\n    const i = ORDER.indexOf(st);\n    if (i < ORDER.indexOf('Approved')) {\n      if (rolledBack(f.by)) { rollbacks.push(c.slot + ' ← ' + f.by); continue; }\n      mismatches.push(c.key + ' → ' + c.slot + ': ادّعى الاعتماد والحالة ' + (st || 'فارغة'));\n    }\n  } else if (c.expect === 'nonempty') {\n    const v = f[c.field];\n    if (!v || !String(v).trim()) {\n      if (rolledBack(f.by)) { rollbacks.push(c.slot + ' ← ' + f.by); continue; }\n      mismatches.push(c.key + ' → ' + c.slot + ': ادّعى كتابة ' + c.field + ' والحقل فارغ');\n    }\n  }\n}\n\nconst checked = Array.isArray(prep.candidates) ? prep.candidates.length : 0;\nconst verdict = !reachable ? 'ORPHAN-CHECK-UNREACHABLE' : (stale ? 'ORPHAN-SNAPSHOT-STALE' : (orphans.length > 0 ? 'ORPHAN-KEYS' : 'KEYS-OK'));\nconst writeVerdict = !reachable ? 'WRITE-CHECK-UNREACHABLE' : (stale ? 'WRITE-SNAPSHOT-STALE' : (mismatches.length > 0 ? 'WRITE-MISMATCH' : 'WRITE-OK'));\n\nreturn [{ json: { verdict, checked, orphanCount: orphans.length, orphans, reachable, snapshotAgeHours: ageH === null ? null : Math.round(ageH * 10) / 10, writeVerdict, claimed: claims.length, verified, mismatches, rollbacks, notYetVisible } }];"
+      }
+    },
+    {
+      "id": "1401603c-e1fc-4fcf-ab47-a170622b404d",
+      "name": "Write t2-orphans",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-orphans"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-orphans",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ checked: $json.checked, orphans: $json.orphans, note: \"مفتاح حالة يشير إلى سلوت غير موجود في Slots — إما السجل حُذف أو السلسلة عملت على معرّف لم يُحفظ\" }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "d57d6b12-746c-4eb2-a539-403728e9b5c2",
+      "name": "Write t2-writecheck",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ claimed: $('Find Orphans').first().json.claimed, verified: $('Find Orphans').first().json.verified, mismatches: $('Find Orphans').first().json.mismatches, legit_rollbacks: $('Find Orphans').first().json.rollbacks, not_yet_visible: $('Find Orphans').first().json.notYetVisible, source: 'slots-snapshot ← n8n:slots', rule: 'يقارن ما ادّعى الكاتب أنه كتبه بما في جدول slots فعلاً — عقدة تعلن نجاحاً وهي فاشلة تُكشف هنا', scope: 'الادّعاءات أحادية الاتجاه فقط: اعتماد المعتمِد، وروابط تيك توك وفيسبوك. التراجع المتعمّد من حارس آخر يُسجّل ولا يُعدّ مخالفة. ادّعاء أحدث من اللقطة يُؤجّل للدورة التالية' }) }}",
+            "state_key": "t2-writecheck",
+            "verdict": "={{ $('Find Orphans').first().json.writeVerdict }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-writecheck"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Read All State": {
+      "main": [
+        [
+          {
+            "node": "Collect Slot Refs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Orphans": {
+      "main": [
+        [
+          {
+            "node": "Write t2-orphans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-orphans": {
+      "main": [
+        [
+          {
+            "node": "Write t2-writecheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 2d 13:50": {
+      "main": [
+        [
+          {
+            "node": "Read All State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Slot Refs": {
+      "main": [
+        [
+          {
+            "node": "Find Orphans",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 13:50": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Every 2d 13:50": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "qOLzAiIwUdfGkvk8",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:09:18.050Z",
+      "updatedAt": "2026-09-12T03:09:18.050Z"
+    }
+  ],
+  "activeVersion": null
+}

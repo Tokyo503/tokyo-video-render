@@ -1,0 +1,54 @@
+name: agent-music
+
+# Round 102 #1 (2026-11-02, «كلها»): on the 1st of each month (Supabase clock job t503-music) a fresh Lyria 3.5
+# background bed per pillar replaces assets/music/<pillar>.mp3 - see agents/music_beds.py. Commits only the music files.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = make and upload the beds but keep the current ones in the repo"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-music
+  cancel-in-progress: false
+
+jobs:
+  music:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+      - name: Music beds (music_beds.py)
+        working-directory: agents
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          DRY_RUN: ${{ inputs.dry_run || '0' }}
+          MUSIC_PAID: ${{ vars.MUSIC_PAID }}   # 2026-12-01: Lyria is paid; unset = keep the current beds (free-only rule)
+        run: python3 music_beds.py
+      - name: Commit the new beds
+        if: ${{ success() }}
+        env:
+          PAT: ${{ secrets.GH_MODELS_TOKEN }}
+        run: |
+          git config user.name "Tokyo503"
+          git config user.email "196570877+Tokyo503@users.noreply.github.com"
+          git add -- $MUSIC_CHANGED
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -q -m "music: Lyria 3.5 beds for $(date -u +%Y-%m) (round 102 #1)"
+          git pull -q --rebase "https://x-access-token:$PAT@github.com/${GITHUB_REPOSITORY}.git" main
+          git push -q "https://x-access-token:$PAT@github.com/${GITHUB_REPOSITORY}.git" HEAD:main
+          echo "pushed"

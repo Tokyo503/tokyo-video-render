@@ -1,0 +1,319 @@
+{
+  "id": "79GHn5ZupYdntrIO",
+  "name": "Ops — نبضة Make الخارجية",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-11T22:12:25.292Z",
+  "updatedAt": "2026-10-01T07:36:45.000Z",
+  "isArchived": true,
+  "versionId": "0ca945c0-df6c-47ef-bac0-6069d8d21673",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "747c7b7a-15c9-4852-a5dc-07c2af71b25a",
+      "name": "Every 6h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9aad4a84-6222-43f5-84e8-2313c90f84dd",
+      "name": "Get Org",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://us2.make.com/api/v2/organizations/1930723",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        },
+        "httpHeaderAuth": {
+          "id": "Kf5CjSIaD6VcQUa7",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "id": "b8aaf523-d643-4f89-9e7b-6ec84949807c",
+      "name": "Get Scenarios",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://us2.make.com/api/v2/scenarios?teamId=45083",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {}
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        },
+        "httpHeaderAuth": {
+          "id": "Kf5CjSIaD6VcQUa7",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "id": "d3239fcc-db1e-4508-a001-bde95897bda5",
+      "name": "Judge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = $('Get Org').first().json || {};\nconst org = raw.organization || raw; // Make يردّ أحياناً مغلّفاً تحت organization\nconst scn = $('Get Scenarios').first().json || {};\nconst problems = [];\n\nif (!org || !org.id) {\n  problems.push('تعذّر قراءة حالة المنظمة من Make API — غالباً اعتماد بلا توكن Make (الترويسة: Authorization: Token ...).');\n} else {\n  if (org.isPaused === true) problems.push('المنظمة موقوفة — isPaused = true.');\n  const cc = Number(org.unusedCenticredits);\n  if (!isNaN(cc)) {\n    if (cc <= 0) problems.push('الكريدت نفدت — unusedCenticredits = ' + cc + '.');\n    else if (cc < 140000) problems.push('الكريدت منخفضة — unusedCenticredits = ' + cc + '.');\n  }\n  const uo = Number(org.unusedOperations);\n  if (!isNaN(uo) && uo <= 0) problems.push('العمليات نفدت — unusedOperations = 0.');\n}\n\n// ما بقي حيّاً في Make بعد الهجرة هو ما يراقب Make نفسها.\n// القائمة القديمة (6107476 و 6023872 و 6087325) صارت كلها مُطفأة عمداً فأصبحت إنذاراً كاذباً.\nconst watch = { '5722042': 'حارس الميزانية', '6092307': 'حارس الأسرار', '6092272': 'النسخ الاحتياطي' };\nconst list = (scn && scn.scenarios) || [];\nconst now = Date.now();\n\nif (!list.length) {\n  problems.push('قائمة سيناريوهات Make فارغة أو تعذّرت قراءتها.');\n} else {\n  for (const id of Object.keys(watch)) {\n    const s = list.find(x => String(x.id) === id);\n    if (!s) { problems.push(watch[id] + ' (' + id + ') غير موجود في قائمة السيناريوهات.'); continue; }\n    if (!s.isActive) { problems.push(watch[id] + ' (' + id + ') غير مفعّل.'); continue; }\n    if (!s.nextExec) { problems.push(watch[id] + ' (' + id + ') بلا موعد تشغيل قادم.'); continue; }\n    const t = new Date(s.nextExec).getTime();\n    if (t < now - 3600000) problems.push(watch[id] + ' (' + id + ') موعده القادم متجمّد في الماضي: ' + s.nextExec + '.');\n  }\n\n  // عمق طابور الموتى — مطويّ هنا لأن dlqCount يأتي أصلاً في نفس الرد، بلا نداء إضافي.\n  const deep = list\n    .map(s => ({ id: s.id, name: s.name, n: Number(s.dlqCount || 0) }))\n    .filter(s => s.n >= 3)\n    .sort((a, b) => b.n - a.n)\n    .slice(0, 5);\n  const total = list.reduce((a, s) => a + Number(s.dlqCount || 0), 0);\n  if (deep.length) {\n    problems.push('حزم عالقة في طابور الموتى (المجموع ' + total + '): ' + deep.map(s => s.name + ' — ' + s.n).join(' · '));\n  }\n}\n\nreturn [{ json: {\n  alarm: problems.length > 0,\n  checked_at: new Date().toISOString(),\n  report: problems.length ? ('• ' + problems.join('\\n• ')) : 'كل شيء سليم.'\n} }];"
+      }
+    },
+    {
+      "id": "40abcc20-b8f8-4d20-8d2f-0d8ee3ba0f7b",
+      "name": "Alarm?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.alarm }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "61f96d98-5c53-428a-ab52-a470c15c6a14",
+      "name": "Alert GitHub Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "title",
+              "value": "=🚨 نبضة Make الخارجية — خلل مرصود"
+            },
+            {
+              "name": "body",
+              "value": "={{ $json.report }}\n\nوقت الفحص: {{ $json.checked_at }}\n\nصدر آلياً من سير عمل n8n رقم 79GHn5ZupYdntrIO."
+            }
+          ]
+        },
+        "contentType": "json",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "keypair",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "9945de88-0089-470a-8309-ccdfde5ff121",
+      "name": "Check Open Alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues?state=open&per_page=100"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "07b57a17-7b45-45e2-b2d1-fce138cc9a4e",
+      "name": "Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1280,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const judge = $('Judge').first().json;\nconst items = $input.all().map(i => i.json || {});\nconst open = items.filter(x => x && x.state === 'open' && !x.pull_request && typeof x.title === 'string' && x.title.includes('نبضة Make الخارجية'));\nif (open.length > 0) { return []; }\nreturn [{ json: judge }];",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "connections": {
+    "Every 6h": {
+      "main": [
+        [
+          {
+            "node": "Get Org",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Org": {
+      "main": [
+        [
+          {
+            "node": "Get Scenarios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Scenarios": {
+      "main": [
+        [
+          {
+            "node": "Judge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge": {
+      "main": [
+        [
+          {
+            "node": "Alarm?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alarm?": {
+      "main": [
+        [
+          {
+            "node": "Check Open Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Open Alerts": {
+      "main": [
+        [
+          {
+            "node": "Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Alert GitHub Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Every 6h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        "hours:6"
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "79GHn5ZupYdntrIO",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-11T22:12:25.294Z",
+      "updatedAt": "2026-09-11T22:12:25.294Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,105 @@
+{
+  "id": "TqXcWs40QxTQUaRt",
+  "name": "Ops — مقارنة اختيار الرندر (n8n مقابل GitHub)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-25T02:19:26.466Z",
+  "updatedAt": "2026-10-01T07:37:21.000Z",
+  "isArchived": true,
+  "versionId": "8cd91577-3ec7-4ad5-a659-3103081f2551",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "11bfc36b-3caa-4808-923b-cb99871b7eee",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "991712e0-4382-4f37-be09-a11613a24a1f",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "9bf83e36-9889-43db-be40-4d88ceb2d5f5",
+      "name": "Pick Renderable (copy)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// نسخة حرفية من Pick Renderable في المرسِل vVfxMPJDQT4SfZBZ — للمقارنة مع agents/dispatcher.py فقط، لا تكتب شيئاً.\nconst now = Date.now();\nconst t = v => { const d = new Date(String(v || '')).getTime(); return isNaN(d) ? null : d; };\nconst L = v => String(v || '').length;\nconst S = v => String(v == null ? '' : v).trim();\nconst all = $input.all().map(i => i.json || {}).filter(r => r.slot_id && S(r.slot_id).indexOf('probe-') !== 0);\nconst textOk = r => L(r.script) > 100 && L(r.hook) > 15 && S(r.title_seo) !== '' && S(r.format).toLowerCase() !== 'long-form';\nconst leaseFree = r => { const lease = t(r.lease_until); return !(lease !== null && lease > now); };\nconst ok = all.filter(r => {\n  if (S(r.video_url)) return false;\n  const rid = S(r.render_id); const sub = t(r.render_submitted_at);\n  if (rid && !(sub !== null && sub < now - 24 * 3600000)) return false;\n  if (!leaseFree(r) || !textOk(r)) return false;\n  return ['Approved', 'Produced', 'Scheduled'].indexOf(String(r.status)) !== -1;\n});\nconst degraded = r => (['Anime', 'Gaming'].indexOf(S(r.pillar)) !== -1 && S(r.visuals_mode) === 'stock-fallback') || S(r.caption_mode) === 'weighted';\nconst rerender = all.filter(r => {\n  if (!S(r.video_url) || S(r.published_url)) return false;\n  if (['Produced', 'Scheduled'].indexOf(String(r.status)) === -1) return false;\n  if (!degraded(r) || Number(r.rerender_count || 0) >= 1) return false;\n  const sub = t(r.render_submitted_at);\n  if (sub !== null && sub > now - 20 * 3600000) return false;\n  return leaseFree(r) && textOk(r);\n}).sort((a, b) => String(a.slot_id).localeCompare(String(b.slot_id))).slice(0, 2);\nok.sort((a, b) => String(a.slot_id).localeCompare(String(b.slot_id)));\nconst picked = rerender.map(r => Object.assign({}, r, { _rerender: true })).concat(ok).slice(0, 4);\nconst sig = s => { const x = S(s); return x.length + ':' + x.slice(0, 40); };\nreturn [{ json: { total: all.length, candidates: ok.length, rerender_candidates: rerender.length, picked: picked.map(r => [r.slot_id, r.pillar, 'v' + (r.version ?? 0), (S(r.narration).length > 60 && String(r.narration_for == null ? '' : r.narration_for) === sig(r.script)) ? 'approved-narration' : 'fallback', r._rerender ? 'rerender' : ''].join(' | ')) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Renderable (copy)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "TqXcWs40QxTQUaRt",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-25T02:19:26.469Z",
+      "updatedAt": "2026-09-25T02:19:26.469Z"
+    }
+  ],
+  "activeVersion": null
+}

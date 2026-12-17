@@ -1,0 +1,231 @@
+name: Arabize Pipeline
+
+on:
+  workflow_call:
+    inputs:
+      video_url:
+        description: Public HTTPS source video URL
+        required: true
+        type: string
+      slot_id:
+        description: Content slot identifier
+        required: false
+        default: manual
+        type: string
+      record_id:
+        description: Optional Airtable record identifier
+        required: false
+        default: ""
+        type: string
+      pillar:
+        description: Optional content pillar
+        required: false
+        default: ""
+        type: string
+    secrets:
+      GEMINI_API_KEY:
+        required: true
+      GOOGLE_TTS_KEY:
+        required: false
+      AIRTABLE_TOKEN:
+        required: false
+      MAKE_WEBHOOK_URL:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    permissions:
+      contents: read
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    outputs:
+      safe_slot: ${{ steps.resolve.outputs.slot }}
+      safe_record: ${{ steps.resolve.outputs.record }}
+      safe_pillar: ${{ steps.resolve.outputs.pillar }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve safe identifiers
+        id: resolve
+        env:
+          RAW_VIDEO_URL: ${{ inputs.video_url }}
+          RAW_SLOT_ID: ${{ inputs.slot_id }}
+          RAW_RECORD_ID: ${{ inputs.record_id }}
+          RAW_PILLAR: ${{ inputs.pillar }}
+        run: |
+          python3 - "$GITHUB_OUTPUT" <<'PY'
+          import os
+          import re
+          import sys
+
+          output_path = sys.argv[1]
+          if not os.environ.get("RAW_VIDEO_URL", ""):
+              raise SystemExit("video_url is required")
+
+          slot = re.sub(r"[^A-Za-z0-9_-]+", "-", os.environ.get("RAW_SLOT_ID", "")).strip("-")
+          slot = (slot or "manual")[:80]
+          record = re.sub(r"[^A-Za-z0-9_-]+", "", os.environ.get("RAW_RECORD_ID", ""))[:120]
+          pillar = " ".join(os.environ.get("RAW_PILLAR", "").replace("::", ": :").splitlines())
+          pillar = "".join(ch for ch in pillar if ch.isprintable())[:160]
+
+          with open(output_path, "a", encoding="utf-8") as output:
+              output.write(f"slot={slot}\n")
+              output.write(f"record={record}\n")
+              output.write(f"pillar={pillar}\n")
+          PY
+
+      - name: Build Arabic video
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+          VIDEO_URL: ${{ inputs.video_url }}
+          SLOT_ID: ${{ steps.resolve.outputs.slot }}
+          PILLAR: ${{ steps.resolve.outputs.pillar }}
+        run: bash arabize.sh
+
+      - name: Transfer intended Arabize output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arabize-output-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            output.mp4
+            subtitles.srt
+            title.txt
+            description.txt
+            hashtags.txt
+
+      - name: Create safe build diagnostic
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "workflow=${GITHUB_WORKFLOW}"
+            echo "run_id=${GITHUB_RUN_ID}"
+            echo "run_attempt=${GITHUB_RUN_ATTEMPT}"
+            echo "job=${GITHUB_JOB}"
+            echo "commit=${GITHUB_SHA}"
+            echo "stage=build"
+            echo "status=failure"
+          } > debug-safe-build.txt
+
+      - name: Store safe build diagnostic
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: safe-arabize-debug-${{ github.run_id }}
+          retention-days: 3
+          if-no-files-found: error
+          path: debug-safe-build.txt
+
+  publish:
+    needs: build
+    permissions:
+      contents: write
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download intended Arabize output
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: arabize-output-${{ github.run_id }}
+          path: arabize-output
+
+      - name: Publish and deliver Arabize output
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AIRTABLE_TOKEN: ${{ secrets.AIRTABLE_TOKEN }}
+          ENABLE_MAKE_CALLBACK: ${{ vars.ENABLE_MAKE_CALLBACK }}
+          DELIVER_HOOK: ${{ vars.ENABLE_MAKE_CALLBACK == 'true' && secrets.MAKE_WEBHOOK_URL || '' }}
+          SLOT_ID: ${{ needs.build.outputs.safe_slot }}
+          RECORD_ID: ${{ needs.build.outputs.safe_record }}
+          PILLAR: ${{ needs.build.outputs.safe_pillar }}
+        run: bash publish_arabize.sh arabize-output
+
+  notify-failure:
+    needs: [build, publish]
+    if: >-
+      ${{
+        always() &&
+        vars.ENABLE_MAKE_CALLBACK == 'true' &&
+        (needs.build.result != 'success' || needs.publish.result != 'success')
+      }}
+    permissions: {}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Notify Make without provider details
+        env:
+          DELIVER_HOOK: ${{ secrets.MAKE_WEBHOOK_URL }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "${DELIVER_HOOK}" ]; then
+            echo "Make callback is enabled but its secret is missing"
+            exit 1
+          fi
+          if ! python3 - <<'PY'
+          import os
+          import re
+          from urllib.parse import urlsplit
+
+          value = os.environ.get("DELIVER_HOOK", "")
+          try:
+              parsed = urlsplit(value)
+              valid = (
+                  not any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value)
+                  and parsed.scheme == "https"
+                  and parsed.username is None
+                  and parsed.password is None
+                  and parsed.port in (None, 443)
+                  and re.fullmatch(r"hook\.[A-Za-z0-9-]+\.make\.com", parsed.hostname or "")
+                  and bool(parsed.path and parsed.path != "/")
+                  and not parsed.fragment
+              )
+          except ValueError:
+              valid = False
+          raise SystemExit(0 if valid else 1)
+          PY
+          then
+            echo "Make callback URL is invalid"
+            exit 1
+          fi
+
+          EVENT_ID="arabize:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:failure"
+          jq -n \
+            --arg event_id "${EVENT_ID}" \
+            --arg error "arabize_pipeline_failed" \
+            --arg build_result "${BUILD_RESULT}" \
+            --arg publish_result "${PUBLISH_RESULT}" \
+            --arg run_url "${RUN_URL}" \
+            '{ok:false,event_id:$event_id,error:$error,build_result:$build_result,publish_result:$publish_result,run_url:$run_url}' \
+            > make-failure-payload.json
+          if CALLBACK_CODE=$(curl -sS --proto '=https' --tlsv1.2 \
+            --connect-timeout 10 --max-time 45 \
+            --retry 2 --retry-delay 2 --retry-max-time 90 \
+            -o /dev/null -w '%{http_code}' \
+            -X POST "${DELIVER_HOOK}" \
+            -H 'Content-Type: application/json' \
+            -d @make-failure-payload.json 2>/dev/null); then
+            if [[ "${CALLBACK_CODE}" =~ ^2[0-9][0-9]$ ]]; then
+              echo "Make failure callback HTTP ${CALLBACK_CODE}"
+            else
+              echo "Make failure callback rejected — HTTP ${CALLBACK_CODE}"
+              exit 1
+            fi
+          else
+            echo "Make failure callback could not be delivered"
+            exit 1
+          fi

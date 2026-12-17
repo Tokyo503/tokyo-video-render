@@ -1,0 +1,46 @@
+name: agent-freshness
+run-name: freshness${{ inputs.dry_run != '0' && ' (dry)' || '' }}
+
+# Round 28 #6: freshness check of Approved scripts older than 21 days, before the render (agents/freshness.py).
+# Dispatched by the Supabase clock at 13:45 Riyadh (no GitHub cron). Stale scripts go back to Scripted with only the
+# time-bound wording fixed, so the narrator and the approver handle them again before any render.
+# Manual runs are dry unless dry_run=0.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = print only (default), 0 = write for real"
+        required: false
+        default: "1"
+      max_checks:
+        description: "Gemini checks in this run"
+        required: false
+        default: "8"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-freshness
+  cancel-in-progress: false
+
+jobs:
+  freshness:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Freshness check
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run || '1' }}
+          MAX_CHECKS: ${{ inputs.max_checks || '8' }}
+        run: python3 freshness.py

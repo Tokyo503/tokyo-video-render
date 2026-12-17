@@ -1,0 +1,101 @@
+name: claude-read
+run-name: claude-read ${{ inputs.kind }} ${{ inputs.target }}
+
+# Round 28 #1: Claude's read path that does not live in n8n (the write path is claude-patch.yml).
+# Claude dispatches this from the Supabase connector (pg_net + the vault token, like the clock) and reads the result
+# back with SQL from public.claude_inbox. Read-only on the repo; the only write is one row in claude_inbox
+# (and, for kind=state, the ops_state table copy).
+#   kind=log   target=<job id>   the job's log (timestamps stripped; grep keeps matching lines only)
+#   kind=run   target=<run id>   jobs + step results of a run, plus the last 60 log lines of every failed job
+#   kind=file  target=<path>     a repo file (grep keeps matching lines, with line numbers)
+#   kind=state                   copies every ops-state/from-gh/<key>.json into the SQL table public.ops_state
+on:
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "log | run | file | state"
+        required: true
+      target:
+        description: "job id / run id / repo path"
+        required: false
+        default: ""
+      grep:
+        description: "optional regex - keep only matching lines"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  read:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read and store in public.claude_inbox
+        working-directory: agents
+        env:
+          KIND: ${{ inputs.kind }}
+          TARGET: ${{ inputs.target }}
+          GREP: ${{ inputs.grep }}
+          GH_TOKEN: ${{ github.token }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          DRY_RUN: "0"
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, sys
+          from common import sb, S, log
+          kind, target, grep = S(os.environ.get('KIND')), S(os.environ.get('TARGET')), os.environ.get('GREP') or ''
+          repo = os.environ['GITHUB_REPOSITORY']
+
+          def gh(path, raw=False):
+              r = subprocess.run(['gh', 'api', path, '--allow-escape-sequences'] + ([] if raw else ['--paginate']), capture_output=True, text=True)
+              if r.returncode != 0:
+                  return 'ERROR gh api %s failed: %s' % (path, (r.stderr or r.stdout)[-300:])   # round 34 #6: stored in claude_inbox, not a red run
+              return r.stdout
+
+          def keep(lines):
+              if not grep:
+                  return lines
+              rx = re.compile(grep)
+              return [l for l in lines if rx.search(l)]
+
+          def clean_log(txt):
+              return [re.sub(r'\x1b\[[0-9;]*m', '', re.sub(r'^\S+Z ', '', l)) for l in txt.splitlines() if '\x1b[36;1m' not in l]
+
+          if kind == 'log':
+              if not target.isdigit():
+                  raise SystemExit('target must be a job id')
+              body = '\n'.join(keep(clean_log(gh('repos/%s/actions/jobs/%s/logs' % (repo, target), raw=True)))[-1500:])
+          elif kind == 'run':
+              if not target.isdigit():
+                  raise SystemExit('target must be a run id')
+              jobs = json.loads(gh('repos/%s/actions/runs/%s/jobs?per_page=100' % (repo, target), raw=True)).get('jobs') or []
+              out = []
+              for j in jobs:
+                  out.append('JOB %s | %s | %s' % (j.get('id'), j.get('name'), j.get('conclusion') or j.get('status')))
+                  out += ['  step %s = %s' % (s.get('name'), s.get('conclusion') or s.get('status')) for s in j.get('steps') or []]
+                  if j.get('conclusion') == 'failure':
+                      out += ['  | ' + l for l in keep(clean_log(gh('repos/%s/actions/jobs/%s/logs' % (repo, j['id']), raw=True)))[-60:]]
+              body = '\n'.join(out)
+          elif kind == 'file':
+              p = os.path.normpath(os.path.join('..', target))
+              if target.startswith('/') or '..' in target.split('/') or not os.path.isfile(p):
+                  raise SystemExit('no such repo file: %r' % target)
+              lines = open(p, encoding='utf-8', errors='replace').read().splitlines()
+              rx = re.compile(grep) if grep else None
+              body = '\n'.join('%d: %s' % (i, l) for i, l in enumerate(lines, 1) if not rx or rx.search(l))
+          elif kind == 'state':
+              import state
+              body = 'mirrored %d ops-state key(s) into public.ops_state' % state.mirror_all()
+          else:
+              raise SystemExit('unknown kind: %r' % kind)
+          body = body[-200000:]
+          sb('POST', 'claude_inbox', {'kind': kind, 'target': target, 'body': body}, prefer='return=minimal')
+          log('stored %d chars in claude_inbox (%s %s)' % (len(body), kind, target))
+          PY

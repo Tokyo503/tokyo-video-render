@@ -1,0 +1,421 @@
+{
+  "id": "NOYfOOPn0kPQNqF4",
+  "name": "Ops — إكمال بيانات النشر الناقصة (عنوان وهاشتاقات)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-20T01:11:30.835Z",
+  "updatedAt": "2026-10-01T07:34:43.000Z",
+  "isArchived": true,
+  "versionId": "c5ba7069-2423-4e5c-b722-f8b6ec39b3e8",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "6cdd0e9f-f0af-46b4-89f8-5695b97fae87",
+      "name": "Daily 02:40",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "40 2 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "47f94ab0-3b3d-42f5-82bf-e0139f8e3d54",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "54d2532f-029a-4333-8d29-15224962489b",
+      "name": "Pick Incomplete",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = (v) => String(v == null ? '' : v).trim();\nconst MAX = 10;\n\n// سلوت له سكربت لكن بلا عنوان أو بلا هاشتاقات لا يمكن أن يُنشر:\n// الناشر يشترط title_seo غير فارغ، ويبني وصف يوتيوب من الكابشن والدعوة والهاشتاقات.\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && t(r.slot_id) !== '');\nconst dead = ['Published', 'Quarantined', 'Blocked'];\n\nconst gaps = rows.filter(r =>\n  t(r.slot_id).indexOf('probe-') !== 0 &&\n  t(r.script).length > 100 &&\n  t(r.published_url) === '' &&\n  dead.indexOf(t(r.status)) === -1 &&\n  (t(r.title_seo) === '' || t(r.hashtags) === '')\n);\n\n// الأقرب إلى النشر أولاً — الأبعد مرحلةً ينتظر.\nconst rank = { Scheduled: 0, Produced: 1, Approved: 2, Scripted: 3 };\ngaps.sort((a, b) => {\n  const ra = rank[t(a.status)] === undefined ? 9 : rank[t(a.status)];\n  const rb = rank[t(b.status)] === undefined ? 9 : rank[t(b.status)];\n  if (ra !== rb) { return ra - rb; }\n  return t(a.slot_id).localeCompare(t(b.slot_id));\n});\n\nconst picks = gaps.slice(0, MAX);\nif (!picks.length) { return [{ json: { empty: true, total: rows.length, gaps: 0 } }]; }\n\nreturn picks.map(r => ({ json: {\n  empty: false,\n  slotId: t(r.slot_id),\n  status: t(r.status),\n  pillar: t(r.pillar),\n  hook: t(r.hook),\n  script: t(r.script).slice(0, 2000),\n  needTitle: t(r.title_seo) === '',\n  needHashtags: t(r.hashtags) === '',\n  existingTitle: t(r.title_seo),\n  existingHashtags: t(r.hashtags),\n  existingCta: t(r.cta),\n  gaps: gaps.length,\n  total: rows.length\n} }));"
+      }
+    },
+    {
+      "id": "aae78317-f496-4b03-b150-41bb545b802d",
+      "name": "Has Work?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "08a5a2ba-5bbb-43cb-b309-5a52fc6f8dd1",
+      "name": "Gemini Text Fill",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت محرر نشر لقناة عربية قصيرة اسمها Tokyo، جمهورها ١٦-٣٥ في الخليج.\n\nأمامك سكربت فيديو جاهز. اكتب له بيانات النشر الناقصة، معتمداً على السكربت وحده ولا تخترع معلومة ليست فيه.\n\nالمحور: {{ $json.pillar }}\nالخطّاف: {{ $json.hook }}\nالسكربت:\n{{ $json.script }}\n\nاكتب ثلاثة أجزاء مفصولة بالرمز ||| حرفياً، بلا مقدمة ولا شرح:\n\nالجزء الأول — العنوان:\nسطر واحد بالعربية الفصحى المبسّطة، من ٣٥ إلى ٦٠ حرفاً، يذكر اسم العمل الوارد في السكربت ويصف الزاوية المحددة. بلا رموز تعبيرية وبلا علامات تنصيص وبلا هاشتاقات. هذا عنوان يوتيوب لا خطّاف.\n\nالجزء الثاني — الهاشتاقات:\nمن ستة إلى ثمانية وسوم مفصولة بمسافات، كل وسم يبدأ بـ# وبلا مسافات داخله (استعمل الشرطة السفلية). اخلط العربي والإنجليزي، واذكر اسم العمل في وسم منها.\n\nالجزء الثالث — دعوة التفاعل:\nسطر واحد قصير يدعو للمتابعة أو التعليق، بلا رموز تعبيرية.\n\nالشكل الحرفي: العنوان|||الهاشتاقات|||الدعوة"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.8
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "06a3648e-9a51-4de6-938c-ccc792da5070",
+      "name": "Parse Fill",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const src = $('Pick Incomplete').item.json || {};\nlet raw = '';\ntry { raw = String($input.item.json.content.parts[0].text || '').trim(); } catch (e) { raw = ''; }\nconst clean = (v) => String(v || '').trim().replace(/^[\"'«»“”*\\s]+|[\"'«»“”*\\s]+$/g, '');\nconst parts = raw.split('|||');\n\nlet title = clean(parts[0]);\nlet hashtags = clean(parts[1]);\nlet cta = clean(parts[2]);\n\n// لا نكتب فوق قيمة موجودة — الناقص وحده يُملأ.\nif (!src.needTitle) { title = src.existingTitle; }\nif (!src.needHashtags) { hashtags = src.existingHashtags; }\nif (!cta) { cta = src.existingCta; }\n\n// العنوان شرط نشر: إن عجز النموذج فالخطّاف بديل حتمي بدل ترك السلوت عالقاً.\nlet fallback = false;\nif (!title || title.length < 10) {\n  title = String(src.hook || '').replace(/\\s+/g, ' ').trim().slice(0, 80);\n  fallback = title.length > 0;\n}\n\nreturn { json: {\n  slotId: src.slotId,\n  status: src.status,\n  title: title,\n  hashtags: hashtags,\n  cta: cta,\n  fallback: fallback,\n  ok: String(title || '').length >= 10,\n  rawLen: raw.length\n} };"
+      }
+    },
+    {
+      "id": "a41801cb-4af0-4c8f-ae65-f202a90998b9",
+      "name": "Write Text Fields",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slotId }}",
+            "title_seo": "={{ $json.title }}",
+            "hashtags": "={{ $json.hashtags }}",
+            "cta": "={{ $json.cta }}",
+            "dirty": true,
+            "updated_by": "n8n:textfill"
+          }
+        }
+      }
+    },
+    {
+      "id": "a5342704-46b5-40ca-a9c0-fab1c4e73f2f",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $('Parse Fill').all().map(i => i.json || {});\nconst filled = rows.filter(r => r.ok);\nconst failed = rows.filter(r => !r.ok).map(r => r.slotId);\nconst fallbacks = rows.filter(r => r.fallback).map(r => r.slotId);\nconst src = $('Pick Incomplete').first().json || {};\nconst verdict = failed.length ? 'TEXTFILL-PARTIAL' : 'TEXTFILL-OK';\nreturn [{ json: {\n  verdict: verdict,\n  payload: JSON.stringify({\n    filled: filled.length,\n    failed: failed,\n    hook_fallback_titles: fallbacks,\n    remaining_gaps: Math.max(0, (src.gaps || 0) - filled.length),\n    rule: 'سلوت له سكربت وبلا عنوان لا يراه الناشر أبداً — هذا السير يغلق تلك الفجوة يومياً'\n  })\n} }];"
+      }
+    },
+    {
+      "id": "1907b348-9140-4393-b694-fc8f25df49c6",
+      "name": "Write t2-textfill",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-textfill"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-textfill",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "92661971-a466-470f-838a-39e3eb55cff2",
+      "name": "Write t2-textfill (clear)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-textfill"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-textfill",
+            "verdict": "TEXTFILL-CLEAR",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ filled: 0, remaining_gaps: 0, scanned: $json.total }) }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 02:40": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Pick Incomplete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Incomplete": {
+      "main": [
+        [
+          {
+            "node": "Has Work?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Work?": {
+      "main": [
+        [
+          {
+            "node": "Gemini Text Fill",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-textfill (clear)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Text Fill": {
+      "main": [
+        [
+          {
+            "node": "Parse Fill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Fill": {
+      "main": [
+        [
+          {
+            "node": "Write Text Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Text Fields": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "Write t2-textfill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 02:40": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "NOYfOOPn0kPQNqF4",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-20T01:11:30.837Z",
+      "updatedAt": "2026-09-20T01:11:30.837Z"
+    }
+  ],
+  "activeVersion": null
+}

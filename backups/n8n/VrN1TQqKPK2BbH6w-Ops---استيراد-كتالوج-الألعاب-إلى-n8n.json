@@ -1,0 +1,448 @@
+{
+  "id": "VrN1TQqKPK2BbH6w",
+  "name": "Ops — استيراد كتالوج الألعاب إلى n8n",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-20T00:42:46.513Z",
+  "updatedAt": "2026-09-23T21:50:10.000Z",
+  "isArchived": true,
+  "versionId": "319440f2-e25c-4d1c-9b82-f78f8cafc0dd",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "af2dfdec-8ae6-4d75-9f63-676a8a6645f6",
+      "name": "ابدأ الاستيراد",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ea66fa2b-e59b-44f5-b9f8-655b84e3b277",
+      "name": "Fetch Catalogue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tbl6SQH3pnbuQpqlj?pageSize=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "452f481c-4a1d-45cb-894f-551bd38e73a5",
+      "name": "Map Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const res = $input.first().json || {};\nconst recs = Array.isArray(res.records) ? res.records : null;\nconst now = new Date().toISOString();\n\nif (!recs) {\n  let err = 'UNKNOWN';\n  try {\n    if (res.errors && res.errors[0]) { err = res.errors[0].error || JSON.stringify(res.errors[0]); }\n    else if (res.error) { err = typeof res.error === 'string' ? res.error : JSON.stringify(res.error); }\n  } catch (e) { err = 'UNKNOWN'; }\n  return [{ json: { ok: false, total: 0, error: String(err), offset: '' } }];\n}\n\n// أسماء الحقول في Airtable غير مقروءة وقت البناء (الحد مستهلك)، فلكل حقل عدة أسماء محتملة،\n// وعمود raw يحفظ كائن الحقول كاملاً — فأي اسم لم يُخمَّن صحيحاً يبقى مستخرَجاً من raw\n// بلا حاجة للرجوع إلى Airtable مرة أخرى.\nconst pick = function (f, names) {\n  for (let i = 0; i < names.length; i++) {\n    const v = f[names[i]];\n    if (v !== undefined && v !== null && v !== '') { return v; }\n  }\n  return null;\n};\nconst flat = function (v) {\n  if (v && typeof v === 'object') {\n    if (Array.isArray(v)) { return v.map(function (x) { return (x && x.name) ? x.name : String(x); }).join(', '); }\n    return String(v.name || v.value || JSON.stringify(v));\n  }\n  return v;\n};\nconst num = function (v) { return (v === null || v === undefined || v === '') ? null : Number(v); };\nconst str = function (v) { const x = flat(v); return (x === null || x === undefined) ? '' : String(x); };\n\nreturn recs.map(function (r) {\n  const f = r.fields || {};\n  return { json: {\n    ok: true,\n    airtable_id: r.id,\n    game: str(pick(f, ['Game', 'Name', 'Title'])),\n    status: str(pick(f, ['Status'])),\n    shorts_score: num(pick(f, ['Shorts Score'])),\n    genre_ar: str(pick(f, ['Genre AR', 'Sub-genre AR', 'Genre'])),\n    content_angle_ar: str(pick(f, ['Content Angle AR', 'Content Angle'])),\n    price_usd: num(pick(f, ['Price USD'])),\n    price_sar: num(pick(f, ['Price SAR'])),\n    ps_plus_status: str(pick(f, ['PS Plus Status', 'PS Plus'])),\n    raw: JSON.stringify(f),\n    imported_at: now,\n    total: recs.length,\n    offset: String(res.offset || '')\n  } };\n});"
+      }
+    },
+    {
+      "id": "53139b96-2709-4438-b298-f608483cff0e",
+      "name": "Catalogue Reachable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "36064aad-52e2-420e-b228-bf05e44d01c8",
+      "name": "Upsert Game",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pq1JsCQ0rOnAVBFX"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "airtable_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.airtable_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "airtable_id"
+          ],
+          "value": {
+            "airtable_id": "={{ $json.airtable_id }}",
+            "game": "={{ $json.game }}",
+            "status": "={{ $json.status }}",
+            "shorts_score": "={{ $json.shorts_score }}",
+            "genre_ar": "={{ $json.genre_ar }}",
+            "content_angle_ar": "={{ $json.content_angle_ar }}",
+            "price_usd": "={{ $json.price_usd }}",
+            "price_sar": "={{ $json.price_sar }}",
+            "ps_plus_status": "={{ $json.ps_plus_status }}",
+            "raw": "={{ $json.raw }}",
+            "imported_at": "={{ $json.imported_at }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "15eea591-7577-4cab-95d3-0ec46c353b4e",
+      "name": "Write t2-games-import",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-games-import"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-games-import",
+            "verdict": "GAMES-IMPORT-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ imported: $('Map Rows').all().length, total: $('Map Rows').first().json.total, more_pages: $('Map Rows').first().json.offset !== '', note: 'عمود raw يحفظ كائن حقول Airtable كاملاً — أي حقل لم يُخمَّن اسمه يُستخرج منه بلا رجوع إلى Airtable' }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ee4d41bb-af0b-4b8a-9652-703f69e51c7c",
+      "name": "Write t2-games-import (fail)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-games-import"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-games-import",
+            "verdict": "={{ /LIMIT_EXCEEDED|too many requests|429|rate.?limit|quota|billing/i.test(String($json.error || '')) ? 'GAMES-IMPORT-WAIT-OK' : 'GAMES-IMPORT-FAIL' }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ error: $json.error, meaning: 'كتالوج Airtable غير قابل للقراءة — الحد الشهري غالباً، وينجح تلقائياً أول يوم يتصفّر فيه الحد', wait_rule: 'WAIT-OK = حد معروف لا عطل — لا يُنذر به يومياً. بذّار Steam يغطي الألعاب ريثما يصل الكتالوج' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "220c361f-4256-4996-af2a-772ba56a920c",
+      "name": "Daily 05:10",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "10 5 * * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "082d3cc9-4f48-4bfc-8977-e50c51801e95",
+      "name": "Read Games Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pq1JsCQ0rOnAVBFX"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "f7c70b3b-912b-431d-8e30-5d62df0d3c89",
+      "name": "Games Table Empty?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        420,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.airtable_id ?? '' }}",
+              "operator": {
+                "operation": "empty",
+                "singleValue": true,
+                "type": "string"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "13d453be-3a3c-421c-ac18-31c8296456b8",
+      "name": "Sticky Note once-only",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        220,
+        320
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## يستورد مرة واحدة فقط — وهذا مقصود\nيعمل يومياً 05:10 لكنه يتوقف فوراً إن كان جدول games غير فارغ.\n\nلماذا لا يُعاد الاستيراد يومياً: بذّار الألعاب يعلّم اللعبة Scripted في جدول games نفسه بعد بذرها.\nإعادة الاستيراد من Airtable تمسح ذلك وترجعها Shortlisted — فتُبذر نفس اللعبة كل أسبوع إلى الأبد.\n\nالنتيجة: يحاول كل يوم ويفشل على حدّ Airtable، ثم ينجح تلقائياً أول يوم يتصفّر فيه الحد، ثم يصير بلا أثر بعدها.",
+        "height": 300,
+        "width": 400
+      }
+    }
+  ],
+  "connections": {
+    "ابدأ الاستيراد": {
+      "main": [
+        [
+          {
+            "node": "Read Games Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Catalogue": {
+      "main": [
+        [
+          {
+            "node": "Map Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Rows": {
+      "main": [
+        [
+          {
+            "node": "Catalogue Reachable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catalogue Reachable?": {
+      "main": [
+        [
+          {
+            "node": "Upsert Game",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-games-import (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Game": {
+      "main": [
+        [
+          {
+            "node": "Write t2-games-import",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 05:10": {
+      "main": [
+        [
+          {
+            "node": "Read Games Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Games Store": {
+      "main": [
+        [
+          {
+            "node": "Games Table Empty?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Games Table Empty?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Catalogue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 05:10": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "VrN1TQqKPK2BbH6w",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-20T00:42:46.515Z",
+      "updatedAt": "2026-09-20T00:42:46.515Z"
+    }
+  ],
+  "activeVersion": null
+}

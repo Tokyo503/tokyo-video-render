@@ -1,0 +1,137 @@
+{
+  "id": "PvXIDAvTNyYXBgkO",
+  "name": "Ops — اختبار اعتماد Supabase (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-18T01:56:34.981Z",
+  "updatedAt": "2026-09-22T17:16:29.000Z",
+  "isArchived": true,
+  "versionId": "30a4a342-b079-4627-92b4-871d25c82f06",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "b77ee163-aadd-4d09-942f-40f20b12b147",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "72748f83-f63d-4044-a97b-bb7a99200668",
+      "name": "Write Probe Row",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "create",
+        "tableId": "slot_history",
+        "dataToSend": "defineBelow",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "slot_id",
+              "fieldValue": "probe-2026-09-18"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "Probe"
+            },
+            {
+              "fieldId": "changed_by",
+              "fieldValue": "n8n:supabase-probe"
+            },
+            {
+              "fieldId": "note",
+              "fieldValue": "اختبار اعتماد Supabase قبل بناء المزامنة"
+            }
+          ]
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "id": "4107bcd8-b7ff-4f2c-887e-5d9494cb7af6",
+      "name": "Read It Back",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "getAll",
+        "tableId": "slot_history",
+        "returnAll": false,
+        "limit": 5
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Write Probe Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Probe Row": {
+      "main": [
+        [
+          {
+            "node": "Read It Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "PvXIDAvTNyYXBgkO",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-18T01:56:34.982Z",
+      "updatedAt": "2026-09-18T01:56:34.982Z"
+    }
+  ],
+  "activeVersion": null
+}

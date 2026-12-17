@@ -1,0 +1,61 @@
+name: n8n-backup
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    if: ${{ false }}   # round 36 #1: the n8n subscription was cancelled 2026-10-06 - the final export is in backups/n8n; kept for history, never runs
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Export all n8n workflows
+        env:
+          N8N_API_KEY: ${{ secrets.N8N_API_KEY }}
+        run: |
+          set -eo pipefail
+          mkdir -p backups/n8n
+          code=$(curl -sS -o /tmp/wf.json -w "%{http_code}" \
+            -H "X-N8N-API-KEY: $N8N_API_KEY" \
+            "https://tokyo503.app.n8n.cloud/api/v1/workflows?limit=250")
+          if [ "$code" != "200" ]; then echo "n8n API returned $code"; exit 1; fi
+          python3 - <<'PY'
+          import json, pathlib
+          data = json.load(open("/tmp/wf.json"))
+          items = data.get("data", data if isinstance(data, list) else [])
+          if not items:
+              raise SystemExit("no workflows returned — refusing to overwrite the backup")
+          out = pathlib.Path("backups/n8n")
+          existing = len(list(out.glob("*.json")))
+          # Integrity: a backup that suddenly shrinks is worse than none — keep the previous one.
+          if existing and len(items) < existing - 3:
+              raise SystemExit(f"exported {len(items)} workflows but the previous backup had {existing} — refusing to overwrite")
+          for f in out.glob("*.json"):
+              f.unlink()
+          for w in items:
+              name = "".join(c if c.isalnum() or c in "-_" else "-" for c in str(w.get("name", "")))[:80]
+              path = out / f"{w.get('id')}-{name}.json"
+              path.write_text(json.dumps(w, ensure_ascii=False, indent=2), encoding="utf-8")
+          print(f"exported {len(items)} workflows")
+          PY
+
+      - name: Commit if changed
+        env:
+          PUSH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          git config user.name "n8n-backup"
+          git config user.email "actions@github.com"
+          git add backups/n8n
+          if git diff --cached --quiet; then
+            echo "no change"
+          else
+            git commit -m "n8n backup $(date -u +%Y-%m-%d)"
+            git push "https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"
+          fi

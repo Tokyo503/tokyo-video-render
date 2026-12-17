@@ -1,0 +1,183 @@
+{
+  "id": "gZ1obvJhjjKwuN6Z",
+  "name": "Ops — حارس البذّارات (إنتاج فعلي)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:27:02.057Z",
+  "updatedAt": "2026-10-01T07:34:21.000Z",
+  "isArchived": true,
+  "versionId": "0bfcf3c4-8473-45cb-82d6-ea13db4f995d",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "ac99d8dc-2932-48c6-8b13-495592e3e7d2",
+      "name": "Weekly Sat 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                6
+              ],
+              "triggerAtHour": 9,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d467f8b7-0bd5-49df-9520-5cd6cc519bef",
+      "name": "Judge Seeders",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = (v) => String(v == null ? '' : v);\nconst MARK = 'بذرة آلية';\n\nlet all = [];\ntry { all = $input.all().map(i => i.json || {}).filter(r => r && t(r.slot_id).trim() !== ''); } catch (e) { all = []; }\nconst reachable = all.length > 0;\n\nconst since = Date.now() - 2 * 86400000;\nfunction seedTime(slotId) {\n  const m = t(slotId).match(/^(\\d{4})-(\\d{2})-(\\d{2})-(\\d{2})(\\d{2})-/);\n  if (!m) { return NaN; }\n  return new Date(m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':00+03:00').getTime();\n}\n\nconst recs = all.filter(r => {\n  const ts = seedTime(r.slot_id);\n  if (isNaN(ts) || ts < since) { return false; }\n  return t(r.hook).indexOf(MARK) !== -1 || t(r.production_brief).indexOf(MARK) !== -1;\n});\n\n// المتوقع صباح السبت: أنمي 8 + Steam 6 + PS5 5 (الأخير معطّل حتى يصل الكتالوج).\nconst EXPECTED = 14;\nconst FLOOR = 8;\n\nconst byPillar = {};\nfor (const r of recs) {\n  const p = t(r.pillar) || 'بلا ركيزة';\n  byPillar[p] = (byPillar[p] || 0) + 1;\n}\nconst steam = recs.filter(r => /-TT-S\\d+$/.test(t(r.slot_id))).length;\nconst anime = byPillar['Anime'] || 0;\nconst games = byPillar['Gaming'] || 0;\nconst count = recs.length;\n\n// 2026-09-22 (الفحص الشامل): البذّارات الثلاثة تعمل صباح السبت وحده، فنافذة يومين لا تعني شيئاً بقية الأسبوع.\n// تشغيل يدوي في يوم آخر كان يكتب SEEDERS-SHORT كاذباً ويبقى إنذاراً إلى السبت التالي.\nconst riyadhDay = new Date(Date.now() + 3 * 3600000).getUTCDay(); // 6 = السبت\nconst isJudgementDay = riyadhDay === 6;\n\nlet verdict;\nif (!reachable) { verdict = 'SEEDERS-UNREACHABLE'; }\nelse if (!isJudgementDay) { verdict = 'SEEDERS-IDLE'; }\nelse if (count < FLOOR) { verdict = 'SEEDERS-SHORT'; }\nelse { verdict = 'SEEDERS-OK'; }\n\nreturn [{ json: {\n  verdict: verdict, count: count, expected: EXPECTED, floor: FLOOR, byPillar: byPillar,\n  scanned: all.length, steam: steam, games: games, anime: anime, judged: isJudgementDay\n} }];"
+      }
+    },
+    {
+      "id": "acad5c9e-672b-419d-bb61-de30528950fb",
+      "name": "Write t2-seeders",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-seeders"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-seeders",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ count: $json.count, expected: $json.expected, floor: $json.floor, judged: $json.judged, anime: $json.anime, games_total: $json.games, from_steam: $json.steam, by_pillar: $json.byPillar, scanned: $json.scanned, source: 'n8n:slots', expected_breakdown: 'أنمي 8 + Steam 6 + PS5 5 (الأخير معطّل حتى يُستورد الكتالوج بعد تصفير حد Airtable)', idle_rule: 'SEEDERS-IDLE = الحكم لا يصحّ إلا صباح السبت بعد تشغيل البذّارات الثلاثة', why: 'بذّار رجع صفر نتائج يُسجّل نجاحاً — لا خطأ يُبحث عنه، ولذلك يُعدّ الإنتاج هنا من السلوتات نفسها', impact: 'مخزون الأفكار ينزل بلا بديل فيجوع الكاتب بعد أسابيع' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "53978011-bc45-4d04-be97-7215e5ca9d2c",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Judge Seeders": {
+      "main": [
+        [
+          {
+            "node": "Write t2-seeders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Sat 09:00": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Judge Seeders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Sat 09:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "gZ1obvJhjjKwuN6Z",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:27:02.058Z",
+      "updatedAt": "2026-09-12T03:27:02.058Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,107 @@
+name: tts-test
+run-name: tts-test ${{ inputs.new_model }}
+
+# Round 46 #6 (2026-10-11): listen before switching. For each pillar, the latest published narration is read aloud twice
+# with the same voice and the same prompt as render.sh - once by the current TTS model, once by the new one - and both
+# takes go to the private ops-state bucket with a 7-day signed link (WAV, plays in the phone browser). The links and the
+# durations land in public.claude_inbox (kind tts-test). Nothing in the fleet changes. Manual only.
+on:
+  workflow_dispatch:
+    inputs:
+      new_model:
+        description: "TTS model to compare against the current one"
+        default: "gemini-3.8-flash-tts"
+
+permissions:
+  contents: read
+
+jobs:
+  tts:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 10
+    steps:
+      - name: Read the same narrations with both models
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          CURRENT_MODEL: ${{ vars.GEMINI_TTS_MODEL || 'gemini-3.1-flash-tts-preview' }}
+          NEW_MODEL: ${{ inputs.new_model || 'gemini-3.8-flash-tts' }}
+        run: |
+          python3 - <<'PY'
+          import base64, io, json, os, time, urllib.error, urllib.parse, urllib.request, wave
+          SB = "https://ghornzlhvqnzbijagvwy.supabase.co"
+          SK, GK = os.environ["SUPABASE_SERVICE_KEY"], os.environ["GEMINI_API_KEY"]
+          CUR, NEW = os.environ["CURRENT_MODEL"], os.environ["NEW_MODEL"]
+          DEFAULT_VOICE = {"Gaming": "Charon", "Anime": "Fenrir", "Gardening": "Kore"}
+          day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 3 * 3600))
+
+          def req(url, method="GET", body=None, headers=None, raw=None, timeout=60):
+              h = {"apikey": SK, "Authorization": "Bearer " + SK}
+              h.update(headers or {})
+              data = raw if raw is not None else (json.dumps(body).encode("utf-8") if body is not None else None)
+              r = urllib.request.Request(url, data=data, method=method, headers=h)
+              with urllib.request.urlopen(r, timeout=timeout) as resp:
+                  return resp.read().decode("utf-8", "replace")
+
+          rows = json.loads(req(SB + "/rest/v1/slots?status=eq.Published&select=slot_id,pillar,narration,voice"
+                                     "&order=published_at.desc.nullslast&limit=80"))
+          picks = {}
+          for r in rows:
+              p, n = r.get("pillar") or "", (r.get("narration") or "").strip()
+              if p in DEFAULT_VOICE and p not in picks and len(n) > 60:
+                  picks[p] = r
+
+          def tts(model, voice, text):
+              prompt = ("اقرأ النص التالي بصوت رجولي واضح وحماسي بلهجة عربية بيضاء مفهومة "
+                        "لجمهور الخليج، بإيقاع سريع مناسب لفيديو قصير، بدون أي تعليق إضافي:\n" + text)
+              body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                      "generationConfig": {"responseModalities": ["AUDIO"],
+                                           "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+              r = urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % model,
+                                         data=json.dumps(body).encode("utf-8"),
+                                         headers={"Content-Type": "application/json", "x-goog-api-key": GK})
+              with urllib.request.urlopen(r, timeout=180) as resp:
+                  data = json.load(resp)
+              inline = data["candidates"][0]["content"]["parts"][0]["inlineData"]
+              rate = 24000
+              for tok in (inline.get("mimeType") or "").split(";"):
+                  tok = tok.strip()
+                  if tok.startswith("rate="):
+                      rate = int(tok.split("=", 1)[1])
+              pcm = base64.b64decode(inline["data"])
+              buf = io.BytesIO()
+              with wave.open(buf, "wb") as w:
+                  w.setnchannels(1); w.setsampwidth(2); w.setframerate(rate); w.writeframes(pcm)
+              return buf.getvalue(), round(len(pcm) / 2 / rate, 1)
+
+          out = {"day": day, "current_model": CUR, "new_model": NEW, "takes": []}
+          for p in ("Gaming", "Anime", "Gardening"):
+              r = picks.get(p)
+              if not r:
+                  print("%s: no published narration found" % p); continue
+              v = str(r.get("voice") or "").split(":")[-1].strip()
+              voice = v if v.isalpha() and 2 <= len(v) <= 24 else DEFAULT_VOICE[p]
+              for label, model in (("current", CUR), ("new", NEW)):
+                  t = {"pillar": p, "slot_id": r["slot_id"], "voice": voice, "model": model, "arm": label}
+                  try:
+                      wav, secs = tts(model, voice, r["narration"].strip())
+                      path = "tts-test/%s/%s-%s.wav" % (day, p.lower(), label)
+                      req(SB + "/storage/v1/object/ops-state/" + path, "POST", raw=wav,
+                          headers={"Content-Type": "audio/wav", "x-upsert": "true"}, timeout=120)
+                      signed = json.loads(req(SB + "/storage/v1/object/sign/ops-state/" + path, "POST", {"expiresIn": 604800},
+                                              {"Content-Type": "application/json"}))
+                      t.update({"secs": secs, "url": SB + "/storage/v1" + (signed.get("signedURL") or signed.get("signedUrl") or "")})
+                  except urllib.error.HTTPError as e:
+                      t["error"] = "HTTP %s %s" % (e.code, e.read().decode("utf-8", "replace")[:200])
+                  except Exception as e:  # noqa: BLE001
+                      t["error"] = repr(e)[:200]
+                  print("TAKE %s %s %s -> %s" % (p, label, model, t.get("secs", t.get("error"))))
+                  out["takes"].append(t)
+          req(SB + "/rest/v1/claude_inbox", "POST", {"kind": "tts-test", "target": day, "body": json.dumps(out, ensure_ascii=False)},
+              {"Content-Type": "application/json", "Prefer": "return=minimal"})
+          ok = sum(1 for t in out["takes"] if t.get("url"))
+          print("stored %d takes (%d with links) in claude_inbox" % (len(out["takes"]), ok))
+          if not ok:
+              raise SystemExit("no take was produced")
+          PY

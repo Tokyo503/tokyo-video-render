@@ -1,0 +1,154 @@
+{
+  "id": "yguJlxnxwiZmgVUg",
+  "name": "Ops — تعديل مفتاح ops_state يدوي",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:23:38.576Z",
+  "updatedAt": "2026-09-24T03:23:38.576Z",
+  "isArchived": false,
+  "versionId": "b4c565da-2354-4aca-9ede-239f9128f2d4",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "82e5aa78-77b0-4837-a694-3bb77e7d1b8a",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8d1a7aa5-ffda-4dce-93b6-f731b108590c",
+      "name": "Key Edit",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "k1",
+              "name": "state_key",
+              "value": "voice-experiment",
+              "type": "string"
+            },
+            {
+              "id": "k2",
+              "name": "verdict",
+              "value": "ON",
+              "type": "string"
+            },
+            {
+              "id": "k3",
+              "name": "needs_action",
+              "value": "no",
+              "type": "string"
+            },
+            {
+              "id": "k4",
+              "name": "payload",
+              "value": "{\"arms\":{\"edge\":\"edge-ar-SA-HamedNeural\",\"gemini\":\"pillar voice (Fenrir/Charon/Kore)\"},\"edge_by_pillar\":{\"Gardening\":\"edge-ar-SA-ZariyahNeural\"},\"split\":\"50/50 per pillar, alternating daily\",\"set_by\":\"claude-by-owner-order\",\"note\":\"OFF يوقف التجربة فوراً. edge_by_pillar: الزراعة بصوت Zariyah النسائي (من 2026-09-24)، الألعاب والأنمي بصوت Hamed\"}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c2bcaa5b-56f0-44f3-ba43-701db80fd4ca",
+      "name": "Upsert Key",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.state_key }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "={{ $json.state_key }}",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "={{ $json.needs_action }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Key Edit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Key Edit": {
+      "main": [
+        [
+          {
+            "node": "Upsert Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "yguJlxnxwiZmgVUg",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:23:38.578Z",
+      "updatedAt": "2026-09-24T03:23:38.578Z"
+    }
+  ],
+  "activeVersion": null
+}

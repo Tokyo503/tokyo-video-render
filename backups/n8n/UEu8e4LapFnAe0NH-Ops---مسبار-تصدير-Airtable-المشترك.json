@@ -1,0 +1,193 @@
+{
+  "id": "UEu8e4LapFnAe0NH",
+  "name": "Ops — مسبار تصدير Airtable المشترك",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-18T21:29:03.620Z",
+  "updatedAt": "2026-09-22T17:16:21.000Z",
+  "isArchived": true,
+  "versionId": "65909acc-672c-4374-a945-d4003db58692",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "8ba1deaf-0817-4f65-997e-6e6b522a30e1",
+      "name": "Run Probe",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "e2a1edd7-cfbf-438a-96aa-b0559c82d260",
+      "name": "Fetch Shared CSV",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        },
+        "url": "https://airtable.com/v0.3/view/shrAkjUsORUCig0Nc/readSharedViewData?stringifiedObjectParams=%7B%7D&requestId=req0000000000000000&accessPolicy=",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-airtable-application-id",
+              "value": "apph9fDzXbIki9FPk"
+            },
+            {
+              "name": "x-requested-with",
+              "value": "XMLHttpRequest"
+            },
+            {
+              "name": "accept",
+              "value": "application/json"
+            },
+            {
+              "name": "cookie",
+              "value": "={{ $json.cookie }}"
+            },
+            {
+              "name": "referer",
+              "value": "https://airtable.com/apph9fDzXbIki9FPk/shrAkjUsORUCig0Nc"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "206c71d2-ed0a-4321-91dd-44ed94103a77",
+      "name": "Inspect CSV",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json || {};\nconst text = String(r.data || (typeof r.body === 'string' ? r.body : JSON.stringify(r.body || '')) || '');\nlet parsed = null;\ntry { parsed = JSON.parse(text); } catch (e) { parsed = null; }\n\nif (!parsed) {\n  return [{ json: { status: r.statusCode, ok: false, bytes: text.length, head: text.slice(0, 300) } }];\n}\n\nconst tbl = (parsed.data && parsed.data.table) || {};\nconst cols = (tbl.columns || []).map(c => ({ id: c.id, name: c.name, type: c.type }));\nconst rows = tbl.rows || [];\nreturn [{ json: {\n  status: r.statusCode,\n  ok: true,\n  columnCount: cols.length,\n  rowCount: rows.length,\n  columns: cols,\n  sampleRowId: rows.length ? rows[0].id : ''\n} }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "f40d566d-f849-4cad-9859-3c04d3e1c7fb",
+      "name": "Open Share Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        180,
+        -180
+      ],
+      "parameters": {
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        },
+        "url": "https://airtable.com/apph9fDzXbIki9FPk/shrAkjUsORUCig0Nc"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "c9336304-707f-4fd4-9a0d-0d054836c75a",
+      "name": "Build Cookie",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        -180
+      ],
+      "parameters": {
+        "jsCode": "const r = $input.first().json || {};\nconst h = r.headers || {};\nlet sc = h['set-cookie'] || h['Set-Cookie'] || [];\nif (!Array.isArray(sc)) { sc = [sc]; }\nconst pairs = [];\nfor (const c of sc) {\n  const first = String(c).split(';')[0];\n  if (first && first.indexOf('=') !== -1) {\n    const name = first.split('=')[0];\n    if (first.split('=')[1] !== '') { pairs.push(first); }\n  }\n}\nreturn [{ json: { cookie: pairs.join('; '), cookieCount: pairs.length, status: r.statusCode } }];",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "connections": {
+    "Run Probe": {
+      "main": [
+        [
+          {
+            "node": "Open Share Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Shared CSV": {
+      "main": [
+        [
+          {
+            "node": "Inspect CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Share Page": {
+      "main": [
+        [
+          {
+            "node": "Build Cookie",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Cookie": {
+      "main": [
+        [
+          {
+            "node": "Fetch Shared CSV",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "UEu8e4LapFnAe0NH",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-18T21:29:03.623Z",
+      "updatedAt": "2026-09-18T21:29:03.623Z"
+    }
+  ],
+  "activeVersion": null
+}

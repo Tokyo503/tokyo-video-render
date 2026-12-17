@@ -1,0 +1,155 @@
+{
+  "id": "PCSXRn5KUdk0dj5G",
+  "name": "Ops — فحص render.yml ومسار الرندر (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T04:33:21.481Z",
+  "updatedAt": "2026-09-17T16:07:08.000Z",
+  "isArchived": true,
+  "versionId": "61859757-c094-471c-b73d-a6226362577e",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "e1cb9242-c733-4a2e-ba63-a3cace3471fb",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b63a496d-0998-4914-8257-1c16fc2ad889",
+      "name": "Read render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "08e3568d-a198-466e-b515-b9f08ca192c2",
+      "name": "Read Recent Runs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs?per_page=15",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f21c9e6f-4a22-4e1c-903d-1450499032e9",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const yml = $('Read render.yml').first().json;\nlet text = '';\ntry { text = Buffer.from(String(yml.content||'').replace(/\\n/g,''), 'base64').toString('utf8'); } catch(e) { text = 'decode-error'; }\nconst runs = ($input.first().json.workflow_runs || []).map(r => ({ id: r.id, name: r.name, event: r.event, status: r.status, conclusion: r.conclusion, created: r.created_at, path: r.path }));\nconst hooks = text.split('\\n').filter(l => /hook|webhook|callback|make\\.com|n8n|curl/i.test(l));\nreturn [{ json: { sha: yml.sha, length: text.length, hookLines: hooks, yml: text, runs } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read render.yml": {
+      "main": [
+        [
+          {
+            "node": "Read Recent Runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Recent Runs": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "PCSXRn5KUdk0dj5G",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T04:33:21.487Z",
+      "updatedAt": "2026-09-17T04:33:21.487Z"
+    }
+  ],
+  "activeVersion": null
+}

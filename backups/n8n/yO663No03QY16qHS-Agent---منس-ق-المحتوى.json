@@ -1,0 +1,237 @@
+{
+  "id": "yO663No03QY16qHS",
+  "name": "Agent — منسّق المحتوى",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T14:05:38.127Z",
+  "updatedAt": "2026-10-01T07:36:38.000Z",
+  "isArchived": true,
+  "versionId": "f466b6cc-41b8-4e34-9da4-8460c1635c7a",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "168151fe-e6f2-40e9-a6ff-7654811eb6a9",
+      "name": "Daily 01:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 1,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "576cfb58-a457-4cfd-8f4f-7fd72c11e1c0",
+      "name": "List Inbox Files",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files?q=%27106ujc1G8DHw-SMHn1ICwGep0xzY8aqm4%27%20in%20parents%20and%20trashed%20%3D%20false&fields=files(id%2Cname%2CmimeType)&pageSize=12",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api"
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "57de7bf3-c9bb-4004-b389-370990e2ed75",
+      "name": "Gemini Curator",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت منسّق محتوى لقناة عربية قصيرة اسمها Tokyo، جمهورها ١٦-٣٥ في السعودية والخليج.\nركائز القناة الثلاث ولا رابع لها: ألعاب الفيديو، الأنمي، الزراعة المنزلية.\n\nأمامك أسماء ملفات مفصولة بالرمز ||| ومرقّمة ضمنياً من ١ تصاعدياً بحسب ترتيبها:\n\n{{ $json.files.map(f => f.name).join(' ||| ') }}\n\nأولاً — تنظيف الاسم:\nأسماء الملفات ملوّثة بوسوم دعائية ملصوقة في آخرها. مثال على وسوم معروفة تتكرر: facts ، history ، mattgaetz ، ancient ، mystery ، zelle ، anime ، midjourney ، motivation ، random ، mp4 ، وأي سلسلة طويلة ملتصقة بلا مسافات.\nاقرأ فقط الجملة الإنجليزية المفهومة في أول الاسم، وتجاهل كل ما بعدها.\nتحذير حاسم: وسم anime ملصوق عشوائياً على ملفات ليس لها علاقة بالأنمي. لا تبنِ أي حكم إيجابي على وسم إطلاقاً. الحكم من الجملة المفهومة وحدها.\n\nثانياً — قواعد رفض مطلقة. أي مقطع تنطبق عليه واحدة منها يُرفض فوراً، مهما بدا مشوّقاً:\n١. خارج الركائز الثلاث. وهذا يشمل صراحة وبلا استثناء: التاريخ والحضارات، الآثار، الأساطير واللعنات، الحقائق العامة، الملوك والعروش، الفضاء والعلوم، الحروب والمعارك، التطوير الذاتي، السفر والمغامرات. هذه مواضيع جذّابة لكنها ليست قناتنا.\n٢. اسم شخص حقيقي حي أو توفي خلال الخمسين سنة الماضية، مذكوراً صراحة. شخصيات الأنمي والألعاب خيالية ومستثناة من هذه القاعدة.\n٣. قضية جنائية أو محاكمة أو جريمة أو حادثة مأساوية حقيقية.\n٤. مقامرة أو كازينو أو رهان أو يانصيب — رفض قاطع، حتى لو كان الطرح رياضياً عن الاحتمالات. ويشمل صناديق الغنائم المدفوعة في الألعاب.\n٥. سياسة معاصرة أو انتخابات أو أحزاب أو زعماء دول.\n٦. خدمات مالية أو تطبيقات دفع أو عملات رقمية أو استثمار.\n٧. مشاهير معاصرون أو محتوى إخباري حديث.\n٨. خمر أو مخدرات أو محتوى جنسي أو عنف صريح.\n٩. عنوان عربي أصلاً — لا يحتاج تعريباً.\n\nثالثاً — ما يُقبل، وهو محصور في هذا:\nALGAMES — ألعاب فيديو: إصدارات وأخبار ألعاب، أجهزة ومنصات، إيسبورتس، شرح آليات لعب، قصص وعوالم الألعاب، مقارنات وترتيبات.\nANIME — أنمي ومانجا: مواسم جديدة، إعلانات، شخصيات وقوى، تحليل قصص، ثقافة أوتاكو، استوديوهات الإنتاج.\nGARDEN — زراعة منزلية: نباتات داخلية، شرفات وأحواض، ري وتربة، زراعة في مناخ حار.\n\nفضّل العنوان الذي يذكر عملاً أو لعبة أو نبتة محددة بالاسم. تجنّب العناوين المبهمة من كلمتين بلا موضوع.\n\nرابعاً — لا حصة إلزامية. هذه أهم تعليمة:\nاختر من صفر إلى أربعة مقاطع — لا أربعة دائماً.\nمعظم ما في هذا المجلد خارج الركائز، فمن الطبيعي جداً أن تخرج NONE.\nإن لم ينجُ إلا مقطع واحد، فأخرجه وحده.\nإن لم ينجُ ولا واحد، فأخرج الكلمة NONE وحدها.\nتمرير مقطع خارج الركائز لمجرد ملء العدد خطأ جسيم أسوأ من إخراج قائمة فارغة. القائمة الفارغة نتيجة مقبولة تماماً ومتوقعة.\n\nخامساً — راجع اختيارك مرة واحدة قبل الإخراج:\nمرّ على كل مقطع اخترته واسأل: هل هو ألعاب أو أنمي أو زراعة منزلية؟ إن ترددت لحظة — احذفه ولا تستبدله.\n\nأخرج أرقام المقاطع المختارة فقط مفصولة بالرمز |||، مرتّبة من الأقوى للأضعف، أو الكلمة NONE. لا تكتب أي شرح.\nمثال: 3|||7|||1"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "f7890234-6836-40cb-87f0-53b663480314",
+      "name": "Resolve Picked Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const text = String($('Gemini Curator').first().json.content.parts[0].text || '').trim();\nconst files = $('List Inbox Files').first().json.files || [];\nif (!text || text.toUpperCase() === 'NONE') { return []; }\nconst out = [];\nfor (const part of text.split('|||')) {\n  const n = parseInt(String(part).trim(), 10);\n  if (Number.isInteger(n) && n > 0 && n <= files.length) {\n    out.push({ json: { pickIndex: n, fileId: files[n - 1].id, fileName: files[n - 1].name } });\n  }\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "7b3b5ea5-638c-41b5-8e35-61ada3b8f653",
+      "name": "Move File To Approved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.fileId }}?addParents=1UXG_ptaBPbwYIcXYKaqG2iwYG5774IjY&removeParents=106ujc1G8DHw-SMHn1ICwGep0xzY8aqm4&supportsAllDrives=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api"
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "7654d9b6-2e19-46e7-bb6a-5091583c765e",
+      "name": "Sticky Note 514d4268",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## NONE نتيجة مقبولة\nفي Make كان BasicFeeder + فلتر parseNumber > 0 يحجب NONE.\nهنا عقدة Code ترجع صفر عناصر عند NONE، فالنقل يتوقف طبيعياً بلا فلتر.\nالأرقام في المطالبة تبدأ من ١، والعقدة تطرح واحداً قبل الفهرسة.",
+        "color": 3
+      }
+    },
+    {
+      "id": "ff80cc42-c636-4207-91e1-d004c36f08a3",
+      "name": "Sticky Note b6efb3cf",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## النقل عبر Drive API\nمقابل وحدة النقل في Make: PATCH مع addParents/removeParents.\nمن مجلد الوارد 106ujc1G... إلى مجلد المقبول 1UXG_pta...\nيحتاج اعتماد googleDriveOAuth2Api يدوياً.",
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Daily 01:00": {
+      "main": [
+        [
+          {
+            "node": "List Inbox Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Inbox Files": {
+      "main": [
+        [
+          {
+            "node": "Gemini Curator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Curator": {
+      "main": [
+        [
+          {
+            "node": "Resolve Picked Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Picked Files": {
+      "main": [
+        [
+          {
+            "node": "Move File To Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 01:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "yO663No03QY16qHS",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T14:05:38.130Z",
+      "updatedAt": "2026-09-10T14:05:38.130Z"
+    }
+  ],
+  "activeVersion": null
+}

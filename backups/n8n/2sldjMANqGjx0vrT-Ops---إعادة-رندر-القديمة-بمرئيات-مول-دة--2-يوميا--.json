@@ -1,0 +1,316 @@
+{
+  "id": "2sldjMANqGjx0vrT",
+  "name": "Ops — إعادة رندر القديمة بمرئيات مولّدة (2 يومياً)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:04:47.877Z",
+  "updatedAt": "2026-10-01T07:34:30.000Z",
+  "isArchived": true,
+  "versionId": "d9261e47-9201-4ca5-88d5-43f42449b3a6",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "4b4cc1ac-5566-48a7-baba-3d2e3123929c",
+      "name": "Daily 13:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 13 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "487191c0-0b46-4301-af9a-c412fcd1e69f",
+      "name": "Read Done",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "rerender-old"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "3c7fafe1-e976-4205-b6cb-824e7f786540",
+      "name": "Read Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5ef96932-f17a-47b0-9643-bf34f09d4afe",
+      "name": "Pick Old Stock Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// «أعد رندر القديمة» 2026-09-24: الفيديوهات المنشورة بمرئيات ستوك (قبل المرئيات المولّدة) في الأنمي والألعاب تُنسخ كسلوت جديد Approved\n// بنفس السكربت والمنطوق والعنوان، فيرندرها المرسِل بمرئيات مولّدة وينشرها الناشر كفيديو جديد. اثنان يومياً حتى لا يزاحما المحتوى الجديد. الزراعة تبقى ستوك بالسياسة.\nconst t = v => String(v == null ? '' : v).trim();\nlet done = []; try { done = JSON.parse(($('Read Done').first().json || {}).payload || '{}').originals || []; } catch (e) { done = []; }\nconst doneSet = new Set(done);\nconst rows = $input.all().map(i => i.json || {});\nconst ids = new Set(rows.map(r => t(r.slot_id)));\nconst cands = rows.filter(r => t(r.status) === 'Published' && t(r.published_url) && ['Anime', 'Gaming'].indexOf(t(r.pillar)) !== -1\n  && t(r.visuals_mode) !== 'ai' && t(r.script).length > 200 && t(r.slot_id).indexOf('probe-') !== 0 && !/^ar-/i.test(t(r.slot_id)) && !/-AR-/.test(t(r.slot_id)) && !/-RR$/.test(t(r.slot_id))\n  && !doneSet.has(t(r.slot_id)) && !ids.has(t(r.slot_id) + '-RR'));\ncands.sort((a, b) => Number(b.views || 0) - Number(a.views || 0)); // الأعلى مشاهدة أولاً — الأجدر بصورة تليق به\nconst month = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 7);\nreturn cands.slice(0, 2).map(r => ({ json: {\n  origId: t(r.slot_id), newId: t(r.slot_id) + '-RR', pillar: t(r.pillar), platform: t(r.platform), format: 'short', month,\n  hook: t(r.hook), script: t(r.script), caption: t(r.caption), title_seo: t(r.title_seo), hashtags: t(r.hashtags), cta: t(r.cta),\n  narration: t(r.narration), narration_for: t(r.narration_for), onscreen_text: t(r.onscreen_text),\n  brief: 'إعادة رندر بمرئيات مولّدة لفيديو منشور بستوك: ' + t(r.slot_id) + ' (' + t(r.published_url) + ') — ' + Number(r.views || 0) + ' مشاهدة وقت النسخ'\n} }));"
+      }
+    },
+    {
+      "id": "956ef21f-ed1a-4455-a1a6-93b4f24f1da3",
+      "name": "Create Rerender Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.newId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.newId }}",
+            "status": "Approved",
+            "pillar": "={{ $json.pillar }}",
+            "platform": "={{ $json.platform }}",
+            "format": "short",
+            "month": "={{ $json.month }}",
+            "hook": "={{ $json.hook }}",
+            "script": "={{ $json.script }}",
+            "caption": "={{ $json.caption }}",
+            "title_seo": "={{ $json.title_seo }}",
+            "hashtags": "={{ $json.hashtags }}",
+            "cta": "={{ $json.cta }}",
+            "narration": "={{ $json.narration }}",
+            "narration_for": "={{ $json.narration_for }}",
+            "onscreen_text": "={{ $json.onscreen_text }}",
+            "production_brief": "={{ $json.brief }}",
+            "owner": "unclaimed",
+            "updated_by": "n8n:rerender-old",
+            "version": 1,
+            "dirty": true,
+            "needs_text_backfill": false
+          }
+        }
+      }
+    },
+    {
+      "id": "450363d2-c672-4ab8-9996-a1527f36c9d4",
+      "name": "Merge Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "let done = []; try { done = JSON.parse(($('Read Done').first().json || {}).payload || '{}').originals || []; } catch (e) { done = []; }\nconst picked = $('Pick Old Stock Videos').all().map(i => i.json.origId);\nconst originals = Array.from(new Set(done.concat(picked)));\nreturn [{ json: { payload: JSON.stringify({ originals, last: picked, note: 'فيديوهات ستوك منشورة نُسخت كسلوتات -RR لإعادة الرندر بمرئيات مولّدة (اثنان يومياً 13:00)' }), verdict: picked.length ? 'RERENDER-QUEUED-OK' : 'RERENDER-DONE-OK' } }];"
+      }
+    },
+    {
+      "id": "09f44f67-c883-4994-a70e-8a32c081122b",
+      "name": "Write rerender-old",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "rerender-old"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "rerender-old",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "no",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Daily 13:00": {
+      "main": [
+        [
+          {
+            "node": "Read Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Done": {
+      "main": [
+        [
+          {
+            "node": "Read Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Old Stock Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Old Stock Videos": {
+      "main": [
+        [
+          {
+            "node": "Create Rerender Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Rerender Slot": {
+      "main": [
+        [
+          {
+            "node": "Merge Done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Done": {
+      "main": [
+        [
+          {
+            "node": "Write rerender-old",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily 13:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "2sldjMANqGjx0vrT",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:04:47.880Z",
+      "updatedAt": "2026-09-24T03:04:47.880Z"
+    }
+  ],
+  "activeVersion": null
+}

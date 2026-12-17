@@ -1,0 +1,223 @@
+{
+  "id": "UmcbnewVPGkt298j",
+  "name": "Ops — حارس محرك الفيديو (فحص أسبوعي شامل)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:33:17.916Z",
+  "updatedAt": "2026-10-01T07:36:53.000Z",
+  "isArchived": true,
+  "versionId": "91d2938b-5cdd-4d90-8ffd-81932d5c957a",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "1c47afdf-b5bb-4642-a54e-cdcb03efaccc",
+      "name": "Weekly Sun 06:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                0
+              ],
+              "triggerAtHour": 6,
+              "triggerAtMinute": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d794c80c-976d-4095-bff9-abf8b77389f1",
+      "name": "Last Render Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/runs?per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "9f916f75-699b-41bf-8fd6-ee00af68b345",
+      "name": "Judge Engine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst res = j('Last Render Run');\nconst runs = Array.isArray(res.workflow_runs) ? res.workflow_runs : null;\nconst reachable = runs !== null;\n// Make كان يقرأ workflow_runs[1] لأن مصفوفاته تبدأ من واحد — هنا الفهرس صفر.\nconst run = (runs && runs.length > 0) ? runs[0] : null;\n\nlet verdict;\nif (!reachable) { verdict = 'ENGINE-UNREACHABLE'; }\nelse if (!run) { verdict = 'ENGINE-NO-RUNS'; }\nelse if (run.status !== 'completed') { verdict = 'ENGINE-RUNNING'; }\nelse if (run.conclusion === 'success') { verdict = 'ENGINE-OK'; }\nelse { verdict = 'ENGINE-FAILED'; }\n\nlet ageDays = null;\nif (run && run.created_at) {\n  const t = new Date(run.created_at).getTime();\n  if (!isNaN(t)) { ageDays = Math.floor((Date.now() - t) / 86400000); }\n}\n\nreturn [{ json: {\n  verdict,\n  runNumber: run ? run.run_number : null,\n  status: run ? run.status : null,\n  conclusion: run ? run.conclusion : null,\n  createdAt: run ? run.created_at : null,\n  ageDays,\n  url: run ? run.html_url : ''\n} }];"
+      }
+    },
+    {
+      "id": "21b568a4-b326-45fb-a438-282d2a6f6d3d",
+      "name": "Write t2-engine",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-engine"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-engine",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ run: $json.runNumber, status: $json.status, conclusion: $json.conclusion, created_at: $json.createdAt, age_days: $json.ageDays, likely_cause: \"مفتاح التعليق الصوتي (Gemini) مات أو انتهت حصته — افتح خطوة Render واقرأ أول سطر خطأ\", url: $json.url }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "3c2a85f8-5b03-4752-8d46-1fcc150ef0dc",
+      "name": "Fire Healthcheck Render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: \"render\", client_payload: { hook: \"فحص صحة أسبوعي\", narration: \"هذا فحص صحة تلقائي لمحرك الفيديو. يتحقق من مصدر اللقطات ومفتاح التعليق الصوتي وسلسلة الرندر والنشر من البداية إلى النهاية.\", query: \"abstract motion\", slot_id: \"HEALTHCHECK-\" + $now.toFormat(\"yyyyMMdd\") } }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Weekly Sun 06:15": {
+      "main": [
+        [
+          {
+            "node": "Last Render Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last Render Run": {
+      "main": [
+        [
+          {
+            "node": "Judge Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Engine": {
+      "main": [
+        [
+          {
+            "node": "Write t2-engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-engine": {
+      "main": [
+        [
+          {
+            "node": "Fire Healthcheck Render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "UmcbnewVPGkt298j",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:33:17.917Z",
+      "updatedAt": "2026-09-12T03:33:17.917Z"
+    }
+  ],
+  "activeVersion": null
+}

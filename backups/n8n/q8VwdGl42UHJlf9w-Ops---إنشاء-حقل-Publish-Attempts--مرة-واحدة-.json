@@ -1,0 +1,86 @@
+{
+  "id": "q8VwdGl42UHJlf9w",
+  "name": "Ops — إنشاء حقل Publish Attempts (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-11T22:15:59.743Z",
+  "updatedAt": "2026-09-17T16:07:13.000Z",
+  "isArchived": true,
+  "versionId": "8072a0d6-0262-4182-8a9d-50c0e19d8148",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "3d433ebe-dee9-4124-9e09-cbcd66414e91",
+      "name": "Run Once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "f8ca2a00-34d6-43af-91ac-6d74a6a359a6",
+      "name": "Create Publish Attempts Field",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.airtable.com/v0/meta/bases/apph9fDzXbIki9FPk/tables/tblXgWRSxkVYrdMHb/fields",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"name\":\"Publish Attempts\",\"type\":\"number\",\"options\":{\"precision\":0},\"description\":\"عداد محاولات النشر الفاشلة في الناشر 6023872. يزاد في onerror للوحدتين 2 و3. عند المحاولة الثالثة ينقل السلوت الى Blocked في الحقلين Status و _status_snapshot معا. فارغ او صفر = لا محاولات فاشلة.\"}",
+        "options": {}
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Run Once": {
+      "main": [
+        [
+          {
+            "node": "Create Publish Attempts Field",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "q8VwdGl42UHJlf9w",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-11T22:15:59.745Z",
+      "updatedAt": "2026-09-11T22:15:59.745Z"
+    }
+  ],
+  "activeVersion": null
+}

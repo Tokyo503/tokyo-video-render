@@ -1,0 +1,401 @@
+{
+  "id": "6zdsNfFeySrJhHGj",
+  "name": "Agent — كاتب التعليق الصوتي (Scripted → narration)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T16:12:11.338Z",
+  "updatedAt": "2026-10-01T07:36:31.000Z",
+  "isArchived": true,
+  "versionId": "f55ccce7-d788-426a-8f5a-1b88ed76d94b",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "f726626a-1dfc-4063-826c-24ffd3c27d34",
+      "name": "Daily 02:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 2 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "336a9fed-7f94-4f72-87f7-921d81d9881b",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "9fdeadd9-1593-4a40-be48-9aec8eb8e91b",
+      "name": "Pick Needing Narration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// سلوتات Scripted بلا تعليق صوتي، أو تعليقها كُتب لنسخة سكربت أقدم (البصمة لا تطابق).\n// البصمة = طول السكربت + أول 40 حرفاً — نفس الدالة في المعتمِد والرندر. سقف 8 لكل تشغيلة.\nconst S = v => String(v == null ? '' : v).trim();\nconst sig = s => { const x = S(s); return x.length + ':' + x.slice(0, 40); };\nconst rows = $input.all().map(i => i.json || {}).filter(r => S(r.slot_id) && S(r.slot_id).indexOf('probe-') !== 0);\nconst need = rows.filter(r => r.status === 'Scripted' && S(r.script).length >= 150 && S(r.format).toLowerCase() !== 'long-form' && (S(r.narration) === '' || S(r.narration_for) !== sig(r.script)));\nneed.sort((a, b) => S(a.slot_id).localeCompare(S(b.slot_id)));\nif (!need.length) return [{ json: { none: true } }];\nreturn need.slice(0, 8).map(r => ({ json: { slot_id: r.slot_id, pillar: S(r.pillar), hook: S(r.hook), script: S(r.script), sig: sig(r.script), retries: Number(r.narration_retries || 0) } }));"
+      }
+    },
+    {
+      "id": "26e4ebe6-55db-42ce-a4a1-02967ea3b75a",
+      "name": "Anything To Narrate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.none }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "notEquals"
+              },
+              "rightValue": true
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "85c29c6d-5482-4ee0-91b1-e063285902c2",
+      "name": "Gemini Narration",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت كاتب تعليق صوتي احترافي. حوّل السيناريو التالي إلى نص تعليق صوتي عربي واحد متصل يُنطق بصوت عالٍ.\nالشروط الإلزامية:\n- من 40 إلى 50 كلمة بالضبط ولا تتجاوزها أبداً\n- نص سردي متصل بدون أي تنسيق\n- ممنوع تماماً: النجوم والشرطات والعناوين وأرقام التوقيت وعلامات الاقتباس والأقواس والرموز التعبيرية\n- ممنوع ذكر المشاهد أو الوصف الإخراجي أو كلمة البصريات\n- التزم بموضوع الخطّاف والسيناريو حرفياً؛ لا تكتب نصاً إعلانياً ولا تخترع موضوعاً\n- إذا كان الخطّاف والسيناريو فارغين أو عن موضوعين مختلفين تماماً، أخرج الكلمة SKIP وحدها\n- ابدأ مباشرة بالجملة الافتتاحية الجاذبة واختم بدعوة قصيرة للتفاعل\n{{ $json.pillar === 'Anime' ? '- قاعدة الأنمي الإلزامية: الجملة الأولى هي الادعاء الصادم نفسه في سبع كلمات أو أقل، بلا تمهيد ولا سؤال عام ولا ذكر للقناة ولا «هل تعرف»' : '' }}\n- أخرج النص فقط بدون أي مقدمة أو شرح\n\nالخطّاف: {{ $json.hook }}\n\nالسيناريو:\n{{ $json.script }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "08dbe2e4-ffa3-4ffa-8cb0-8a7aa3dfd664",
+      "name": "Validate Narration",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const base = $('Pick Needing Narration').item.json;\nlet txt = '';\ntry { txt = String($input.item.json.content.parts[0].text || '').trim(); } catch (e) { txt = ''; }\nconst n = txt.replace(/[\"\\\\\\r\\n\\t]+/g, ' ').replace(/\\s+/g, ' ').trim();\nconst skip = /SKIP/.test(n);\nconst ad = /تواصل معنا|خدماتنا|علامتك التجارية|قصة نجاحك/.test(n);\nconst ok = !skip && !ad && n.length > 60;\n// فشلان متتاليان على نفس السلوت → العلة في السكربت لا في Gemini، فيرجع للكاتب.\nconst retries = ok ? 0 : Number(base.retries || 0) + 1;\nconst toWriter = !ok && retries >= 2;\n// 2026-09-22 (الدور 14، البند 6): علامة القواعد السارية وقت الكتابة — بها يقارن المحلّل قبل القاعدة وبعدها بدل التخمين بالتاريخ.\nconst rules = ['narr-v1'];\nif (base.pillar === 'Anime') { rules.push('anime-opening-7w'); }\nreturn { json: { slot_id: base.slot_id, pillar: base.pillar, sig: base.sig, script: base.script, narration: ok ? n : '', rules: ok ? rules.join(',') : '', action: ok ? 'save' : (skip ? 'skip' : 'retry'), retries, toWriter, words: n ? n.split(' ').length : 0 } };"
+      }
+    },
+    {
+      "id": "2097e71c-c061-42d0-abb9-40999ba5413d",
+      "name": "Save Narration",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "narration": "={{ $json.narration }}",
+            "narration_for": "={{ $json.action === 'save' ? $json.sig : '' }}",
+            "dirty": true,
+            "narration_retries": "={{ $json.retries }}",
+            "script": "={{ $json.toWriter ? '' : $json.script }}",
+            "status": "={{ $json.toWriter ? 'Idea' : 'Scripted' }}",
+            "updated_by": "={{ $json.toWriter ? 'n8n:narrator:back-to-writer' : 'n8n:narrator' }}",
+            "narration_rules": "={{ $json.rules }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "17cb62bd-16b0-4c49-a6c8-0110f092f8b3",
+      "name": "Write t2-narrator",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-narrator"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-narrator",
+            "verdict": "={{ $('Validate Narration').all().filter(i => i.json.action === 'save').length > 0 ? 'NARRATOR-OK' : 'NARRATOR-FAIL' }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ written: $('Validate Narration').all().filter(i => i.json.action === 'save').length, skip: $('Validate Narration').all().filter(i => i.json.action === 'skip').map(i => i.json.slot_id), retry: $('Validate Narration').all().filter(i => i.json.action === 'retry').map(i => i.json.slot_id), back_to_writer: $('Validate Narration').all().filter(i => i.json.toWriter).map(i => i.json.slot_id), note: 'التعليق الصوتي يُكتب قبل المعتمِد فيُعتمد المنطوق نفسه. فشلان متتاليان على سلوت → يرجع للكاتب ليعيد صياغة السكربت' }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "c7ac7d00-6de9-4b30-94f6-10f5c56f28e6",
+      "name": "Write t2-narrator (idle)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-narrator"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-narrator",
+            "verdict": "NARRATOR-IDLE",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "{\"note\":\"لا سلوت Scripted ينتظر تعليقاً صوتياً\"}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 02:30": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Needing Narration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Needing Narration": {
+      "main": [
+        [
+          {
+            "node": "Anything To Narrate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything To Narrate?": {
+      "main": [
+        [
+          {
+            "node": "Gemini Narration",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-narrator (idle)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Narration": {
+      "main": [
+        [
+          {
+            "node": "Validate Narration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Narration": {
+      "main": [
+        [
+          {
+            "node": "Save Narration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Narration": {
+      "main": [
+        [
+          {
+            "node": "Write t2-narrator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 02:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "6zdsNfFeySrJhHGj",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T16:12:11.340Z",
+      "updatedAt": "2026-09-22T16:12:11.340Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,46 @@
+name: agent-scriptmatch
+
+# Stage 5: hook/script match audit on Actions (agents/scriptmatch.py) — port of the n8n
+# «Ops — تدقيق تطابق الخطّاف والسكربت» (mAg6z0Vdd5rKTMbj), daily 12:30 Riyadh before the optimizer and the render.
+# No GitHub cron: the n8n clock (dspGWAUJHHlEolAc) dispatches it with dry_run=0, because GitHub's cron runs late or drops runs.
+# Manual runs are a dry plan unless dry_run=0.
+run-name: scriptmatch${{ inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = judge and print the plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+      max_slots:
+        description: "0 = all pipeline slots; N = only the first N (for a quick test)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-scriptmatch
+  cancel-in-progress: false
+
+jobs:
+  scriptmatch:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Hook / script match audit
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          DRY_RUN: ${{ inputs.dry_run || '1' }}
+          MAX_SLOTS: ${{ inputs.max_slots || '0' }}
+        run: python3 scriptmatch.py

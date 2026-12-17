@@ -1,0 +1,1523 @@
+{
+  "id": "sAvVoJFwLnONI10W",
+  "name": "SMC — Write Gateway (v1.0)",
+  "active": true,
+  "activeVersionId": "346cb11f-60c1-4aa6-9d94-f0189614f17d",
+  "createdAt": "2026-09-22T22:43:21.166Z",
+  "updatedAt": "2026-09-22T23:01:40.965Z",
+  "isArchived": false,
+  "versionId": "ce0c777d-53b9-4f80-adb7-2cbe0ae2e189",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "0e5395a2-5be4-4f57-a3bc-8df1864e97b3",
+      "name": "From Other Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        288
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "cell_key",
+              "type": "string"
+            },
+            {
+              "name": "writer",
+              "type": "string"
+            },
+            {
+              "name": "expected_version",
+              "type": "number"
+            },
+            {
+              "name": "idem_key",
+              "type": "string"
+            },
+            {
+              "name": "payload",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b13dfe88-9482-4599-9411-1f1b4669fcfd",
+      "name": "Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "i1",
+              "name": "cell_key",
+              "value": "={{ $json.cell_key }}",
+              "type": "string"
+            },
+            {
+              "id": "i2",
+              "name": "writer",
+              "value": "={{ $json.writer }}",
+              "type": "string"
+            },
+            {
+              "id": "i3",
+              "name": "expected_version",
+              "value": "={{ Number($json.expected_version || 0) }}",
+              "type": "number"
+            },
+            {
+              "id": "i4",
+              "name": "idem_key",
+              "value": "={{ $json.idem_key }}",
+              "type": "string"
+            },
+            {
+              "id": "i5",
+              "name": "payload",
+              "value": "={{ $json.payload }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9016c44f-d26f-473d-bc64-3e6157b21e34",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ded5c661-6e74-483e-a420-00509c8c93b0",
+      "name": "Test Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "cell_key",
+              "type": "string",
+              "value": "meta/owner/registry"
+            },
+            {
+              "id": "a2",
+              "name": "writer",
+              "type": "string",
+              "value": "claude"
+            },
+            {
+              "id": "a3",
+              "name": "expected_version",
+              "type": "number",
+              "value": 9
+            },
+            {
+              "id": "a4",
+              "name": "idem_key",
+              "type": "string",
+              "value": "smc-registry-v10-github-actions"
+            },
+            {
+              "id": "a5",
+              "name": "payload",
+              "type": "string",
+              "value": "{\"registry_version\":10,\"platform\":\"n8n cloud tokyo503.app.n8n.cloud, project pkO7oI5sQxgEGhTp. Make.com (org 1930723) cancelled 2026-09-22; SMC moved from Make data store 138818 to n8n data table smc_control (1OlTDmCrw7pDGtUR)\",\"enforcement\":{\"mode\":\"shadow\",\"gateway\":\"sAvVoJFwLnONI10W SMC - Write Gateway (v1.0)\",\"journal\":\"smc_journal (WSmLe3u8J3rPv5Cr)\",\"rules\":\"version CAS + idem_key dedupe + owner check; owner check only journals in shadow\"},\"confirmed\":{\"meta/*\":\"smc-control-plane\",\"know/*\":\"claude\",\"ops/daily/*\":\"tMA4jZDPIDaGjeqJ\",\"ops/short/*\":\"tFSDOLlrfqRomRFX\"},\"provisional\":{\"ops/tts/*\":\"UjoH2LXfyLJIK6lB\",\"ops/render/*\":\"UIbtjaYwXN2fRwW0\"},\"fleet\":{\"tFSDOLlrfqRomRFX\":\"Topic to Short: Gemini script + Gemini background + TTS + render + YouTube upload (private)\",\"UIbtjaYwXN2fRwW0\":\"Make Short: wake services, TTS, render video\",\"UjoH2LXfyLJIK6lB\":\"TTS: Edge ar-SA via Render service tokyo503-tts (srv-dape8abm8hqs739g8jr0)\",\"tMA4jZDPIDaGjeqJ\":\"Daily Auto Short 19:00 Asia/Riyadh; topic log table tokyo503_daily_topics (2nZYLF25CYSez16n)\",\"render_video_service\":\"Render tokyo503-video (srv-dapebj2d0e5s73fimbng), code carried in env CODE_B64\"},\"retired_v7\":{\"reason\":\"every v7 owner was a Make scenario; all retired with the Make cancellation\",\"keys\":[\"ops/slot/video_url\",\"ops/slot/published_url\",\"ops/slot/youtube_video_id\",\"ops/slot/scheduled_at\",\"ops/slot/script\",\"ops/slot/caption\",\"ops/slot/production_brief\",\"ops/slot/title_seo\",\"ops/slot/render_id\",\"ops/slot/hashtags\",\"ops/slot/cta\",\"ops/slot/onscreen_text\",\"ops/slot/thumbnail_concept\",\"ops/slot/metrics/*\",\"ops/anime/*\",\"ops/game/*\",\"ops/slot/pillar\",\"ops/slot/hook\",\"ops/slot/trend_keyword\"],\"status_transitions\":\"Airtable Slots Idea->Scripted->Approved->Produced->Scheduled->Published had Make writers only; no live writer now\",\"full_v7_copy\":\"meta/owner/registry-v7-archive\"},\"open_gaps\":[\"new fleet workflows do not yet write through the gateway except ops/daily/*\",\"YouTube Data API project hit the daily upload quota on 2026-09-22; uploads from unaudited API projects are locked private\",\"Render free tier sleeps; Make Short polls both services up to 150s; n8n instance execution cap is 300s\"],\"notes\":{\"gemini-3-flash-preview\":\"script and topic nodes depend on one preview model; image uses gemini-3.1-flash-image-preview\"},\"retired_systems\":{\"airtable_content_engine\":{\"decision\":\"RETIRED by the owner 2026-09-23. Base apph9fDzXbIki9FPk / Slots tblXgWRSxkVYrdMHb is frozen as read-only history; nothing in the fleet may read or write it\",\"content_reference_now\":\"n8n data table tokyo503_daily_topics (2nZYLF25CYSez16n) + SMC cells ops/daily/* and ops/short/*\",\"not_marked_in_airtable\":\"Airtable public API returned 429 monthly billing limit on 2026-09-23, so no retirement note was written on the Slots table itself\",\"status_transitions\":\"Idea->Scripted->Approved->Produced->Scheduled->Published workflow ended with it\"},\"make\":\"cancelled 2026-09-22; data store 138818 kept as backup until the account closes\",\"github_tokyo_video_render\":{\"disabled_2026_09_23\":[\"render.yml (316324234)\",\"tarib.yml (320087095)\",\"arabize-pipeline.yml (341640622)\"],\"already_disabled\":[\"arabize.yml legacy (319786168)\"],\"LIVE_do_not_disable\":[\"n8n-alert.yml (359822488)\",\"n8n-backup.yml (364466357)\",\"n8n-heartbeat.yml (356658896)\",\"n8n-readiness.yml (357985741)\",\"workflow-security.yml (341633874)\"],\"incident\":\"a blanket disable briefly hit the LIVE n8n infra workflows too (~33s, 02:00:23-02:00:56 Riyadh); all five re-enabled and verified active. This repo mixes retired render code with live n8n ops - never bulk-disable it\",\"tool\":\"n8n workflow jlQu26BD5o559ALF (GitHub OAuth credential vcrSCWEhha14Gwqv)\"}}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "7acf6a04-68b5-426b-a15e-5c0d8447329c",
+      "name": "Get Cell",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1OlTDmCrw7pDGtUR",
+          "cachedResultName": "smc_control"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "cell_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.cell_key }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "43ad8a52-2798-40de-b372-ea203db2e021",
+      "name": "Get Registry",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1OlTDmCrw7pDGtUR",
+          "cachedResultName": "smc_control"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "cell_key",
+              "condition": "eq",
+              "keyValue": "meta/owner/registry"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "00b8ba88-ff3d-40db-af73-9e3c62d49a3d",
+      "name": "Check Contract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// SMC v1.0 write contract. MODE: shadow = owner violations are journaled but allowed; enforce = rejected.\nconst MODE = 'shadow';\nconst inp = $('Input').first().json;\nconst cellRow = $('Get Cell').first().json || {};\nconst existing = cellRow.cell_key ? cellRow : null;\nconst regRow = $('Get Registry').first().json || {};\nlet registry = {};\ntry { registry = JSON.parse(regRow.payload || '{}'); } catch (e) { registry = {}; }\n\nfunction ownerFor(key) {\n  const maps = [registry.confirmed || {}, registry.provisional || {}];\n  for (const m of maps) {\n    if (m[key]) return String(m[key]);\n    for (const pat of Object.keys(m)) {\n      if (pat.endsWith('/*') && key.startsWith(pat.slice(0, -1))) return String(m[pat]);\n    }\n  }\n  return null;\n}\n\nconst out = { ...inp, mode: MODE };\nif (!inp.cell_key || !inp.writer || !inp.idem_key) {\n  return [{ json: { ...out, action: 'skip', result: 'invalid', reason: 'cell_key, writer and idem_key are required', current_version: existing ? existing.version : 0 } }];\n}\nconst current = existing ? Number(existing.version || 0) : 0;\nconst expected = Number(inp.expected_version || 0);\n\nif (existing && existing.idem_key === inp.idem_key) {\n  return [{ json: { ...out, action: 'skip', result: 'duplicate', reason: 'same idem_key already applied', current_version: current } }];\n}\nif (expected !== current) {\n  return [{ json: { ...out, action: 'skip', result: 'conflict', reason: 'expected version ' + expected + ', current is ' + current, current_version: current } }];\n}\nif (inp.cell_key === 'meta/owner/registry' && inp.writer !== 'smc-control-plane' && inp.writer !== 'claude') {\n  return [{ json: { ...out, action: 'skip', result: 'rejected_owner', reason: 'registry is writable only by smc-control-plane or claude', current_version: current } }];\n}\nconst owner = ownerFor(inp.cell_key);\nlet reason = 'ok';\nif (owner && !owner.startsWith(inp.writer)) {\n  if (MODE === 'enforce') {\n    return [{ json: { ...out, action: 'skip', result: 'rejected_owner', reason: 'owner is ' + owner, current_version: current } }];\n  }\n  reason = 'owner_violation_shadow: registry owner is ' + owner;\n} else if (!owner) {\n  reason = 'unregistered_key';\n}\nreturn [{ json: { ...out, action: existing ? 'update' : 'insert', result: 'written', reason, current_version: current, new_version: current + 1, updated_at: new Date().toISOString() } }];"
+      }
+    },
+    {
+      "id": "fff51fee-048d-46a4-9eeb-245e15bd2406",
+      "name": "Is Insert",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "insert",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "51eddeaa-9731-48bf-8744-c89ebb4c6de5",
+      "name": "Insert Cell",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1OlTDmCrw7pDGtUR",
+          "cachedResultName": "smc_control"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "cell_key": "={{ $json.cell_key }}",
+            "owner": "={{ $json.writer }}",
+            "version": "={{ $json.new_version }}",
+            "updated_at": "={{ $json.updated_at }}",
+            "updated_by": "={{ $json.writer }}",
+            "idem_key": "={{ $json.idem_key }}",
+            "payload": "={{ $json.payload }}"
+          },
+          "schema": [
+            {
+              "id": "cell_key",
+              "displayName": "cell_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_by",
+              "displayName": "updated_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "idem_key",
+              "displayName": "idem_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d7783625-dcb7-4a17-a7e0-e8a91c727e49",
+      "name": "Is Update",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        192
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "f2",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "update",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "78c567ed-225e-484c-8d6b-b5f89c120039",
+      "name": "Update Cell (CAS)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1OlTDmCrw7pDGtUR",
+          "cachedResultName": "smc_control"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "cell_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.cell_key }}"
+            },
+            {
+              "keyName": "version",
+              "condition": "eq",
+              "keyValue": "={{ $json.current_version }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "version": "={{ $json.new_version }}",
+            "updated_at": "={{ $json.updated_at }}",
+            "updated_by": "={{ $json.writer }}",
+            "idem_key": "={{ $json.idem_key }}",
+            "payload": "={{ $json.payload }}"
+          },
+          "schema": [
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_by",
+              "displayName": "updated_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "idem_key",
+              "displayName": "idem_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "57974bfc-2aec-446f-9808-2c82ef256a22",
+      "name": "Journal",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        384
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "WSmLe3u8J3rPv5Cr",
+          "cachedResultName": "smc_journal"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "cell_key": "={{ $('Check Contract').item.json.cell_key }}",
+            "writer": "={{ $('Check Contract').item.json.writer }}",
+            "expected_version": "={{ $('Check Contract').item.json.expected_version }}",
+            "result": "={{ $('Check Contract').item.json.result }}",
+            "reason": "={{ $('Check Contract').item.json.reason }}",
+            "idem_key": "={{ $('Check Contract').item.json.idem_key }}",
+            "mode": "={{ $('Check Contract').item.json.mode }}"
+          },
+          "schema": [
+            {
+              "id": "cell_key",
+              "displayName": "cell_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "writer",
+              "displayName": "writer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "expected_version",
+              "displayName": "expected_version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "idem_key",
+              "displayName": "idem_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mode",
+              "displayName": "mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "129299f6-6f5e-4c51-ad95-8e99cbb24778",
+      "name": "Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1568,
+        384
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "result",
+              "value": "={{ $('Check Contract').item.json.result }}",
+              "type": "string"
+            },
+            {
+              "id": "r2",
+              "name": "reason",
+              "value": "={{ $('Check Contract').item.json.reason }}",
+              "type": "string"
+            },
+            {
+              "id": "r3",
+              "name": "cell_key",
+              "value": "={{ $('Check Contract').item.json.cell_key }}",
+              "type": "string"
+            },
+            {
+              "id": "r4",
+              "name": "version",
+              "value": "={{ $('Check Contract').item.json.result === 'written' ? $('Check Contract').item.json.new_version : $('Check Contract').item.json.current_version }}",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "From Other Workflow": {
+      "main": [
+        [
+          {
+            "node": "Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input": {
+      "main": [
+        [
+          {
+            "node": "Get Cell",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Test Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Input": {
+      "main": [
+        [
+          {
+            "node": "Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Cell": {
+      "main": [
+        [
+          {
+            "node": "Get Registry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Registry": {
+      "main": [
+        [
+          {
+            "node": "Check Contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Contract": {
+      "main": [
+        [
+          {
+            "node": "Is Insert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is Update",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Journal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Insert": {
+      "main": [
+        [
+          {
+            "node": "Insert Cell",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Update": {
+      "main": [
+        [
+          {
+            "node": "Update Cell (CAS)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Journal": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "sAvVoJFwLnONI10W",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T22:43:21.168Z",
+      "updatedAt": "2026-09-22T22:43:21.168Z"
+    }
+  ],
+  "activeVersion": {
+    "versionId": "346cb11f-60c1-4aa6-9d94-f0189614f17d",
+    "workflowId": "sAvVoJFwLnONI10W",
+    "nodes": [
+      {
+        "id": "0e5395a2-5be4-4f57-a3bc-8df1864e97b3",
+        "name": "From Other Workflow",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          224,
+          288
+        ],
+        "parameters": {
+          "inputSource": "workflowInputs",
+          "workflowInputs": {
+            "values": [
+              {
+                "name": "cell_key",
+                "type": "string"
+              },
+              {
+                "name": "writer",
+                "type": "string"
+              },
+              {
+                "name": "expected_version",
+                "type": "number"
+              },
+              {
+                "name": "idem_key",
+                "type": "string"
+              },
+              {
+                "name": "payload",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "b13dfe88-9482-4599-9411-1f1b4669fcfd",
+        "name": "Input",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          448,
+          192
+        ],
+        "parameters": {
+          "mode": "manual",
+          "includeOtherFields": false,
+          "assignments": {
+            "assignments": [
+              {
+                "id": "i1",
+                "name": "cell_key",
+                "value": "={{ $json.cell_key }}",
+                "type": "string"
+              },
+              {
+                "id": "i2",
+                "name": "writer",
+                "value": "={{ $json.writer }}",
+                "type": "string"
+              },
+              {
+                "id": "i3",
+                "name": "expected_version",
+                "value": "={{ Number($json.expected_version || 0) }}",
+                "type": "number"
+              },
+              {
+                "id": "i4",
+                "name": "idem_key",
+                "value": "={{ $json.idem_key }}",
+                "type": "string"
+              },
+              {
+                "id": "i5",
+                "name": "payload",
+                "value": "={{ $json.payload }}",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "9016c44f-d26f-473d-bc64-3e6157b21e34",
+        "name": "Manual Test",
+        "type": "n8n-nodes-base.manualTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          96
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "ded5c661-6e74-483e-a420-00509c8c93b0",
+        "name": "Test Input",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          224,
+          96
+        ],
+        "parameters": {
+          "mode": "manual",
+          "includeOtherFields": false,
+          "assignments": {
+            "assignments": [
+              {
+                "id": "a1",
+                "name": "cell_key",
+                "value": "know/tests/smc-gateway-selftest",
+                "type": "string"
+              },
+              {
+                "id": "a2",
+                "name": "writer",
+                "value": "claude",
+                "type": "string"
+              },
+              {
+                "id": "a3",
+                "name": "expected_version",
+                "value": 1,
+                "type": "number"
+              },
+              {
+                "id": "a4",
+                "name": "idem_key",
+                "value": "selftest-2",
+                "type": "string"
+              },
+              {
+                "id": "a5",
+                "name": "payload",
+                "value": "{\"ok\":true,\"note\":\"gateway self-test\"}",
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "7acf6a04-68b5-426b-a15e-5c0d8447329c",
+        "name": "Get Cell",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          672,
+          192
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "get",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "1OlTDmCrw7pDGtUR",
+            "cachedResultName": "smc_control"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "cell_key",
+                "condition": "eq",
+                "keyValue": "={{ $json.cell_key }}"
+              }
+            ]
+          },
+          "returnAll": false,
+          "limit": 1
+        },
+        "alwaysOutputData": true
+      },
+      {
+        "id": "43ad8a52-2798-40de-b372-ea203db2e021",
+        "name": "Get Registry",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          896,
+          192
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "get",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "1OlTDmCrw7pDGtUR",
+            "cachedResultName": "smc_control"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "cell_key",
+                "condition": "eq",
+                "keyValue": "meta/owner/registry"
+              }
+            ]
+          },
+          "returnAll": false,
+          "limit": 1
+        },
+        "executeOnce": true,
+        "alwaysOutputData": true
+      },
+      {
+        "id": "00b8ba88-ff3d-40db-af73-9e3c62d49a3d",
+        "name": "Check Contract",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1120,
+          192
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "language": "javaScript",
+          "jsCode": "// SMC v1.0 write contract. MODE: shadow = owner violations are journaled but allowed; enforce = rejected.\nconst MODE = 'shadow';\nconst inp = $('Input').first().json;\nconst cellRow = $('Get Cell').first().json || {};\nconst existing = cellRow.cell_key ? cellRow : null;\nconst regRow = $('Get Registry').first().json || {};\nlet registry = {};\ntry { registry = JSON.parse(regRow.payload || '{}'); } catch (e) { registry = {}; }\n\nfunction ownerFor(key) {\n  const maps = [registry.confirmed || {}, registry.provisional || {}];\n  for (const m of maps) {\n    if (m[key]) return String(m[key]);\n    for (const pat of Object.keys(m)) {\n      if (pat.endsWith('/*') && key.startsWith(pat.slice(0, -1))) return String(m[pat]);\n    }\n  }\n  return null;\n}\n\nconst out = { ...inp, mode: MODE };\nif (!inp.cell_key || !inp.writer || !inp.idem_key) {\n  return [{ json: { ...out, action: 'skip', result: 'invalid', reason: 'cell_key, writer and idem_key are required', current_version: existing ? existing.version : 0 } }];\n}\nconst current = existing ? Number(existing.version || 0) : 0;\nconst expected = Number(inp.expected_version || 0);\n\nif (existing && existing.idem_key === inp.idem_key) {\n  return [{ json: { ...out, action: 'skip', result: 'duplicate', reason: 'same idem_key already applied', current_version: current } }];\n}\nif (expected !== current) {\n  return [{ json: { ...out, action: 'skip', result: 'conflict', reason: 'expected version ' + expected + ', current is ' + current, current_version: current } }];\n}\nif (inp.cell_key === 'meta/owner/registry' && inp.writer !== 'smc-control-plane' && inp.writer !== 'claude') {\n  return [{ json: { ...out, action: 'skip', result: 'rejected_owner', reason: 'registry is writable only by smc-control-plane or claude', current_version: current } }];\n}\nconst owner = ownerFor(inp.cell_key);\nlet reason = 'ok';\nif (owner && !owner.startsWith(inp.writer)) {\n  if (MODE === 'enforce') {\n    return [{ json: { ...out, action: 'skip', result: 'rejected_owner', reason: 'owner is ' + owner, current_version: current } }];\n  }\n  reason = 'owner_violation_shadow: registry owner is ' + owner;\n} else if (!owner) {\n  reason = 'unregistered_key';\n}\nreturn [{ json: { ...out, action: existing ? 'update' : 'insert', result: 'written', reason, current_version: current, new_version: current + 1, updated_at: new Date().toISOString() } }];"
+        }
+      },
+      {
+        "id": "fff51fee-048d-46a4-9eeb-245e15bd2406",
+        "name": "Is Insert",
+        "type": "n8n-nodes-base.filter",
+        "typeVersion": 2.2,
+        "position": [
+          1344,
+          0
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "f1",
+                "leftValue": "={{ $json.action }}",
+                "rightValue": "insert",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "51eddeaa-9731-48bf-8744-c89ebb4c6de5",
+        "name": "Insert Cell",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1568,
+          0
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "insert",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "1OlTDmCrw7pDGtUR",
+            "cachedResultName": "smc_control"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "cell_key": "={{ $json.cell_key }}",
+              "owner": "={{ $json.writer }}",
+              "version": "={{ $json.new_version }}",
+              "updated_at": "={{ $json.updated_at }}",
+              "updated_by": "={{ $json.writer }}",
+              "idem_key": "={{ $json.idem_key }}",
+              "payload": "={{ $json.payload }}"
+            },
+            "schema": [
+              {
+                "id": "cell_key",
+                "displayName": "cell_key",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "owner",
+                "displayName": "owner",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "version",
+                "displayName": "version",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "number",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "updated_at",
+                "displayName": "updated_at",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "updated_by",
+                "displayName": "updated_by",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "idem_key",
+                "displayName": "idem_key",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "payload",
+                "displayName": "payload",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "d7783625-dcb7-4a17-a7e0-e8a91c727e49",
+        "name": "Is Update",
+        "type": "n8n-nodes-base.filter",
+        "typeVersion": 2.2,
+        "position": [
+          1344,
+          192
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "strict"
+            },
+            "conditions": [
+              {
+                "id": "f2",
+                "leftValue": "={{ $json.action }}",
+                "rightValue": "update",
+                "operator": {
+                  "type": "string",
+                  "operation": "equals"
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "78c567ed-225e-484c-8d6b-b5f89c120039",
+        "name": "Update Cell (CAS)",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1568,
+          192
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "update",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "1OlTDmCrw7pDGtUR",
+            "cachedResultName": "smc_control"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "cell_key",
+                "condition": "eq",
+                "keyValue": "={{ $json.cell_key }}"
+              },
+              {
+                "keyName": "version",
+                "condition": "eq",
+                "keyValue": "={{ $json.current_version }}"
+              }
+            ]
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "version": "={{ $json.new_version }}",
+              "updated_at": "={{ $json.updated_at }}",
+              "updated_by": "={{ $json.writer }}",
+              "idem_key": "={{ $json.idem_key }}",
+              "payload": "={{ $json.payload }}"
+            },
+            "schema": [
+              {
+                "id": "version",
+                "displayName": "version",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "number",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "updated_at",
+                "displayName": "updated_at",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "updated_by",
+                "displayName": "updated_by",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "idem_key",
+                "displayName": "idem_key",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "payload",
+                "displayName": "payload",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "57974bfc-2aec-446f-9808-2c82ef256a22",
+        "name": "Journal",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1344,
+          384
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "insert",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "WSmLe3u8J3rPv5Cr",
+            "cachedResultName": "smc_journal"
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "value": {
+              "cell_key": "={{ $('Check Contract').item.json.cell_key }}",
+              "writer": "={{ $('Check Contract').item.json.writer }}",
+              "expected_version": "={{ $('Check Contract').item.json.expected_version }}",
+              "result": "={{ $('Check Contract').item.json.result }}",
+              "reason": "={{ $('Check Contract').item.json.reason }}",
+              "idem_key": "={{ $('Check Contract').item.json.idem_key }}",
+              "mode": "={{ $('Check Contract').item.json.mode }}"
+            },
+            "schema": [
+              {
+                "id": "cell_key",
+                "displayName": "cell_key",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "writer",
+                "displayName": "writer",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "expected_version",
+                "displayName": "expected_version",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "number",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "result",
+                "displayName": "result",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "reason",
+                "displayName": "reason",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "idem_key",
+                "displayName": "idem_key",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              },
+              {
+                "id": "mode",
+                "displayName": "mode",
+                "required": false,
+                "defaultMatch": false,
+                "display": true,
+                "type": "string",
+                "canBeUsedToMatch": true
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "129299f6-6f5e-4c51-ad95-8e99cbb24778",
+        "name": "Result",
+        "type": "n8n-nodes-base.set",
+        "typeVersion": 3.4,
+        "position": [
+          1568,
+          384
+        ],
+        "parameters": {
+          "mode": "manual",
+          "includeOtherFields": false,
+          "assignments": {
+            "assignments": [
+              {
+                "id": "r1",
+                "name": "result",
+                "value": "={{ $('Check Contract').item.json.result }}",
+                "type": "string"
+              },
+              {
+                "id": "r2",
+                "name": "reason",
+                "value": "={{ $('Check Contract').item.json.reason }}",
+                "type": "string"
+              },
+              {
+                "id": "r3",
+                "name": "cell_key",
+                "value": "={{ $('Check Contract').item.json.cell_key }}",
+                "type": "string"
+              },
+              {
+                "id": "r4",
+                "name": "version",
+                "value": "={{ $('Check Contract').item.json.result === 'written' ? $('Check Contract').item.json.new_version : $('Check Contract').item.json.current_version }}",
+                "type": "number"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "connections": {
+      "From Other Workflow": {
+        "main": [
+          [
+            {
+              "node": "Input",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Input": {
+        "main": [
+          [
+            {
+              "node": "Get Cell",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Manual Test": {
+        "main": [
+          [
+            {
+              "node": "Test Input",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Test Input": {
+        "main": [
+          [
+            {
+              "node": "Input",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get Cell": {
+        "main": [
+          [
+            {
+              "node": "Get Registry",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get Registry": {
+        "main": [
+          [
+            {
+              "node": "Check Contract",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Check Contract": {
+        "main": [
+          [
+            {
+              "node": "Is Insert",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Is Update",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Journal",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Is Insert": {
+        "main": [
+          [
+            {
+              "node": "Insert Cell",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Is Update": {
+        "main": [
+          [
+            {
+              "node": "Update Cell (CAS)",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Journal": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "the owner Alsubiae (via MCP)",
+    "name": "test: correct version",
+    "description": "Updated nodes: Test Input",
+    "autosaved": false,
+    "createdAt": "2026-09-22T22:44:00.330Z",
+    "updatedAt": "2026-09-22T22:44:00.330Z"
+  }
+}

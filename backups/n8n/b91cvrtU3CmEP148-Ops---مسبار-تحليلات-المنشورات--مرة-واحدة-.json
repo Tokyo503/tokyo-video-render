@@ -1,0 +1,202 @@
+{
+  "id": "b91cvrtU3CmEP148",
+  "name": "Ops — مسبار تحليلات المنشورات (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T03:56:33.117Z",
+  "updatedAt": "2026-09-17T03:58:28.000Z",
+  "isArchived": true,
+  "versionId": "ff2cfbee-c0e6-47fc-89af-2fea3e8b075a",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "d64d9398-e951-40aa-8ef7-77c8d6755d27",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "65be24df-9282-4111-b3f6-c2f378b6f860",
+      "name": "Variant A",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.upload-post.com/api/uploadposts/post-analytics?platform_post_id=7682339366244584725&platform=tiktok&user=default",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "157fb22e-c9a9-4832-a3a5-3230df944c1a",
+      "name": "Variant B",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.upload-post.com/api/uploadposts/post-analytics?platform_post_id=7682339366244584725&platform=tiktok&profile_username=default",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "c6c568ce-6c09-4565-8724-fb121c0876fe",
+      "name": "Variant FB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.upload-post.com/api/uploadposts/post-analytics?platform_post_id=1527075259229052&platform=facebook&user=default&page_id=110491572147532",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "382d7a60-aa93-4502-aabc-55fdc8c4abee",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function g(n) { try { const x = $(n).first().json; return { status: x.statusCode, body: JSON.stringify(x.body).slice(0, 2500) }; } catch (e) { return { err: String(e) }; } }\nreturn [{ json: { A: g('Variant A'), B: g('Variant B'), FB: g('Variant FB') } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Variant A",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Variant A": {
+      "main": [
+        [
+          {
+            "node": "Variant B",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Variant B": {
+      "main": [
+        [
+          {
+            "node": "Variant FB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Variant FB": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "b91cvrtU3CmEP148",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T03:56:33.119Z",
+      "updatedAt": "2026-09-17T03:56:33.119Z"
+    }
+  ],
+  "activeVersion": null
+}

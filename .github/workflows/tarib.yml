@@ -1,0 +1,45 @@
+name: Tarib
+
+on:
+  repository_dispatch:
+    types: [arabize]
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: Public HTTPS source video URL
+        required: true
+        type: string
+      slot_id:
+        description: Content slot identifier
+        required: false
+        default: manual
+        type: string
+      record_id:
+        description: Optional Airtable record identifier
+        required: false
+        default: ""
+        type: string
+      pillar:
+        description: Optional content pillar
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  arabize:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/arabize-pipeline.yml
+    with:
+      video_url: ${{ github.event.client_payload.video_url || inputs.video_url }}
+      slot_id: ${{ github.event.client_payload.slot_id || inputs.slot_id }}
+      record_id: ${{ github.event.client_payload.record_id || inputs.record_id }}
+      pillar: ${{ github.event.client_payload.pillar || inputs.pillar }}
+    secrets:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+      AIRTABLE_TOKEN: ${{ secrets.AIRTABLE_TOKEN }}
+      MAKE_WEBHOOK_URL: ${{ secrets.MAKE_WEBHOOK_URL }}

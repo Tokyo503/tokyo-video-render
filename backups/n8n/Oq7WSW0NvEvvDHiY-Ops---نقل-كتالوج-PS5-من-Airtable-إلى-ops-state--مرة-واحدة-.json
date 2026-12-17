@@ -1,0 +1,383 @@
+{
+  "id": "Oq7WSW0NvEvvDHiY",
+  "name": "Ops — نقل كتالوج PS5 من Airtable إلى ops-state (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-26T21:10:23.352Z",
+  "updatedAt": "2026-10-01T07:33:32.000Z",
+  "isArchived": true,
+  "versionId": "e0bf9a0b-4c3c-44bd-9c1c-85d8fb5437ea",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "84ba59d5-2c1b-4832-84af-115f3aa4981f",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "cd799a2b-114d-429f-926b-3d4d400bdbfc",
+      "name": "Spec",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "dry_run",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "s2",
+              "name": "table",
+              "type": "string",
+              "value": "tbl6SQH3pnbuQpqlj"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9d1662a5-9be5-4478-a25b-0d03f4a11015",
+      "name": "Read Airtable Catalog",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/{{ $('Spec').first().json.table }}?pageSize=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "1741e5c2-7c2d-403c-a9dc-dcdf3eb44294",
+      "name": "Build games.json",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// نقل كتالوج PS5 مرة واحدة: Airtable (tbl6SQH3pnbuQpqlj) → ops-state/games.json بالشكل الذي يقرؤه agents/seeders.py\n// يعمل يومياً حتى ينجح (حد Airtable الشهري كان مستنفداً)، ولا يكتب أبداً فوق كتالوج موجود — البذّار يغيّر الحالات فيه.\n// لا يكتب إلا إذا اجتاز الفحص: 40 لعبة فأكثر، كل لعبة لها اسم وحالة، وفيه حالات معروفة.\nconst r = $input.first().json || {};\nconst code = r.statusCode;\nconst body = r.body || {};\nconst recs = Array.isArray(body.records) ? body.records : [];\nif (code !== 200) return [{ json: { ok: false, status: code, error: JSON.stringify(body).slice(0, 400) } }];\nconst norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9\\u0600-\\u06ff]+/g, '');\n// الأولوية للاختبار الأول ثم الثاني... (لا لترتيب الحقول)\nconst pick = (f, tests) => { const keys = Object.keys(f); for (const t of tests) { for (const k of keys) { if (t(norm(k))) return f[k]; } } return ''; };\nconst val = v => Array.isArray(v) ? v.join(', ') : (v && typeof v === 'object' ? (v.name || JSON.stringify(v)) : (v == null ? '' : v));\nconst games = recs.map(x => {\n  const f = x.fields || {};\n  return {\n    airtable_id: x.id,\n    game: val(pick(f, [n => n === 'game', n => n === 'name' || n === 'title' || n === 'gamename'])),\n    status: val(pick(f, [n => n === 'status'])),\n    shorts_score: val(pick(f, [n => n.indexOf('short') >= 0 && n.indexOf('score') >= 0])),\n    genre_ar: val(pick(f, [n => n === 'genrear', n => n.indexOf('genre') >= 0 && n.endsWith('ar'), n => n.indexOf('genre') >= 0])),\n    subgenre: val(pick(f, [n => n === 'subgenre', n => n.indexOf('subgenre') >= 0])),\n    content_angle_ar: val(pick(f, [n => n.indexOf('angle') >= 0])),\n    price_usd: val(pick(f, [n => n.indexOf('usd') >= 0])),\n    price_sar: val(pick(f, [n => n === 'pricesar', n => n.indexOf('sar') >= 0])),\n    ps_plus: val(pick(f, [n => n.indexOf('plus') >= 0]))\n  };\n});\nconst fieldNames = recs.length ? Object.keys(recs[0].fields || {}) : [];\nconst statuses = {};\ngames.forEach(g => { statuses[g.status || '(فارغ)'] = (statuses[g.status || '(فارغ)'] || 0) + 1; });\nconst eligible = games.filter(g => g.status === 'Shortlisted' && Number(g.shorts_score || 0) >= 3).length;\nconst missingGame = games.filter(g => !g.game).length;\nconst missingStatus = games.filter(g => !g.status).length;\nconst known = ['Shortlisted', 'Backlog', 'Scripted', 'Used'].some(s => statuses[s]);\nconst ok = recs.length >= 40 && missingGame === 0 && missingStatus === 0 && known && !body.offset;\nreturn [{ json: { ok, status: code, count: recs.length, more_pages: !!body.offset, field_names: fieldNames, statuses, eligible, missing_game: missingGame, missing_status: missingStatus,\n  sample: games.slice(0, 3),\n  payload: JSON.stringify({ updated_at: $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm'), source: 'airtable tbl6SQH3pnbuQpqlj (one-time import)', games }) } }];"
+      }
+    },
+    {
+      "id": "e6c81645-231a-4b51-aaf5-103b1f9c0f06",
+      "name": "Write For Real?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $('Spec').first().json.dry_run }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "778e41ce-05cb-44f1-a466-33f3b9b6c150",
+      "name": "Upload games.json",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/ops-state/games.json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-upsert",
+              "value": "true"
+            },
+            {
+              "name": "cache-control",
+              "value": "max-age=0"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "id": "100257ec-0bc2-478c-9e34-3440091b37cf",
+      "name": "Daily 08:10 until done",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "10 8 * * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2bef4a97-a170-4ec0-a377-6c40bb8dbb72",
+      "name": "Read Existing games.json",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/ops-state/games.json"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "id": "6da795c8-e519-4f0e-892a-91c00ed22a8e",
+      "name": "Catalog Missing?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ !($json.statusCode === 200 && $json.body && Array.isArray($json.body.games) && $json.body.games.length > 0) }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Spec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Airtable Catalog": {
+      "main": [
+        [
+          {
+            "node": "Build games.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build games.json": {
+      "main": [
+        [
+          {
+            "node": "Write For Real?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write For Real?": {
+      "main": [
+        [
+          {
+            "node": "Upload games.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Spec": {
+      "main": [
+        [
+          {
+            "node": "Read Existing games.json",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing games.json": {
+      "main": [
+        [
+          {
+            "node": "Catalog Missing?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catalog Missing?": {
+      "main": [
+        [
+          {
+            "node": "Read Airtable Catalog",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 08:10 until done": {
+      "main": [
+        [
+          {
+            "node": "Spec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily 08:10 until done": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Oq7WSW0NvEvvDHiY",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-26T21:10:23.355Z",
+      "updatedAt": "2026-09-26T21:10:23.355Z"
+    }
+  ],
+  "activeVersion": null
+}

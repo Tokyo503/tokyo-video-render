@@ -1,0 +1,15 @@
+{
+ "month": "2026-11",
+ "source": "lyria-3.5 (Gemini API) - round 102 #1",
+ "made": [
+  "anime",
+  "gaming",
+  "gardening"
+ ],
+ "kept_previous": {},
+ "prompts": {
+  "anime": "Instrumental only, absolutely no vocals or voices. A lo-fi hip hop beat with soft koto plucks and warm electric piano, relaxed but moving forward, around 85 BPM, about one minute long, a steady loopable groove with no intro build-up and no big ending.",
+  "gaming": "Instrumental only, absolutely no vocals or voices. An energetic synthwave track with punchy drums and bright arpeggiated synths, video-game adventure mood, around 110 BPM, about one minute long, a steady loopable groove with no intro build-up and no big ending.",
+  "gardening": "Instrumental only, absolutely no vocals or voices. Warm acoustic ambient music with a light oud melody, soft hand percussion and gentle guitar, calm and bright like a sunny balcony morning, around 90 BPM, about one minute long, a steady loopable groove with no intro build-up and no big ending."
+ }
+}

@@ -1,0 +1,691 @@
+{
+  "id": "SSsMhhg6kp3AzFqT",
+  "name": "Ops — مرآة Airtable اليومية",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-18T02:44:26.386Z",
+  "updatedAt": "2026-09-23T21:50:05.000Z",
+  "isArchived": true,
+  "versionId": "4479674d-8a40-4374-9f05-0f5f88a71d1f",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "bbc2d911-c13a-4b1b-865a-b571ddd91377",
+      "name": "Daily 23:40",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "40 23 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1d8b7261-9779-45ee-9651-3dafe47933c3",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f5ca0d53-6a9b-40c2-99da-c0da93accdd6",
+      "name": "Build Batches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = (v) => String(v == null ? '' : v).trim();\n\n// صفوف probe- تجريبية ولا تُدفع إلى Airtable أبداً.\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '' && s(r.slot_id).indexOf('probe-') !== 0);\nconst dirty = rows.filter(r => r.dirty === true);\n\n// خريطة الحقول: أسماء مثبتة من صيغة بحث الناشر، ومعرّفات fld مستخرجة من كتابات الأسطول القديمة.\nfunction fields(r) {\n  const f = {};\n  const put = (k, v) => { if (v !== undefined && v !== null && String(v) !== '') { f[k] = v; } };\n  put('Slot ID', r.slot_id);\n  put('Title (SEO)', r.title_seo);\n  put('Caption', r.caption);\n  put('CTA', r.cta);\n  put('Hashtags', r.hashtags);\n  put('Pillar', r.pillar);\n  put('Video URL', r.video_url);\n  put('Published URL', r.published_url);\n  put('TikTok URL', r.tiktok_url);\n  put('FB URL', r.fb_url);\n  if (r.publish_attempts != null) { f['Publish Attempts'] = Number(r.publish_attempts) || 0; }\n  // SMC: الحالة واللقطة تُكتبان معاً وإلا اشتعل _drift.\n  if (s(r.status) !== '') { f['fldgTIStDeq1rxYVO'] = r.status; f['fldGVVqG5dix7YxNE'] = r.status; }\n  put('fldX9oYIkMP8VZsUs', r.youtube_video_id);\n  put('fld5rp9cRPH4WoVLU', r.updated_by || 'n8n:mirror');\n  put('fldSmrmLLUiaGxbhu', r.owner || 'unclaimed');\n  put('fldFo5DtPBhjwPO37', r.last_checked);\n  put('fldIW7aOaKXzPXfba', r.lease_until);\n  if (r.version != null) { f['fldu34LaFcmkkDebt'] = Number(r.version) || 0; }\n  return f;\n}\n\nconst chunk = (arr, n) => { const o = []; for (let i = 0; i < arr.length; i += n) { o.push(arr.slice(i, i + n)); } return o; };\n\n// فحص خريطة الحقول قبل أول دفع ناجح: سجل واحد فقط.\nlet verified = '';\ntry { verified = String(($('Read Fieldmap State').first().json || {}).verdict || ''); } catch (e) { verified = ''; }\nconst probeMode = verified !== 'FIELDMAP-VERIFIED';\n\nlet updates = dirty.filter(r => s(r.airtable_id) !== '');\nlet creates = dirty.filter(r => s(r.airtable_id) === '');\n\nif (probeMode) {\n  if (updates.length) { updates = updates.slice(0, 1); creates = []; }\n  else { creates = creates.slice(0, 1); }\n}\n\nconst out = [];\nfor (const c of chunk(updates, 10)) {\n  out.push({ json: { mode: 'update', probe: probeMode, records: c.map(r => ({ id: r.airtable_id, fields: fields(r) })), slots: c.map(r => r.slot_id) } });\n}\nfor (const c of chunk(creates, 10)) {\n  out.push({ json: { mode: 'create', probe: probeMode, records: c.map(r => ({ fields: fields(r) })), slots: c.map(r => r.slot_id) } });\n}\n// 2026-09-22 (الدور 14، البند 4): سقف يومي على نداءات Airtable.\n// يوم يتصفّر الحد (الـ 26 غالباً) سيكون المتراكم كل الصفوف تقريباً،\n// ودفعها دفعة واحدة يحرق جزءاً كبيراً من الألف في ليلة. المرآة بشرية لا حرجة، فتلحق على مهل.\nconst MAX_BATCHES = 8;\nconst capped = out.slice(0, MAX_BATCHES);\nconst deferred = out.length - capped.length;\nif (capped.length === 0) { capped.push({ json: { mode: 'none', probe: probeMode, records: [], slots: [], deferred: 0 } }); }\nelse { capped[0].json.deferred = deferred; }\nreturn capped;"
+      }
+    },
+    {
+      "id": "cb2709ce-88d4-46ae-a3dd-0554d415159e",
+      "name": "Route Batch",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        672,
+        176
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "update",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.mode }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "update"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "create",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.mode }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "create"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "none",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.mode }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "none"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1a848c93-ce9a-4188-9c91-da4a79f9e64c",
+      "name": "Push Updates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, records: $json.records }) }}"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "75251398-9ea0-475c-9c64-2ed4158beeaa",
+      "name": "Explode Writeback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// رد Airtable يحمل السجلات المكتوبة بمعرّفاتها — صف لكل سلوت للكتابة العكسية.\nconst out = [];\nfor (const it of $input.all()) {\n  const recs = (it.json && it.json.records) || [];\n  for (const rec of recs) {\n    const slot = rec && rec.fields ? rec.fields['Slot ID'] : '';\n    if (slot) { out.push({ json: { slot_id: String(slot), airtable_id: rec.id } }); }\n  }\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "74047172-1eb3-4f5a-8696-01acc7a34f29",
+      "name": "Clear Dirty",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "airtable_id": "={{ $json.airtable_id }}",
+            "dirty": false,
+            "last_checked": "={{ $now.setZone('Asia/Riyadh').toISO() }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "be72b520-ee65-4bc8-ab71-353251b3e557",
+      "name": "Write t2-mirror",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        176
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-mirror"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-mirror",
+            "verdict": "MIRROR-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ pushed: $('Build Batches').all().reduce((n, i) => n + ((i.json.records || []).length), 0), batches: $('Build Batches').all().filter(i => i.json.mode !== 'none').length, deferred_batches: $('Build Batches').first().json.deferred || 0, cap: 8, note: 'مرآة Airtable اليومية — الصفوف المعلّمة dirty فقط، بسقف 8 نداءات (80 سجلاً) في الدورة حتى لا يُحرق حد Airtable الشهري. المؤجّل يلحق في الدورة التالية' }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "42cc3c13-71dd-476f-94b4-20bed85b181d",
+      "name": "Push Creates",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, records: $json.records }) }}"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "10241f43-8b83-46fe-8756-2f8ed5081e54",
+      "name": "Write t2-mirror (fail)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        420
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ status: $json.statusCode || ($json.error && $json.error.statusCode) || null, message: String($json.message || ($json.error && $json.error.message) || '').slice(0, 300), note: 'الصفوف تبقى dirty وتُعاد محاولتها في دورة الغد', wait_rule: 'MIRROR-WAIT-OK = حد Airtable الشهري مستنفد — انتظار معروف لا عطل، فلا يُنذر به قارئ الحرّاس. MIRROR-FAIL = عطل حقيقي (422 حقل مجهول، 401 اعتماد، 5xx)' }) }}",
+            "state_key": "t2-mirror",
+            "verdict": "={{ /too many requests|429|billing|rate.?limit|quota|LIMIT_EXCEEDED/i.test(String($json.message || ($json.error && $json.error.message) || '')) ? 'MIRROR-WAIT-OK' : 'MIRROR-FAIL' }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-mirror"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "0dbb1c06-58f1-4b75-85db-689e46217957",
+      "name": "Alert Mirror Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1780,
+        420
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '⚠️ المرآة فشلت — Airtable', body: 'مرآة Airtable اليومية ما قدرت تدفع التحديثات.\\n' + String($json.payload || '').slice(0, 800) + '\\n\\nالأسطول نفسه ما يتأثر — مخزن التشغيل في n8n والصفوف تبقى dirty لدورة الغد.' } }) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "0c93d5c8-02b8-46ab-8dfd-1a78377c4441",
+      "name": "Sticky Note mirror-fields",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        640
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## خريطة الحقول — تتحقق من نفسها الآن\nالخريطة مبنية على استنتاج من كتابات الأسطول القديمة، لا على قراءة مخطّط Airtable — ومفتاح واحد خاطئ يردّ الدفعة كلها بـ422.\n\nلذلك: قبل أول دفع ناجح يُدفع **سجل واحد فقط**.\n· نجح → mirror-fieldmap = FIELDMAP-VERIFIED، ودورة الغد تدفع الباقي بدفعات عشرة\n· فشل → رسالة Airtable تسمّي الحقل المجهول بالضبط في t2-mirror، ولم يُحرق من حدّ Airtable إلا نداء واحد\n\nالتحديث مفضّل على الإنشاء في الفحص، لأن إنشاء سجل ثم فشل الكتابة العكسية يخلّف صفاً يتيماً.\n\nتصحيح 19 سبتمبر: fldFo5DtPBhjwPO37 هو _last_checked لا published_at.\n\nغير مدفوع بعد: Hook, Script, Platform, Format, Onscreen text, Thumbnail concept, Production brief, Render ID, published_at, TikTok/FB Post ID.",
+        "height": 320,
+        "width": 460
+      }
+    },
+    {
+      "id": "8192af68-ad33-4b75-86d6-b2bfd4719276",
+      "name": "Read Fieldmap State",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        192
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "mirror-fieldmap"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "ce3a4f22-6ef3-4f44-8976-21bc2594ad1e",
+      "name": "Mark Fieldmap Verified",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        260
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ note: 'دفعة واحدة نجحت فعلاً، فأسماء الحقول في الخريطة مقبولة لدى Airtable', next: 'الدورة التالية تدفع الباقي في دفعات من عشرة', reset: 'لإعادة التحقق بعد تعديل الخريطة، غيّر هذا الحكم إلى أي شيء آخر' }) }}",
+            "state_key": "mirror-fieldmap",
+            "verdict": "FIELDMAP-VERIFIED"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "mirror-fieldmap"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2a322de2-9c5d-4e1f-9806-2855dcac9774",
+      "name": "Unexpected Failure?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1660,
+        420
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ /429|billing_limit|too many requests|rate limit|quota/i.test(String($json.payload || '')) }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "03eb2fcb-c8ed-4c36-a7bf-1b1af95e3e0f",
+      "name": "Sticky Note quota-silence",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1660,
+        620
+      ],
+      "parameters": {
+        "color": 4,
+        "content": "## حدّ Airtable لا يستحقّ إنذاراً يومياً\nالمرآة مُفعّلة قبل تصفير الحدّ عمداً، لتلحق المتراكم من نفسها أول ليلة ينفتح فيها.\nوفشل الحدّ معروف ومتوقّع، فلا يرفع إنذاراً — يُسجّل في t2-mirror ويكتفي.\nأي فشل آخر (422 حقل مجهول، 401 اعتماد، 5xx) يرفع الإنذار كالمعتاد.\n\nتحذير لمن يعدّل لاحقاً: لا تبنِ الشرط على نص خطأ متخيّل.\nأول نسخة هنا فحصت «429» و«BILLING_LIMIT»، ورسالة Airtable الفعلية عبر هذه العقدة كانت:\nThe service is receiving too many requests from you — والحالة null. فانطلق الإنذار رغم المرشّح.",
+        "height": 260,
+        "width": 400
+      }
+    }
+  ],
+  "connections": {
+    "Daily 23:40": {
+      "main": [
+        [
+          {
+            "node": "Read Fieldmap State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Build Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Batches": {
+      "main": [
+        [
+          {
+            "node": "Route Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Batch": {
+      "main": [
+        [
+          {
+            "node": "Push Updates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Push Creates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-mirror",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push Updates": {
+      "main": [
+        [
+          {
+            "node": "Explode Writeback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-mirror (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Writeback": {
+      "main": [
+        [
+          {
+            "node": "Clear Dirty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear Dirty": {
+      "main": [
+        [
+          {
+            "node": "Write t2-mirror",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Mark Fieldmap Verified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Push Creates": {
+      "main": [
+        [
+          {
+            "node": "Explode Writeback",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-mirror (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Fieldmap State": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-mirror (fail)": {
+      "main": [
+        [
+          {
+            "node": "Unexpected Failure?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unexpected Failure?": {
+      "main": [
+        [
+          {
+            "node": "Alert Mirror Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 23:40": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "SSsMhhg6kp3AzFqT",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-18T02:44:26.389Z",
+      "updatedAt": "2026-09-18T02:44:26.389Z"
+    }
+  ],
+  "activeVersion": null
+}

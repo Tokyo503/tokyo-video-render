@@ -1,0 +1,365 @@
+{
+  "id": "UIbtjaYwXN2fRwW0",
+  "name": "Tokyo 503 — Make Short (Voice + Video)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T20:35:14.852Z",
+  "updatedAt": "2026-09-23T04:34:14.000Z",
+  "isArchived": true,
+  "versionId": "d9f98fcb-f84e-492a-85cf-e9ca02bc5ed4",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "50ca8ac2-1e3f-4684-a78c-79816cfb5c3d",
+      "name": "From Other Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "text",
+              "type": "string"
+            },
+            {
+              "name": "voice",
+              "type": "string"
+            },
+            {
+              "name": "images",
+              "type": "array"
+            },
+            {
+              "name": "image_b64",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f71dff47-7517-4a68-860c-d7c4c2b484a5",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "n1",
+              "name": "text",
+              "type": "string",
+              "value": "={{ $json.text }}"
+            },
+            {
+              "id": "n2",
+              "name": "voice",
+              "type": "string",
+              "value": "={{ $json.voice || \"ar-SA-HamedNeural\" }}"
+            },
+            {
+              "id": "n3",
+              "name": "images_json",
+              "type": "string",
+              "value": "={{ JSON.stringify($json.images || []) }}"
+            },
+            {
+              "id": "n4",
+              "name": "image_b64",
+              "type": "string",
+              "value": "={{ $json.image_b64 || '' }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f7291f2e-0884-47da-866a-87a9353c6b55",
+      "name": "Make Voice",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UjoH2LXfyLJIK6lB",
+          "cachedResultName": "Tokyo 503 — TTS (Edge Arabic Voice)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "speed": 1,
+            "text": "={{ $('Normalize').item.json.text }}",
+            "voice": "={{ $('Normalize').item.json.voice }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "text",
+              "displayName": "text",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "voice",
+              "displayName": "voice",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "speed",
+              "displayName": "speed",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "94d6f690-83b6-4efc-9f63-452ce7adc50f",
+      "name": "Render Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://tokyo503-video.onrender.com/render",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REDACTED-2026-11-06"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "inputDataFieldName": "audio",
+              "name": "audio",
+              "parameterType": "formBinaryData"
+            },
+            {
+              "name": "text",
+              "parameterType": "formData",
+              "value": "={{ $('Normalize').item.json.text }}"
+            },
+            {
+              "name": "images",
+              "parameterType": "formData",
+              "value": "={{ $('Normalize').item.json.images_json }}"
+            },
+            {
+              "name": "image_b64",
+              "parameterType": "formData",
+              "value": "={{ $('Normalize').item.json.image_b64 }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "video"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "548073d2-7962-4b2c-b7ba-635f23904b22",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "3e2de124-2241-4486-aabf-c573a2a24977",
+      "name": "Test Input",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "text",
+              "value": "هلا والله يا شباب! اليوم عندي لكم معلومة ما تعرفونها عن أشهر لعبة في العالم، ركزوا معي للنهاية.",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "voice",
+              "value": "ar-SA-HamedNeural",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "images",
+              "value": "={{ [] }}",
+              "type": "array"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bfc4f934-494a-4fe5-922a-7275771fefc0",
+      "name": "Wake Services",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Render free tier sleeps after idle; poll both services until they answer (max ~150s)\nconst urls = [\n  'https://tokyo503-tts.onrender.com/v1/models',\n  'https://tokyo503-video.onrender.com/health',\n];\nconst deadline = Date.now() + 150000;\nconst sleep = (ms) => new Promise((r) => setTimeout(r, ms));\nconst waitFor = async (u) => {\n  while (Date.now() < deadline) {\n    try {\n      await this.helpers.httpRequest({ url: u, method: 'GET', timeout: 60000 });\n      return true;\n    } catch (e) {\n      await sleep(5000);\n    }\n  }\n  return false;\n};\nconst ready = await Promise.all(urls.map(waitFor));\nreturn $input.all().map((it) => ({ json: { ...it.json, services_ready: ready.every(Boolean) } }));",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "connections": {
+    "From Other Workflow": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make Voice": {
+      "main": [
+        [
+          {
+            "node": "Render Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Test Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Input": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Wake Services",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wake Services": {
+      "main": [
+        [
+          {
+            "node": "Make Voice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "UIbtjaYwXN2fRwW0",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T20:35:14.853Z",
+      "updatedAt": "2026-09-22T20:35:14.853Z"
+    }
+  ],
+  "activeVersion": null
+}

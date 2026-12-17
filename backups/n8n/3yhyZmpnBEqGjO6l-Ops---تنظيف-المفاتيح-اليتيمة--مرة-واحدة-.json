@@ -1,0 +1,100 @@
+{
+  "id": "3yhyZmpnBEqGjO6l",
+  "name": "Ops — تنظيف المفاتيح اليتيمة (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T17:08:45.881Z",
+  "updatedAt": "2026-09-17T16:07:16.000Z",
+  "isArchived": true,
+  "versionId": "e52e166f-faae-44b6-b5c9-fe7a9bc531d1",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "0d2f2664-8e75-487e-adc0-c072f9639063",
+      "name": "Run Once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "0dc123d4-fd6c-4286-b137-53e68fd9aa43",
+      "name": "Purge Orphan Keys",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-writer"
+            },
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-tiktok-send"
+            },
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-facebook-send"
+            }
+          ]
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Run Once": {
+      "main": [
+        [
+          {
+            "node": "Purge Orphan Keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "3yhyZmpnBEqGjO6l",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T17:08:45.890Z",
+      "updatedAt": "2026-09-12T17:08:45.890Z"
+    }
+  ],
+  "activeVersion": null
+}

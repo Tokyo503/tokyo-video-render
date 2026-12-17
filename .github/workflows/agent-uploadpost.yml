@@ -1,0 +1,70 @@
+name: agent-uploadpost
+
+# Stage 5: the Upload-Post readers on Actions (agents/uploadpost_agents.py) — ports of the n8n publish-log reader
+# (7a9pGlXzwls5uCTu), TikTok metrics (7gWvyST4bv1HOHzB), Facebook metrics (05KKOVIkxI9yQYug) and the pending-YouTube
+# resolver (kys0myycC35EXkwq).
+# JOB=auto: morning = publish log + TikTok metrics + Facebook metrics (odd days), evening = publish log.
+# JOB=ytpending: 40 minutes after the 11:00 / 16:00 / 21:00 publishes.
+# JOB=ytmetrics: Saturday 10:30 — YouTube views / comments via Upload-Post post-analytics (port of n8n 52VyGJMOrcmQaEaQ).
+# JOB=retire: daily 12:00 — remove the stock original from YouTube 48 h after its -RR replacement (port of n8n AEJ0qcEiCBolnohz).
+# Every job is idempotent, so the 09:30 morning run doubles as the backup for a dropped 06:30.
+# Manual runs are a dry plan unless dry_run=0.
+run-name: uploadpost-${{ github.event_name == 'schedule' && (github.event.schedule == '40 8,13,18 * * *' && 'ytpending' || github.event.schedule == '30 7 * * 6' && 'ytmetrics' || github.event.schedule == '0 9 * * *' && 'retire' || 'auto') || inputs.job || 'auto' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "auto | publog | ttmetrics | fbmetrics | ytpending | ytmetrics | retire | all"
+        required: false
+        default: "all"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-uploadpost
+  cancel-in-progress: false
+
+jobs:
+  # 2026-12-07: weekday runs (5-6 min) go to the 1-vCPU slim runner (a third of the price) to keep Actions inside the free
+  # minutes; slim jobs are capped at 15 minutes, so the Sunday (Riyadh) full metrics pass (~33 min) and a manual job=all
+  # stay on the full runner. UPLOADPOST_SLIM=off rolls back (not 0: an unset variable equals '0' in Actions' loose compare).
+  plan:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 2
+    outputs:
+      runner: ${{ steps.pick.outputs.runner }}
+    steps:
+      - id: pick
+        env:
+          SWITCH: ${{ vars.UPLOADPOST_SLIM }}
+          LIGHT: ${{ vars.LIGHT_RUNNER || 'ubuntu-slim' }}
+          JOB_INPUT: ${{ inputs.job }}
+        run: |
+          dow=$(TZ=Asia/Riyadh date +%u)   # 7 = Sunday, the full metrics pass
+          if [ "$SWITCH" = "off" ] || [ "$dow" = "7" ] || [ "$JOB_INPUT" = "all" ]; then r=ubuntu-latest; else r="$LIGHT"; fi
+          echo "runner=$r" >> "$GITHUB_OUTPUT"; echo "day $dow, job '${JOB_INPUT}' -> $r"
+  uploadpost:
+    needs: plan
+    runs-on: ${{ vars.RUNNER || needs.plan.outputs.runner || 'ubuntu-latest' }}   # round 33 note kept: the slim watch flips LIGHT_RUNNER to ubuntu-latest if slim stalls
+    timeout-minutes: 45   # round 120: the Sunday full metrics pass needs ~23 min (2026-11-15: TikTok 213 posts 6 min, Facebook 217 Reels 14 min alone, Instagram 48) and grows ~3 min a week; 15 cancelled it on 2026-11-01 and 2026-11-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Upload-Post publish log / TikTok + Facebook metrics / pending YouTube uploads
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          UPLOAD_POST_API_KEY: ${{ secrets.UPLOAD_POST_API_KEY }}
+          METRICS_FRESH_DAYS: ${{ vars.METRICS_FRESH_DAYS }}   # round 113: N = daily metrics for posts of the last N days only, full pass on Sundays (unset = off)
+          IG_EXTRA: ${{ vars.IG_EXTRA }}   # 2026-11-29: 0 = stop reading Instagram reels_skip_rate / reposts (default on)
+          GH_TOKEN: ${{ github.token }}   # round 44 #3: the one automatic TikTok re-send downloads the video from its release
+          JOB: ${{ github.event_name == 'schedule' && (github.event.schedule == '40 8,13,18 * * *' && 'ytpending' || github.event.schedule == '30 7 * * 6' && 'ytmetrics' || github.event.schedule == '0 9 * * *' && 'retire' || 'auto') || inputs.job || 'auto' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 uploadpost_agents.py

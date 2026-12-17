@@ -1,0 +1,216 @@
+{
+  "id": "nLpptIDV3E6gTn8t",
+  "name": "Anime — مزامنة الإيسيكاي (AniList → Airtable)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T14:16:21.274Z",
+  "updatedAt": "2026-10-01T07:34:10.000Z",
+  "isArchived": true,
+  "versionId": "25b79527-90d7-478b-a140-056c133c5764",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "134e9503-d2ee-4ed4-b847-e08eda02c339",
+      "name": "Saturday 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                6
+              ],
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e56417b5-4927-4ce0-a291-9609d349b734",
+      "name": "AniList Airing + Upcoming (25)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        240,
+        260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://graphql.anilist.co",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"query\":\"query { Page(page: 1, perPage: 25) { media(tag: \\\"Isekai\\\", minimumTagRank: 60, status_in: [RELEASING, NOT_YET_RELEASED], type: ANIME, sort: POPULARITY_DESC, isAdult: false) { id title { romaji english } format status seasonYear episodes averageScore popularity genres siteUrl coverImage { extraLarge } studios(isMain: true) { nodes { name } } nextAiringEpisode { episode airingAt } } } }\",\"variables\":{}}"
+      }
+    },
+    {
+      "id": "113164f3-c1c3-454b-8d62-9f219e3fbb8b",
+      "name": "Build Upsert Batches (10 per call)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        260
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const media = ($input.first().json.data && $input.first().json.data.Page && $input.first().json.data.Page.media) || [];\nconst now = new Date().toISOString();\n\nconst records = media.map(m => ({ fields: {\n  'AniList ID': m.id,\n  'Title': (m.title && m.title.romaji) || '',\n  'Title English': (m.title && m.title.english) || '',\n  'Format': m.format || '',\n  'Release Status': m.status || '',\n  'Season Year': m.seasonYear != null ? m.seasonYear : null,\n  'Episodes': m.episodes != null ? m.episodes : null,\n  'Average Score': m.averageScore != null ? m.averageScore : null,\n  'Popularity': m.popularity != null ? m.popularity : null,\n  'Genres': (m.genres || []).join(', '),\n  'Studio': (m.studios && m.studios.nodes && m.studios.nodes[0] && m.studios.nodes[0].name) || '',\n  'Next Episode': (m.nextAiringEpisode && m.nextAiringEpisode.episode) != null ? m.nextAiringEpisode.episode : null,\n  'Next Airing': (m.nextAiringEpisode && m.nextAiringEpisode.airingAt) ? new Date(m.nextAiringEpisode.airingAt * 1000).toISOString() : '',\n  'AniList URL': m.siteUrl || '',\n  'Cover Image': (m.coverImage && m.coverImage.extraLarge) || '',\n  'Last Synced': now\n} }));\n\n// Airtable يقبل عشرة سجلات في الطلب الواحد — ثلاثة نداءات بدل خمسة وعشرين.\nconst chunks = [];\nfor (let i = 0; i < records.length; i += 10) { chunks.push(records.slice(i, i + 10)); }\n\nreturn chunks.map((c, i) => ({ json: {\n  batch: i + 1,\n  batches: chunks.length,\n  count: c.length,\n  body: {\n    performUpsert: { fieldsToMergeOn: ['AniList ID'] },\n    typecast: true,\n    records: c\n  }\n} }));"
+      }
+    },
+    {
+      "id": "f422f8f2-b243-47ae-9317-ac7a857311c1",
+      "name": "Upsert Anime (batched)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        260
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXZ1yS47DKBrp4X",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "270f4d38-27c0-4c9a-b22c-c40de0904be0",
+      "name": "Sticky Note bfcc9f71",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## تصحيح فهرسة الاستوديو\nفي Make كان studios.nodes[1].name — ومصفوفات Make تبدأ من ١، فهذا أول عنصر.\nفي جافاسكربت الفهرس صفر. العقدة تستخدم nodes[0] لتعطي النتيجة نفسها.\nلو نُقل حرفياً بـ [1] لكان الاستوديو فاضياً في كل السجلات.",
+        "color": 2
+      }
+    },
+    {
+      "id": "84f22690-2541-4eb4-958f-9fca755d95f4",
+      "name": "Sticky Note 2e7164ad",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## مسار «أعلى 50» محذوف\nكان هذا الـ workflow يحمل ثلاثة مسارات كما في Make 5941049.\nمسار «أعلى 50 شعبيةً» حُذف في 2026-09-10 لأنه يتقاطع مع مسار الجاري/القادم ويكتب كل عنوان جارٍ وشعبي مرتين في التشغيل الواحد.\nالباقي: الملخّص الأسبوعي، ومزامنة 25 من RELEASING/NOT_YET_RELEASED — وهذا الأخير هو ما يعتمد عليه بذّار الأنمي.\nالثمن: لا تحديث لشعبية وتقييمات الأعمال المنتهية. لإرجاعه: استعلام AniList بلا status_in وperPage=50، ثم نفس عقدتَي البناء والكتابة.",
+        "color": 4
+      }
+    },
+    {
+      "id": "4581830a-33ac-4cca-83d4-7fa71e7b39dd",
+      "name": "Every Other Week",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        120,
+        260
+      ],
+      "parameters": {
+        "jsCode": "// يعمل المشغّل كل سبت، وهذه البوابة تمرّر الأسابيع الزوجية فقط (مزامنة كل أسبوعين لتوفير حد Airtable).\n// أي تشغيل غير مجدول (يدوي/اختبار) يمر دائماً.\nconst scheduled = $execution.mode === 'production';\nconst weekNo = Math.floor(Date.now() / (7 * 24 * 3600 * 1000));\nif (scheduled && weekNo % 2 !== 0) { return []; }\nreturn [{ json: { weekNo: weekNo, mode: $execution.mode } }];",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "connections": {
+    "AniList Airing + Upcoming (25)": {
+      "main": [
+        [
+          {
+            "node": "Build Upsert Batches (10 per call)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Upsert Batches (10 per call)": {
+      "main": [
+        [
+          {
+            "node": "Upsert Anime (batched)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Saturday 06:00": {
+      "main": [
+        [
+          {
+            "node": "Every Other Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Other Week": {
+      "main": [
+        [
+          {
+            "node": "AniList Airing + Upcoming (25)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Saturday 06:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "nLpptIDV3E6gTn8t",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T14:16:21.276Z",
+      "updatedAt": "2026-09-10T14:16:21.276Z"
+    }
+  ],
+  "activeVersion": null
+}

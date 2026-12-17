@@ -1,0 +1,43 @@
+name: uploadpost-probe
+
+# Stage 4 prep: read-only check that UPLOAD_POST_API_KEY works and which accounts each profile holds.
+# Prints no secret and publishes nothing.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: Read Upload-Post profiles
+        env:
+          UPLOAD_POST_API_KEY: ${{ secrets.UPLOAD_POST_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request, urllib.error
+          key = os.environ.get("UPLOAD_POST_API_KEY", "").strip()
+          if not key:
+              sys.exit("UPLOAD_POST_API_KEY is empty")
+          req = urllib.request.Request("https://api.upload-post.com/api/uploadposts/users",
+                                       headers={"Authorization": "Apikey " + key})
+          try:
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  code, body = resp.getcode(), resp.read().decode("utf-8", "replace")
+          except urllib.error.HTTPError as err:
+              code, body = err.code, err.read().decode("utf-8", "replace")
+          print("PROBE HTTP", code)
+          if code != 200:
+              print("PROBE body:", body[:300])
+              sys.exit(1)
+          data = json.loads(body)
+          print("PROBE top-level keys:", sorted(data.keys()))
+          print("PROBE plan:", data.get("plan"), "| limit:", data.get("limit"))
+          for prof in data.get("profiles") or []:
+              accounts = prof.get("social_accounts") or {}
+              linked = {name: ("linked" if value is not None else "-") for name, value in accounts.items()}
+              print("PROBE profile", prof.get("username"), linked)
+          PY

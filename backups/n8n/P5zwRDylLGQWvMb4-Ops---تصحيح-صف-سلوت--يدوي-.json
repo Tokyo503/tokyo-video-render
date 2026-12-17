@@ -1,0 +1,148 @@
+{
+  "id": "P5zwRDylLGQWvMb4",
+  "name": "Ops — تصحيح صف سلوت (يدوي)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-20T00:51:39.816Z",
+  "updatedAt": "2026-09-25T23:08:22.296Z",
+  "isArchived": false,
+  "versionId": "3362d19c-6806-4b9e-826c-dcca5569f168",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "5834f9cb-c132-42ab-a151-32f4226220f0",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a13aefe7-38a1-4290-b2cf-56c5e2144ca5",
+      "name": "القيم المطلوب تصحيحها",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "slot",
+              "name": "slot_id",
+              "type": "string",
+              "value": "2026-08-11-0153-TT-10"
+            },
+            {
+              "id": "tt",
+              "name": "tiktok_url",
+              "type": "string",
+              "value": "https://www.tiktok.com/t/7689120759364766977"
+            },
+            {
+              "id": "fb",
+              "name": "fb_url",
+              "type": "string",
+              "value": "https://www.facebook.com/reel/4644196162460951"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d85c8d2a-0f2c-4ad5-afb8-d6d9b8bfe3ff",
+      "name": "Apply Fix",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "fb_url": "={{ $json.fb_url }}",
+            "last_checked": "={{ $now.toISO() }}",
+            "slot_id": "={{ $json.slot_id }}",
+            "tiktok_url": "={{ $json.tiktok_url }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "القيم المطلوب تصحيحها",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "القيم المطلوب تصحيحها": {
+      "main": [
+        [
+          {
+            "node": "Apply Fix",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "P5zwRDylLGQWvMb4",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-20T00:51:39.818Z",
+      "updatedAt": "2026-09-20T00:51:39.818Z"
+    }
+  ],
+  "activeVersion": null
+}

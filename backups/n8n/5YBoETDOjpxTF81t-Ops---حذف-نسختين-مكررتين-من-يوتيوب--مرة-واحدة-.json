@@ -1,0 +1,142 @@
+{
+  "id": "5YBoETDOjpxTF81t",
+  "name": "Ops — حذف نسختين مكررتين من يوتيوب (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-27T00:53:28.583Z",
+  "updatedAt": "2026-10-01T07:33:34.000Z",
+  "isArchived": true,
+  "versionId": "812dad0b-ba9a-4b3e-bcf0-864b3d7e766e",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "e2132495-5b79-47cf-ae8d-4026a5c869d1",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "bc5b9f16-96bc-469a-af92-e033a23f4e47",
+      "name": "Targets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// مرة واحدة، بأمر صاحب القناة (2026-09-27 «احذف»): نسختان مكررتان من «إعدادات سرية في كول أوف ديوتي» رفعهما الناشر\n// يوم 2026-09-26 حين قرأ رفعاً قيد المعالجة كفشل. تبقى iM6QqvEGnU8 المسجّلة في Supabase (slot 2026-07-31-1353-TT-4).\nconst DUPES = ['jGi21CC8TgI', 'RdQKJiUIyl4'];\nconst KEEP = 'iM6QqvEGnU8';\nreturn DUPES.filter(v => v !== KEEP).map(v => ({ json: { post_id: v, body: JSON.stringify({ platform: 'youtube', user: 'default', post_id: v }) } }));"
+      }
+    },
+    {
+      "id": "25bcf0a8-f02e-44d3-b8c3-cf866f470e90",
+      "name": "Unpublish on YouTube",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upload-post.com/api/uploadposts/posts/unpublish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "8187a79b-9183-41cd-971b-0b8d34bc1c6d",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ids = $('Targets').all().map(i => i.json.post_id);\nreturn [{ json: { results: $input.all().map((i, n) => ids[n] + ' → HTTP ' + (i.json.statusCode || '?') + ' ' + JSON.stringify(i.json.body || {}).slice(0, 200)) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Targets": {
+      "main": [
+        [
+          {
+            "node": "Unpublish on YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unpublish on YouTube": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "5YBoETDOjpxTF81t",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-27T00:53:28.585Z",
+      "updatedAt": "2026-09-27T00:53:28.585Z"
+    }
+  ],
+  "activeVersion": null
+}

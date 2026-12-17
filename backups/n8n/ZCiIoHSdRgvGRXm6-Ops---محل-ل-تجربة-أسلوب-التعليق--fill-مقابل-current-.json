@@ -1,0 +1,338 @@
+{
+  "id": "ZCiIoHSdRgvGRXm6",
+  "name": "Ops — محلّل تجربة أسلوب التعليق (fill مقابل current)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T01:20:03.377Z",
+  "updatedAt": "2026-10-01T07:35:57.000Z",
+  "isArchived": true,
+  "versionId": "3b8f7573-3633-4383-9763-8f9055bf3154",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "daa91d74-9995-4572-a2b3-9cec3740bece",
+      "name": "Weekly Mon 07:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bb70d949-d837-4269-b70e-ad68ce9a921d",
+      "name": "Read caption-experiment",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "caption-experiment"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "fa3fc9cb-f2c8-4d59-9086-0f1917bfae97",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "38bd6f63-49c8-48f3-96fa-24c5fa276827",
+      "name": "Compare Caption Modes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// مقارنة أسلوب التعليق: karaoke-fill مقابل karaoke-current. المقياس الحاكم tiktok_hold3.\n// مقارنات إضافية للقراءة: مرئيات مولّدة/ستوك، بحسب الركيزة، يوتيوب، وتجربة الصوت (Edge/Gemini) إجمالاً ولكل ركيزة (الدور 19). دفعة التعريب مستثناة.\nconst BASELINE_N = 10;\nconst t = (v) => String(v == null ? '' : v).trim();\nconst num = (v) => { const n = Number(v); return isNaN(n) ? null : n; };\nconst legacyId = (id) => /^ar-/i.test(id) || /-AR-/.test(id);\nlet sw = 'OFF'; try { sw = t($('Read caption-experiment').first().json.verdict || 'OFF').toUpperCase(); } catch (e) { sw = 'OFF'; }\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && t(r.slot_id) !== '' && t(r.slot_id).indexOf('probe-') !== 0 && !legacyId(t(r.slot_id)));\nconst published = rows.filter(r => t(r.published_url) !== '');\nconst withMetric = published.filter(r => num(r.tiktok_hold3) !== null && num(r.tiktok_hold3) > 0);\nconst withYt = published.filter(r => num(r.yt_avg_view_pct) !== null && num(r.yt_avg_view_pct) > 0);\nconst measured = withMetric.filter(r => t(r.caption_mode).indexOf('karaoke-') === 0);\nconst groups = {};\nmeasured.forEach(r => { const k = t(r.caption_mode); (groups[k] = groups[k] || []).push(r); });\nconst mean = (list, f) => { const xs = list.map(r => num(r[f])).filter(x => x !== null); return xs.length ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 1000) / 1000 : null; };\nconst stats = (list) => { if (!list.length) return { n: 0 }; return { n: list.length, hold3: mean(list, 'tiktok_hold3'), avg_watch: mean(list, 'tiktok_avg_watch'), tiktok_views: mean(list, 'tiktok_views'), yt_views: mean(list, 'views') }; };\nconst ytStats = (list) => { if (!list.length) return { n: 0 }; return { n: list.length, yt_view_pct: mean(list, 'yt_avg_view_pct'), yt_view_sec: mean(list, 'yt_avg_view_sec'), yt_views: mean(list, 'views') }; };\nconst fill = stats(groups['karaoke-fill'] || []);\nconst current = stats(groups['karaoke-current'] || []);\nconst renderedCurrent = rows.filter(r => t(r.caption_mode) === 'karaoke-current').length;\nconst renderedFill = rows.filter(r => t(r.caption_mode) === 'karaoke-fill').length;\nconst visualsAi = stats(withMetric.filter(r => t(r.visuals_mode) === 'ai'));\nconst visualsStock = stats(withMetric.filter(r => t(r.visuals_mode) !== 'ai'));\nconst byPillar = {};\n['Gaming', 'Anime', 'Gardening'].forEach(p => { byPillar[p] = stats(withMetric.filter(r => t(r.pillar) === p)); });\nconst legacy = stats(withMetric.filter(r => t(r.caption_mode).indexOf('karaoke-') !== 0));\nconst yt = { caption: { fill: ytStats(withYt.filter(r => t(r.caption_mode) === 'karaoke-fill')), current: ytStats(withYt.filter(r => t(r.caption_mode) === 'karaoke-current')), legacy: ytStats(withYt.filter(r => t(r.caption_mode).indexOf('karaoke-') !== 0)) }, visuals: { ai: ytStats(withYt.filter(r => t(r.visuals_mode) === 'ai')), stock_or_legacy: ytStats(withYt.filter(r => t(r.visuals_mode) !== 'ai')) }, by_pillar: {} };\n['Gaming', 'Anime', 'Gardening'].forEach(p => { yt.by_pillar[p] = ytStats(withYt.filter(r => t(r.pillar) === p)); });\nyt.visuals.view_pct_delta_ai_minus_stock = (yt.visuals.ai.yt_view_pct != null && yt.visuals.stock_or_legacy.yt_view_pct != null) ? Math.round((yt.visuals.ai.yt_view_pct - yt.visuals.stock_or_legacy.yt_view_pct) * 100) / 100 : null;\nyt.visuals.readable = yt.visuals.ai.n >= 5 && yt.visuals.stock_or_legacy.n >= 5;\nlet verdict = 'AB-BASELINE-OK', flipTo = '', decision = '', note = '';\nif (sw !== 'ON') {\n  if (fill.n >= BASELINE_N) { flipTo = 'ON'; verdict = 'AB-ARMED-OK'; note = 'قاعدة fill اكتملت (' + fill.n + ') — المفتاح يُقلب ON الآن.'; }\n  else { note = 'ما زلنا نجمع قاعدة fill: ' + fill.n + '/' + BASELINE_N + '.'; }\n} else if (current.n < BASELINE_N) {\n  verdict = 'AB-RUNNING-OK'; note = 'التجربة جارية: current ' + current.n + '/' + BASELINE_N + ' (مرندر ' + renderedCurrent + ')، fill ' + fill.n + '.';\n} else {\n  verdict = 'AB-RESULT-OK';\n  const d = (current.hold3 != null && fill.hold3 != null) ? Math.round((current.hold3 - fill.hold3) * 1000) / 1000 : null;\n  const rel = (d !== null && fill.hold3) ? Math.abs(d / fill.hold3) : 0;\n  decision = d === null ? 'undecided' : (rel < 0.05 ? 'tie' : (d > 0 ? 'current' : 'fill'));\n  note = 'الفرق في hold3 (current − fill) = ' + d + (decision === 'tie' ? ' — تعادل' : (decision === 'current' ? ' — current أفضل' : ' — fill أفضل')) + '. القرار يدوي.';\n}\n// تجربة الصوت: Edge (edge-*) مقابل Gemini — من بدء التجربة، إجمالاً ولكل ركيزة (الزراعة Zariyah/Kore، الباقي Hamed/Fenrir/Charon).\nconst VOICE_START = '2026-09-23';\nconst inVoiceWindow = r => t(r.render_submitted_at) >= VOICE_START && t(r.voice) !== '';\nconst edgeArm = r => t(r.voice).indexOf('edge-') === 0;\nconst vt = withMetric.filter(inVoiceWindow), vy = withYt.filter(inVoiceWindow);\nconst armSet = (list) => ({ edge: stats(list.filter(edgeArm)), gemini: stats(list.filter(r => !edgeArm(r))) });\nconst voiceAb = { start: VOICE_START, rendered: { edge: rows.filter(r => inVoiceWindow(r) && edgeArm(r)).length, gemini: rows.filter(r => inVoiceWindow(r) && !edgeArm(r)).length }, tiktok: armSet(vt), youtube: { edge: ytStats(vy.filter(edgeArm)), gemini: ytStats(vy.filter(r => !edgeArm(r))) }, by_pillar: {} };\n['Gaming', 'Anime', 'Gardening'].forEach(p => { const s = armSet(vt.filter(r => t(r.pillar) === p)); s.hold3_delta = (s.edge.hold3 != null && s.gemini.hold3 != null) ? Math.round((s.edge.hold3 - s.gemini.hold3) * 1000) / 1000 : null; s.readable = s.edge.n >= 5 && s.gemini.n >= 5; s.edge_voice = p === 'Gardening' ? 'ZariyahNeural' : 'HamedNeural'; voiceAb.by_pillar[p] = s; });\nvoiceAb.hold3_delta_edge_minus_gemini = (voiceAb.tiktok.edge.hold3 != null && voiceAb.tiktok.gemini.hold3 != null) ? Math.round((voiceAb.tiktok.edge.hold3 - voiceAb.tiktok.gemini.hold3) * 1000) / 1000 : null;\nvoiceAb.yt_pct_delta_edge_minus_gemini = (voiceAb.youtube.edge.yt_view_pct != null && voiceAb.youtube.gemini.yt_view_pct != null) ? Math.round((voiceAb.youtube.edge.yt_view_pct - voiceAb.youtube.gemini.yt_view_pct) * 100) / 100 : null;\nvoiceAb.readable = voiceAb.tiktok.edge.n >= 10 && voiceAb.tiktok.gemini.n >= 10;\nvoiceAb.note = voiceAb.readable ? ('مقروءة: فرق hold3 (Edge−Gemini) = ' + voiceAb.hold3_delta_edge_minus_gemini + ' — راجع by_pillar قبل القرار، ثم ثبّت الفائز لكل ركيزة.') : ('نجمع: Edge ' + voiceAb.tiktok.edge.n + '/10، Gemini ' + voiceAb.tiktok.gemini.n + '/10.');\nvoiceAb.caveat = 'الذراع = الصوت الفعلي المسجّل من الرندر';\nconst visualsDelta = (visualsAi.hold3 != null && visualsStock.hold3 != null) ? Math.round((visualsAi.hold3 - visualsStock.hold3) * 1000) / 1000 : null;\nreturn [{ json: { verdict, flipTo, switchState: sw, fill, current, rendered: { fill: renderedFill, current: renderedCurrent }, decision, note, measured: measured.length, visuals: { ai: visualsAi, stock_or_legacy: visualsStock, hold3_delta_ai_minus_stock: visualsDelta, readable: visualsAi.n >= 5 && visualsStock.n >= 5 }, by_pillar: byPillar, legacy_captions: legacy, youtube: yt, voice_ab: voiceAb } }];"
+      }
+    },
+    {
+      "id": "ab0536c7-0a5c-4eb0-9079-e7c43d18b5a2",
+      "name": "Flip To ON?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.flipTo }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "ON"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "7558585e-e7ea-4c37-bd0e-1db0edfee69a",
+      "name": "Set caption-experiment ON",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "caption-experiment"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "caption-experiment",
+            "verdict": "ON",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ note: 'قُلب إلى ON آلياً من محلّل تجربة التعليق بعد اكتمال قاعدة fill (' + $json.fill.n + ' منشوراً). المولّد يرسل caption_style بالتناوب fill/current عبر الحمولة. لإيقاف التجربة: verdict=OFF.', set_by: 'n8n:caption-ab', armed_at: $now.toISO() }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "b428aec3-f7d3-41e2-ad7b-0ff90fd311c3",
+      "name": "Write t2-captionab",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-captionab"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-captionab",
+            "verdict": "={{ $('Compare Caption Modes').first().json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ switch: $('Compare Caption Modes').first().json.flipTo === 'ON' ? 'ON' : $('Compare Caption Modes').first().json.switchState, fill: $('Compare Caption Modes').first().json.fill, current: $('Compare Caption Modes').first().json.current, rendered: $('Compare Caption Modes').first().json.rendered, decision: $('Compare Caption Modes').first().json.decision, note: $('Compare Caption Modes').first().json.note, measured: $('Compare Caption Modes').first().json.measured, visuals: $('Compare Caption Modes').first().json.visuals, by_pillar: $('Compare Caption Modes').first().json.by_pillar, legacy_captions: $('Compare Caption Modes').first().json.legacy_captions, youtube: $('Compare Caption Modes').first().json.youtube, voice_ab: $('Compare Caption Modes').first().json.voice_ab, facebook: (() => { const rows = $('Read All Slots').all().map(i => i.json || {}).filter(r => Number(r.fb_views) > 0 && !/^ar-/i.test(String(r.slot_id)) && !/-AR-/.test(String(r.slot_id))); const m = l => l.length ? Math.round(l.reduce((a, r) => a + Number(r.fb_views), 0) / l.length) : null; return { n: rows.length, views_mean: m(rows), by_pillar: { Gaming: { n: rows.filter(r => r.pillar === 'Gaming').length, views_mean: m(rows.filter(r => r.pillar === 'Gaming')) }, Anime: { n: rows.filter(r => r.pillar === 'Anime').length, views_mean: m(rows.filter(r => r.pillar === 'Anime')) }, Gardening: { n: rows.filter(r => r.pillar === 'Gardening').length, views_mean: m(rows.filter(r => r.pillar === 'Gardening')) } }, visuals: { ai: { n: rows.filter(r => r.visuals_mode === 'ai').length, views_mean: m(rows.filter(r => r.visuals_mode === 'ai')) }, stock_or_legacy: { n: rows.filter(r => r.visuals_mode !== 'ai').length, views_mean: m(rows.filter(r => r.visuals_mode !== 'ai')) } }, note: 'فيسبوك مؤشر وصول فقط — بلا احتفاظ' }; })() }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e161ccbe-240a-4900-9fad-c99f1a705c1f",
+      "name": "Sticky Note ab",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        512,
+        -32
+      ],
+      "parameters": {
+        "color": 4,
+        "width": 420,
+        "height": 260,
+        "content": "## تجربة أسلوب التعليق — الدور الثامن 2026-09-22\nكل إثنين 07:30: يقرأ slots، يجمع المنشور ذا caption_mode وقياس tiktok_hold3، ويقارن karaoke-fill بـkaraoke-current.\n\n**المراحل** (كلها -OK فلا ينذر قارئ الحرّاس):\n· AB-BASELINE: fill < 10 بقياسات — ننتظر.\n· AB-ARMED: fill ≥ 10 والمفتاح OFF — يقلب caption-experiment إلى ON آلياً؛ المولّد يبدأ التناوب.\n· AB-RUNNING: ON وcurrent < 10.\n· AB-RESULT: الطرفان ≥ 10 — الفارق في hold3 وقرار (فرق < 5٪ = تعادل). التثبيت النهائي يدوي: متغير CAPTION_STYLE في المستودع ثم OFF."
+      }
+    }
+  ],
+  "connections": {
+    "Weekly Mon 07:30": {
+      "main": [
+        [
+          {
+            "node": "Read caption-experiment",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read caption-experiment": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Compare Caption Modes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare Caption Modes": {
+      "main": [
+        [
+          {
+            "node": "Flip To ON?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Flip To ON?": {
+      "main": [
+        [
+          {
+            "node": "Set caption-experiment ON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-captionab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set caption-experiment ON": {
+      "main": [
+        [
+          {
+            "node": "Write t2-captionab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Mon 07:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "ZCiIoHSdRgvGRXm6",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T01:20:03.380Z",
+      "updatedAt": "2026-09-22T01:20:03.380Z"
+    }
+  ],
+  "activeVersion": null
+}

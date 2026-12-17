@@ -1,0 +1,186 @@
+{
+  "id": "UjoH2LXfyLJIK6lB",
+  "name": "Tokyo 503 — TTS (Edge Arabic Voice)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T20:27:55.295Z",
+  "updatedAt": "2026-09-23T04:34:16.000Z",
+  "isArchived": true,
+  "versionId": "d8bae5ec-f93c-42e3-ae03-5d3ba0f3b0c3",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "b74cc17f-58ca-4b19-9b4a-3a3a960090d8",
+      "name": "From Other Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "text",
+              "type": "string"
+            },
+            {
+              "name": "voice",
+              "type": "string"
+            },
+            {
+              "name": "speed",
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ebc5b3aa-0cdc-44b4-b17b-0881fb52bcfc",
+      "name": "Generate Voice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://tokyo503-tts.onrender.com/v1/audio/speech",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer REDACTED-2026-11-06"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: \"tts-1\", input: $json.text, voice: $json.voice || \"ar-SA-HamedNeural\", speed: $json.speed || 1, response_format: \"mp3\" }) }}",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "audio"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "e9e27e6a-d6fa-4968-93f6-dece80b6a28d",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "3d879229-ac30-4eae-ae66-2516eb408c25",
+      "name": "Test Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t1",
+              "name": "text",
+              "value": "هلا والله! هذا أول اختبار لصوت قناة طوكيو، شغّال مية بالمية.",
+              "type": "string"
+            },
+            {
+              "id": "t2",
+              "name": "voice",
+              "value": "ar-SA-HamedNeural",
+              "type": "string"
+            },
+            {
+              "id": "t3",
+              "name": "speed",
+              "value": 1,
+              "type": "number"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "From Other Workflow": {
+      "main": [
+        [
+          {
+            "node": "Generate Voice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Test Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Text": {
+      "main": [
+        [
+          {
+            "node": "Generate Voice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "UjoH2LXfyLJIK6lB",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T20:27:55.297Z",
+      "updatedAt": "2026-09-22T20:27:55.297Z"
+    }
+  ],
+  "activeVersion": null
+}

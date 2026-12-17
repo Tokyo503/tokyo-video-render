@@ -1,0 +1,29 @@
+name: guards
+
+# Stage 1 of moving the fleet off n8n: read-only guards on GitHub Actions,
+# reading Supabase. A red job is the alert (GitHub failure e-mail).
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  guards:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run guards against Supabase
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GEMINI_FREE_MODEL: ${{ vars.GEMINI_FREE_MODEL }}
+          GEMINI_GUARD_FREE: ${{ vars.GEMINI_GUARD_FREE }}   # 2026-12-05: free mode probes the free key + Flash-Lite; 0 rolls back
+        run: python3 guards/guards.py

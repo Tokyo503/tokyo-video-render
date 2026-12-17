@@ -1,0 +1,319 @@
+{
+  "id": "AEJ0qcEiCBolnohz",
+  "name": "Ops — حذف الأصل بعد البديل (-RR)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:14:43.084Z",
+  "updatedAt": "2026-10-01T07:33:39.000Z",
+  "isArchived": true,
+  "versionId": "0ce407e1-3e47-4af3-af37-10b23da3f67f",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "a9f34276-2201-4386-b572-97180c517681",
+      "name": "Daily 12:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 12 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d18f03b6-d555-42eb-a96d-fab1ff2c1c7c",
+      "name": "Read Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "34349976-7d14-4b83-ba7c-6d1ef4205402",
+      "name": "Pick Retirable Originals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الدور 18، البند 4: بديل «-RR» منشور من 48 ساعة على الأقل ← الأصل بالستوك يُحذف من يوتيوب، ويبقى صفه Published (بلا معرّف فيديو) حتى لا تختل الحرّاس والقياسات.\nconst t = v => String(v == null ? '' : v).trim();\nconst rows = $input.all().map(i => i.json || {});\nconst byId = {}; rows.forEach(r => { byId[t(r.slot_id)] = r; });\nconst cut = Date.now() - 48 * 3600000;\nconst out = [];\nfor (const rr of rows) {\n  const id = t(rr.slot_id);\n  if (!/-RR$/.test(id) || t(rr.status) !== 'Published' || !t(rr.youtube_video_id)) continue;\n  if (new Date(t(rr.published_at || rr.updatedAt)).getTime() > cut) continue;\n  const orig = byId[id.replace(/-RR$/, '')];\n  if (!orig || t(orig.status) !== 'Published' || !t(orig.youtube_video_id) || t(orig.updated_by) === 'n8n:retired-after-rr') continue;\n  out.push({ json: { origId: t(orig.slot_id), videoId: t(orig.youtube_video_id), replacement: id, replacementUrl: t(rr.published_url) } });\n}\nreturn out.slice(0, 5);"
+      }
+    },
+    {
+      "id": "5269bdb5-ed01-4511-8b4d-898766a2dde5",
+      "name": "Delete Old Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ 'https://www.googleapis.com/youtube/v3/videos?id=' + $json.videoId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "b2556fdd-8ee2-46c6-bd33-b39f9496fb8c",
+      "name": "Deleted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Number($json.statusCode || 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              },
+              "rightValue": 300
+            },
+            {
+              "leftValue": "={{ Number($json.statusCode || 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              },
+              "rightValue": 200
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "78b702ee-a3ed-40d8-83a8-5589d4c54e66",
+      "name": "Retire Original Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick Retirable Originals').item.json.origId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "youtube_video_id": "",
+            "updated_by": "n8n:retired-after-rr",
+            "production_brief": "={{ 'حُذف من يوتيوب بعد نشر البديل ' + $('Pick Retirable Originals').item.json.replacement + ' (' + $('Pick Retirable Originals').item.json.replacementUrl + ')' }}",
+            "dirty": true
+          }
+        }
+      }
+    },
+    {
+      "id": "76cb6275-b21c-46c2-93d0-6c95a7038b3e",
+      "name": "Write t2-retire",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-retire"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-retire",
+            "verdict": "RETIRE-OK",
+            "needs_action": "no",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ retired: $('Retire Original Row').all().map(i => i.json.slot_id || ''), note: 'أصول ستوك حُذفت من يوتيوب بعد 48 ساعة من نشر بديلها -RR' }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Daily 12:00": {
+      "main": [
+        [
+          {
+            "node": "Read Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Retirable Originals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Retirable Originals": {
+      "main": [
+        [
+          {
+            "node": "Delete Old Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Old Video": {
+      "main": [
+        [
+          {
+            "node": "Deleted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deleted?": {
+      "main": [
+        [
+          {
+            "node": "Retire Original Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retire Original Row": {
+      "main": [
+        [
+          {
+            "node": "Write t2-retire",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily 12:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "AEJ0qcEiCBolnohz",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:14:43.086Z",
+      "updatedAt": "2026-09-24T03:14:43.086Z"
+    }
+  ],
+  "activeVersion": null
+}

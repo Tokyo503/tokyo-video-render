@@ -1,0 +1,702 @@
+{
+  "id": "7a9pGlXzwls5uCTu",
+  "name": "Content — قارئ سجل النشر (تيك توك + فيسبوك → Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T19:35:05.754Z",
+  "updatedAt": "2026-10-01T07:36:00.000Z",
+  "isArchived": true,
+  "versionId": "985d920b-8a31-4a9d-b384-3937dd1d779d",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "ff2d2289-715b-4568-bc74-2b8fb21e7219",
+      "name": "Daily 22:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "0 22 * * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "472eba40-34d1-4338-bfa3-32e2a6afe56c",
+      "name": "Fetch Upload-Post History",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.upload-post.com/api/uploadposts/history?limit=20",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "0d6e7e32-3fec-40b9-8f8d-9eaf56824d6d",
+      "name": "Merge Match Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المصدر جدول slots في n8n — بلا نداء Airtable.\n// أربعة مفاتيح مطابقة بالترتيب: معرّف الطلب (request_id بشكل gh-<yt|fb|tt>-<slot>-<وقت> يكتبه ناشر GitHub منذ 2026-09-25)،\n// ثم معرّف فيديو يوتيوب، ثم العنوان، ثم رابط المنشور نفسه إن كان محفوظاً سلفاً في tiktok_url/fb_url.\n// معرّف الطلب هو الأقوى: لا يتأثر بتغيير العنوان ولا بنص تيك توك (tiktok_title صار الوصف الكامل لا العنوان).\nconst t = function (v) { return String(v == null ? '' : v); };\nconst hb = $('Fetch Upload-Post History').first().json || {};\nconst root = (hb.data && hb.data.history) ? hb.data : hb;\nconst hist = Array.isArray(root.history) ? root.history : [];\n\nfunction ytKey(url, id) {\n  const direct = t(id).trim();\n  if (direct) { return direct; }\n  let u = t(url).trim().split('?')[0];\n  const v = t(url).match(/[?&]v=([A-Za-z0-9_-]+)/);\n  if (v) { return v[1]; }\n  u = u.replace(/\\/$/, '');\n  const parts = u.split('/');\n  return t(parts[parts.length - 1]).trim();\n}\nfunction refKeys(url) {\n  const u = t(url).trim();\n  if (!u) { return []; }\n  const keys = [u];\n  const m = u.match(/(\\d{15,})/);\n  if (m) { keys.push(m[1]); }\n  return keys;\n}\nfunction slotFromRid(rid) {\n  const m = t(rid).match(/^gh-(?:yt|fb|tt)-(.+)-\\d{12}$/);\n  return m ? m[1] : '';\n}\n\nconst ytByTitle = {};\nfor (const h of hist) {\n  if (t(h.platform) === 'youtube' && t(h.platform_post_id)) {\n    const title = t(h.post_title).trim();\n    if (title && !ytByTitle[title]) { ytByTitle[title] = t(h.platform_post_id); }\n  }\n}\n\nconst rows = $input.all().map(function (i) { return i.json || {}; }).filter(function (r) {\n  return r && t(r.slot_id).trim() !== '' && t(r.slot_id).indexOf('probe-') !== 0 && t(r.status) === 'Published';\n});\nrows.sort(function (a, b) { return t(b.slot_id).localeCompare(t(a.slot_id)); });\n\nconst bySlot = {}, byYt = {}, byTitle = {}, byPostRef = {};\nfor (const r of rows) {\n  bySlot[t(r.slot_id).trim()] = r;\n  const k = ytKey(r.published_url, r.youtube_video_id);\n  if (k && !byYt[k]) { byYt[k] = r; }\n  const title = t(r.title_seo).trim();\n  if (title && !byTitle[title]) { byTitle[title] = r; }\n  refKeys(r.tiktok_url).concat(refKeys(r.fb_url)).forEach(function (x) { if (!byPostRef[x]) { byPostRef[x] = r; } });\n}\n\nconst out = [];\nlet considered = 0, unmatched = 0, alreadyWritten = 0;\nconst unmatchedTitles = [];\nfor (const h of hist) {\n  const platform = t(h.platform);\n  const postId = t(h.platform_post_id);\n  if (!((platform === 'tiktok' || platform === 'facebook') && postId.length > 0)) continue;\n  considered++;\n  const title = t(h.post_title).trim();\n  const postUrl = t(h.post_url);\n  const ytId = ytByTitle[title] || '';\n  const ridSlot = slotFromRid(h.request_id);\n  let rec = null, matchedBy = '';\n  if (ridSlot && bySlot[ridSlot]) { rec = bySlot[ridSlot]; matchedBy = 'request-id'; }\n  else if (ytId && byYt[ytId]) { rec = byYt[ytId]; matchedBy = 'youtube-id'; }\n  else if (byTitle[title]) { rec = byTitle[title]; matchedBy = 'title'; }\n  else {\n    const refs = refKeys(postUrl).concat([postId]);\n    for (const x of refs) { if (byPostRef[x]) { rec = byPostRef[x]; matchedBy = 'post-url'; break; } }\n  }\n  if (!rec) { unmatched++; unmatchedTitles.push(platform + ': ' + title); }\n  if (matchedBy === 'post-url') { alreadyWritten++; }\n  out.push({ json: {\n    isSummary: false,\n    platform: platform,\n    postId: postId,\n    postUrl: postUrl,\n    postTitle: title,\n    matchedBy: matchedBy,\n    slotId: rec ? t(rec.slot_id) : '',\n    matched: !!rec,\n    isTikTok: platform === 'tiktok',\n    isFacebook: platform === 'facebook',\n    // لا عمود لمعرّف المنشور في n8n — الرابط يحمله، ففراغه هو الدليل على أن السلوت لم يُكتب بعد.\n    tiktokSlotEmpty: rec ? t(rec.tiktok_url).trim().length === 0 : false,\n    facebookSlotEmpty: rec ? t(rec.fb_url).trim().length === 0 : false\n  }, pairedItem: { item: 0 } });\n}\n// سطر ملخّص واحد في النهاية: هو الذي يكتب MATCH-OK حين يكون كل سطر في السجل محسوباً — بلاه يبقى آخر FAIL إنذاراً دائماً.\nout.push({ json: {\n  isSummary: true,\n  matched: unmatched === 0,\n  isTikTok: false, isFacebook: false, tiktokSlotEmpty: false, facebookSlotEmpty: false,\n  considered: considered, unmatched: unmatched, alreadyWritten: alreadyWritten, historyRows: hist.length,\n  unmatchedTitles: unmatchedTitles\n}, pairedItem: { item: 0 } });\nreturn out;"
+      }
+    },
+    {
+      "id": "6da8693a-13a0-40bf-ad91-3e1aad5ca056",
+      "name": "Route Match Outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isTikTok }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.matched }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.tiktokSlotEmpty }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                }
+              },
+              "outputKey": "tiktok-write"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isFacebook }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.matched }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.facebookSlotEmpty }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                }
+              },
+              "outputKey": "facebook-write"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.matched }}",
+                    "operator": {
+                      "operation": "false",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.isSummary }}",
+                    "operator": {
+                      "operation": "false",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                }
+              },
+              "outputKey": "no-match"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isSummary }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.matched }}",
+                    "operator": {
+                      "operation": "true",
+                      "singleValue": true,
+                      "type": "boolean"
+                    }
+                  }
+                ],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                }
+              },
+              "outputKey": "all-clear"
+            }
+          ]
+        },
+        "options": {
+          "allMatchingOutputs": true
+        }
+      }
+    },
+    {
+      "id": "66c26d61-0948-4209-a6e3-87eed62dec9d",
+      "name": "Write t2-tiktok",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        -220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-tiktok"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-tiktok",
+            "verdict": "TT-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish-tt', github: $('Merge Match Result').item.json.postUrl, airtable: $('Merge Match Result').item.json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "8cab4c7f-52cb-4311-a2a1-dc28c5baac6e",
+      "name": "Write t2-facebook",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        20
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-facebook"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-facebook",
+            "verdict": "FB-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish-fb', github: $('Merge Match Result').item.json.postUrl, airtable: $('Merge Match Result').item.json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "883339d4-303e-4096-934b-f00335a4f0f6",
+      "name": "Write t2-match",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        280
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-match"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-match",
+            "verdict": "MATCH-FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish-match', github: $json.platform, airtable: $json.postTitle, post_url: $json.postUrl, why: 'لا سلوت بنفس معرّف فيديو يوتيوب ولا بنفس العنوان ولا يحمل رابط المنشور — إما رُفع يدوياً من خارج الأسطول، أو العنوان تغيّر ولم يُكتب الرابط قبل ذلك' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "61f6c39b-37ae-4185-8bea-b87bfd1de246",
+      "name": "DM No Matching Slot",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1560,
+        280
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=🟠 *منشور بلا سلوت مطابق* — `{{ $(\"Merge Match Result\").item.json.platform }}`\n\n*العنوان في السجل:* {{ $(\"Merge Match Result\").item.json.postTitle }}\n*المعرّف:* `{{ $(\"Merge Match Result\").item.json.postId }}`\n<{{ $(\"Merge Match Result\").item.json.postUrl }}|رابط المنشور>\n\nالمنشور حيّ لكن ما لقيت له سلوتاً بنفس العنوان، فمعرّفه ورابطه لم يُكتبا في Slots.\n\n_المرجّح: العنوان عُدّل بعد النشر، أو المنشور رُفع يدوياً من خارج الأسطول. أصلح العنوان في Slots وسيلتقطه الدورة القادمة._",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "a8c0b27b-19fd-440f-92a3-8eb2b76b51bc",
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "disabled": true
+    },
+    {
+      "id": "0f50d42b-84e2-4459-bd1b-39ca6fd66793",
+      "name": "Sticky Note 5def1179",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## سقف السجل = 20 ولا يرتفع\nالواجهة ترفض أي limit فوق 20 بـ 400 «Invalid limit» (جُرّب 40 مرتين يوم 2026-09-20 وفشل في المرتين).\n20 سطراً ≈ يومان بمعدل 3 منشورات × منصتين — وهذا يكفي لأن السير يعمل يومياً.\nلو زاد النشر عن 3 يومياً فارفع الوتيرة (مرتين يومياً) لا السقف.\nالمطابقة بالرابط المحفوظ (منذ 2026-09-20) تجعل السطر المكتوب سلفاً لا يُسجّل MATCH-FAIL حتى لو تغيّر عنوانه.",
+        "color": 2
+      }
+    },
+    {
+      "id": "8653d767-773b-4474-ab79-e4088ad82f38",
+      "name": "Sticky Note 46ee77ca",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## المطابقة بالعنوان — نقطة هشّة\nالربط بين سجل Upload-Post والسلوت يتم بمطابقة نصية حرفية على title_seo.\nأي تعديل للعنوان بعد النشر يكسر المطابقة ويُنتج MATCH-FAIL.\nالكتابة تحدث فقط إذا كان الرابط فارغاً — لا كتابة فوق قيمة موجودة.\n\nمنذ 2026-09-19: المخزن صار جدول slots في n8n. لا عمود لـTikTok/FB Post ID — الرابط وحده يُكتب، والمعرّف يُشتقّ منه عند الحاجة (مقاييس تيك توك تفعل ذلك).",
+        "color": 3
+      }
+    },
+    {
+      "id": "2ce7a21f-6b04-45c7-8245-34f658164b60",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "12482154-79ef-4352-bfd6-002aeda51ef1",
+      "name": "Write TikTok URL",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        -220
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "slot_id": "={{ $json.slotId }}",
+            "tiktok_url": "={{ $json.postUrl }}",
+            "updated_by": "n8n:publish-log"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "83b2a698-77d6-4ba2-918b-a4d393ce2d3b",
+      "name": "Write FB URL",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        20
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "fb_url": "={{ $json.postUrl }}",
+            "slot_id": "={{ $json.slotId }}",
+            "updated_by": "n8n:publish-log"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "1f98bd17-3e4f-44ee-8c50-771472519230",
+      "name": "Write t2-match OK",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        480
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish-match', considered: $json.considered, unmatched: 0, already_written: $json.alreadyWritten, history_rows: $json.historyRows, note: 'كل منشور تيك توك/فيسبوك في السجل له سلوت — بالمعرّف أو العنوان أو الرابط المحفوظ' }) }}",
+            "state_key": "t2-match",
+            "verdict": "MATCH-OK"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-match"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Merge Match Result": {
+      "main": [
+        [
+          {
+            "node": "Route Match Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Match Outcome": {
+      "main": [
+        [
+          {
+            "node": "Write TikTok URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write FB URL",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-match",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-match OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-match": {
+      "main": [
+        [
+          {
+            "node": "DM No Matching Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 22:00": {
+      "main": [
+        [
+          {
+            "node": "Fetch Upload-Post History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Upload-Post History": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Merge Match Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write TikTok URL": {
+      "main": [
+        [
+          {
+            "node": "Write t2-tiktok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write FB URL": {
+      "main": [
+        [
+          {
+            "node": "Write t2-facebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Every 12 Hours": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        "hours:12"
+      ]
+    },
+    "node:Daily 22:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "7a9pGlXzwls5uCTu",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T19:35:05.758Z",
+      "updatedAt": "2026-09-10T19:35:05.758Z"
+    }
+  ],
+  "activeVersion": null
+}

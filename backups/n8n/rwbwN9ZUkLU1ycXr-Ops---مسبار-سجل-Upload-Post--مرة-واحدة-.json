@@ -1,0 +1,114 @@
+{
+  "id": "rwbwN9ZUkLU1ycXr",
+  "name": "Ops — مسبار سجل Upload-Post (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T03:58:44.756Z",
+  "updatedAt": "2026-09-17T03:59:02.000Z",
+  "isArchived": true,
+  "versionId": "158e74cf-71ec-402b-9230-54bd8d2de695",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "069316be-1d3c-46f5-b550-dcbe60277ebd",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "eb226fbc-bdde-4ca8-98c6-48d6422b775e",
+      "name": "History",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.upload-post.com/api/uploadposts/history?page=1&limit=100",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d794efcd-2a37-42ec-a3f1-a6d37e7ea580",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json;\nconst list = r.history || r.data || r.uploads || [];\nconst rows = (Array.isArray(list) ? list : []).map(function (x) { return { p: x.platform, ok: x.success, id: x.platform_post_id || null, t: String(x.post_title || '').slice(0, 40), at: x.upload_timestamp || x.created_at || '', err: String(x.error_message || x.error || '').slice(0, 80) }; });\nconst by = {};\nrows.forEach(function (x) { const k = x.p + ':' + (x.ok ? 'ok' : 'fail'); by[k] = (by[k] || 0) + 1; });\nreturn [{ json: { keys: Object.keys(r), total: rows.length, by: by, tiktok: rows.filter(function (x) { return x.p === 'tiktok'; }).slice(0, 25) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "History": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "rwbwN9ZUkLU1ycXr",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T03:58:44.757Z",
+      "updatedAt": "2026-09-17T03:58:44.757Z"
+    }
+  ],
+  "activeVersion": null
+}

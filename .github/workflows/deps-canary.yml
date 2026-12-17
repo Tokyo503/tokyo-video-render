@@ -1,0 +1,52 @@
+name: deps-canary
+
+# الدور 22 #2: مكتبات Python في الرندر مثبّتة في requirements-render.txt، والرندر يثبّت منه فقط.
+# هذا الفحص يجرّب أحدث الإصدارات شهرياً على عيّنة صوت حقيقية قبل أن تدخل الإنتاج:
+# edge-tts يولّد جملة عربية ثم align_words.py (faster-whisper + av) يحاذيها. الفشل = بريد أحمر، والرندر الحي لا يتأثر.
+# mode=pinned يشغّل نفس الفحص على الملف المثبّت ويطبع الإصدارات الفعلية (@@freeze) لتحديث الأرقام.
+run-name: deps-canary-${{ inputs.mode || 'latest' }}
+
+on:
+  schedule:
+    - cron: "0 4 1 * *"   # أول كل شهر 07:00 الرياض
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "latest (default) = newest releases | pinned = requirements-render.txt"
+        required: false
+        default: "latest"
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    env:
+      MODE: ${{ inputs.mode || 'latest' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Install libraries
+        run: |
+          if [ "$MODE" = "pinned" ]; then
+            python3 -m pip install --quiet --disable-pip-version-check --break-system-packages -r requirements-render.txt
+          else
+            # round 103: av 19.x still drops av.open(metadata_errors=) that faster-whisper 1.2.1 passes (known since 2026-09-30) -
+            # cap av below 19 so the monthly canary keeps testing new faster-whisper / edge-tts instead of re-reporting a known break
+            python3 -m pip install --quiet --disable-pip-version-check --break-system-packages --upgrade faster-whisper "av<19" edge-tts
+          fi
+          python3 -m pip freeze --disable-pip-version-check | sed 's/^/@@freeze:/'
+      - name: Smoke test (edge-tts voice to align_words.py)
+        env:
+          TEXT: "في هذي اللعبة كل قرار تاخذه يغير مصير مملكتك بالكامل وأي غلطة صغيرة ممكن تخسرك كل شي بنيته من البداية"
+        run: |
+          python3 -m edge_tts --voice ar-SA-HamedNeural --text "$TEXT" --write-media sample.mp3
+          python3 align_words.py sample.mp3 "$TEXT" words.json
+          python3 -c "import json; w = json.load(open('words.json', encoding='utf-8')); print('@@canary: aligned %d words' % len(w)); assert len(w) >= 10"

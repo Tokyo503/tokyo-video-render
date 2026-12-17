@@ -1,0 +1,72 @@
+name: claude-key-probe
+run-name: claude-key-probe
+
+# Round 45 (2026-10-11): checks repo secret ANTHROPIC_API_KEY (Console org "Tokyo", workspace Default,
+# funded by the Max plan's monthly API credit - no card on the Console, so it can never bill).
+# Manual only. Never prints the key. Green only on a real text reply from the Messages API.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 3
+    steps:
+      - name: Probe the Claude API
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys, urllib.request, urllib.error
+          k = (os.environ.get('ANTHROPIC_API_KEY') or '').strip()
+          if not k:
+              sys.exit('KEY=missing (secret ANTHROPIC_API_KEY is empty or not set)')
+          print('KEY=present prefix=%s len=%d' % (k[:13], len(k)))
+          H = {'x-api-key': k, 'anthropic-version': '2023-06-01', 'content-type': 'application/json'}
+
+          def call(method, url, body=None):
+              req = urllib.request.Request(url, method=method, headers=H,
+                                           data=json.dumps(body).encode() if body is not None else None)
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      return r.status, dict(r.headers), r.read().decode('utf-8', 'replace')
+              except urllib.error.HTTPError as e:
+                  return e.code, dict(e.headers), e.read().decode('utf-8', 'replace')
+              except Exception as e:
+                  return 0, {}, repr(e)
+
+          code, hdr, txt = call('GET', 'https://api.anthropic.com/v1/models?limit=100')
+          ids = []
+          if code == 200:
+              ids = [m.get('id') for m in (json.loads(txt).get('data') or [])]
+          print('MODELS HTTP=%s COUNT=%d' % (code, len(ids)))
+          for i in ids:
+              print('MODEL ' + str(i))
+          if code != 200:
+              print('MODELS BODY=' + txt[:400])
+
+          pick = next((i for i in ids if i == 'claude-haiku-5-5'), None) or next((i for i in ids if 'haiku' in i), None) or 'claude-haiku-5-5'
+          code, hdr, txt = call('POST', 'https://api.anthropic.com/v1/messages', {
+              'model': pick, 'max_tokens': 20,
+              'messages': [{'role': 'user', 'content': 'Reply with the single Arabic word: تم'}]})
+          print('MESSAGE MODEL=%s HTTP=%s' % (pick, code))
+          for h, v in sorted(hdr.items()):
+              if h.lower().startswith('anthropic-ratelimit') or h.lower() == 'request-id':
+                  print('HDR %s=%s' % (h.lower(), v))
+          text = ''
+          try:
+              j = json.loads(txt)
+              text = ''.join(b.get('text', '') for b in (j.get('content') or []) if b.get('type') == 'text').strip()
+              print('USAGE ' + json.dumps(j.get('usage') or {}))
+              if j.get('error'):
+                  print('ERROR ' + json.dumps(j['error'], ensure_ascii=False)[:500])
+          except Exception:
+              print('BODY ' + txt[:500])
+          if text:
+              print('CLAUDE_KEY_WORKS=yes REPLY=' + text)
+          else:
+              sys.exit('CLAUDE_KEY_WORKS=no')
+          PY

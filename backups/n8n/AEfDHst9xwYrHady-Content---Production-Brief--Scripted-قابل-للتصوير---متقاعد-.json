@@ -1,0 +1,248 @@
+{
+  "id": "AEfDHst9xwYrHady",
+  "name": "Content — Production Brief (Scripted→قابل للتصوير) [متقاعد]",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T19:51:15.811Z",
+  "updatedAt": "2026-10-01T07:37:06.000Z",
+  "isArchived": true,
+  "versionId": "b1615137-cdf4-4fd1-b440-3dfe53d69ba9",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "f0261578-cc1d-4bca-898a-68c430edd576",
+      "name": "Daily 12:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 12,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3c005be9-2b95-4e47-8fae-77261a7c57b4",
+      "name": "Find Slot Without Brief",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "apph9fDzXbIki9FPk"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblXgWRSxkVYrdMHb"
+        },
+        "filterByFormula": "AND(OR({Status}='Scripted',{Status}='Approved'), {Production brief}='')",
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "2bdeaf6a-6aef-46f4-89ad-cd94dba0854a",
+      "name": "Gemini Production Brief",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت مخرج تنفيذي لفيديو قصير عمودي يُصوَّر بجوال واحد بلا طاقم.\n\nالمحور: {{ $json.Pillar }} | المنصة: {{ $json.Platform }}\nالخطاف: {{ $json.Hook }}\nالنص: {{ ($json.Script || \"\").slice(0, 1200) }}\n\nاكتب موجز تصوير عملي بالعربية الفصحى المبسّطة، بلا مقدمة ولا خاتمة ولا علامات اقتباس، في أربعة أسطر بهذا الترتيب حرفيًا وكل سطر يبدأ بعنوانه:\n\nاللقطات: من ٣ إلى ٥ لقطات مرقّمة، كل لقطة بجملة واحدة تذكر زاوية الكاميرا ومدتها بالثواني. المجموع لا يتجاوز ٥٠ ثانية.\nالمواد: ما يلزم تصويره أو تحميله فعليًا — لقطات شاشة، غلاف لعبة، مشهد أنمي، نبتة، ورق. اذكر المصدر لكل عنصر.\nالصوت: نبرة الإلقاء، وأين تُوضع الوقفة قبل الجملة المفتاحية.\nالتحذير: أخطر نقطة في هذا الفيديو — حقوق نشر أو لقطة صعبة التنفيذ بجوال — في جملة واحدة.\n\nلا تعد كتابة النص ولا الخطاف. الموجز للتنفيذ فقط."
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "7068a410-a49a-4e58-a17b-20d192debfd0",
+      "name": "Brief Sane?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.content?.parts?.[0]?.text ?? \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "rightValue": "اللقطات"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "3cca8a6f-6557-467c-85a7-1bfe054623f1",
+      "name": "Save Production Brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -80
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $('Find Slot Without Brief').first().json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fld3JEZlBFa0xO7WG\": $json.content.parts[0].text.trim() } }) }}"
+      }
+    },
+    {
+      "id": "da87c070-93f3-4acd-84b5-c1d6cf379618",
+      "name": "Sticky Note d62a3c30",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## سيناريو متقاعد — منقول للأرشفة\nهذا هو Content — Production Brief 5722336، وكان معطّلاً في Make (isActive = false).\nيكتب في حقل واحد فقط: Production brief (fld3JEZlBFa0xO7WG). لا يغيّر الحالة ولا يحجز السجل.\nلذلك تفعيله لا يتعارض مع أي workflow آخر — أخف الخمسة المتقاعدة خطراً.\nنُقل بناءً على طلبك.",
+        "color": 3
+      }
+    },
+    {
+      "id": "b3f73238-6a09-4cd2-8f1c-73bc553ee545",
+      "name": "Sticky Note 66d1725b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## حارس مضاعف في Make صار واحداً\nفلتر Make كان يفحص شيئين: أن المخرج لا يحوي __DEGRADED__، وأنه يحوي كلمة «اللقطات».\nالشرط الثاني يغني عن الأول: المخرج المتدهور لن يحوي «اللقطات» أبداً.\nأبقيت الفحص الفعّال وحده.",
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Daily 12:00": {
+      "main": [
+        [
+          {
+            "node": "Find Slot Without Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Slot Without Brief": {
+      "main": [
+        [
+          {
+            "node": "Gemini Production Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Production Brief": {
+      "main": [
+        [
+          {
+            "node": "Brief Sane?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Brief Sane?": {
+      "main": [
+        [
+          {
+            "node": "Save Production Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "AEfDHst9xwYrHady",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T19:51:15.813Z",
+      "updatedAt": "2026-09-10T19:51:15.813Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,47 @@
+name: agent-seeders
+
+# Stage 5: the Saturday seeders on Actions (agents/seeders.py) — ports of the n8n anime (iedZKArPKuvi5kBE),
+# Steam (a4mHuIb5f4XvEduw) and gardening (G1DIVi636kaDAv8o) seeders. Saturday 07:00 Riyadh, backup 08:00
+# (each seeder steps aside if it already created seeds today). The seeds are turned into hooks by agent-seeds.yml
+# at 09:05. The PS5 games seeder still runs on n8n (07:30) until its games table moves.
+# Manual runs are a dry plan unless dry_run=0.
+run-name: seeders-${{ inputs.job || 'all' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "all | anime | steam | garden"
+        required: false
+        default: "all"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-seeders
+  cancel-in-progress: false
+
+jobs:
+  seeders:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Anime + Steam + gardening seeders
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          JOB: ${{ inputs.job || 'all' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 seeders.py

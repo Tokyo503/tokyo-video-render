@@ -1,0 +1,310 @@
+{
+  "id": "GwCYN3pbE6qaRKBV",
+  "name": "Ops — موجز القناة الأسبوعي (الإثنين 07:45)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T01:40:26.294Z",
+  "updatedAt": "2026-10-01T07:36:10.000Z",
+  "isArchived": true,
+  "versionId": "1057f7b7-1391-4ac2-a004-59ebd53bb668",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "67079d2d-036e-4856-a138-76e5c40a6644",
+      "name": "Weekly Mon 07:45",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "45 7 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "de74f312-27ce-4b86-9505-a2dddafd12a5",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f11b11f1-05c9-46a5-8b8f-b698e1c0ff3a",
+      "name": "Read ops_state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "dcef462e-2f62-472b-9e65-ff417ca427a6",
+      "name": "Compose Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// موجز الإثنين: حالة القناة في رسالة واحدة تُقرأ على الجوال. قراءة فقط.\n// 2026-09-22 (الدور 12، البند 7): قسم الوصول والحوكمة. 2026-09-23 (الدور 14، البند 6): قسما تجربة الصوت وتدوير الأفكار.\n// 2026-09-23 (الدور 16، البند 1): عتبة التعلّم تُحسب بالاحتفاظ على أي منصة (تيك توك أو يوتيوب) مثل المحلّل v8.\nconst t = v => String(v == null ? '' : v).trim();\nconst num = v => { const n = Number(v); return isNaN(n) ? null : n; };\nconst now = Date.now(); const WEEK = 7 * 86400000;\nconst legacyId = id => /^ar-/i.test(id) || /-AR-/.test(id);\nconst rows = $('Read All Slots').all().map(i => i.json || {}).filter(r => t(r.slot_id) && t(r.slot_id).indexOf('probe-') !== 0);\nconst live = rows.filter(r => !legacyId(t(r.slot_id)));\nconst opsRows = $input.all().map(i => i.json || {}).filter(r => t(r.state_key));\nconst ops = {}; opsRows.forEach(r => { ops[t(r.state_key)] = r; });\nconst ts = v => { const d = new Date(String(v || '')).getTime(); return isNaN(d) ? 0 : d; };\nconst rendered = rows.filter(r => t(r.video_url) && now - ts(r.render_submitted_at) < WEEK);\nconst published = rows.filter(r => t(r.published_url) && now - ts(r.published_at || r.updatedAt) < WEEK);\nconst byPillar = list => ['Gaming', 'Anime', 'Gardening'].map(p => p + ' ' + list.filter(r => t(r.pillar) === p).length).join(' · ');\nconst counts = {}; rows.forEach(r => { const s = t(r.status) || '—'; counts[s] = (counts[s] || 0) + 1; });\nconst measured = live.filter(r => t(r.published_url) && num(r.tiktok_hold3) !== null && num(r.tiktok_hold3) > 0);\nconst retAny = live.filter(r => t(r.published_url) && ((num(r.tiktok_hold3) || 0) > 0 || (num(r.yt_avg_view_pct) || 0) > 0)).length;\nconst top = measured.slice().sort((a, b) => num(b.tiktok_hold3) - num(a.tiktok_hold3));\nconst line = r => '• ' + t(r.pillar) + ' — ' + t(r.title_seo || r.hook).slice(0, 60) + ' — hold3 ' + Math.round(num(r.tiktok_hold3) * 100) + '٪، مشاهدات ' + (num(r.tiktok_views) || 0) + (t(r.visuals_mode) === 'ai' ? '، مولّد' : '') + (t(r.caption_mode).indexOf('karaoke') === 0 ? '، كاراوكي' : '');\nconst best = top.slice(0, 3).map(line).join('\\n') || '• لا قياسات بعد';\nconst worst = top.slice(-3).reverse().map(line).join('\\n') || '• لا قياسات بعد';\nconst avg = (list, f) => { const xs = list.map(r => num(r[f])).filter(x => x !== null && x > 0); return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null; };\nconst fbRows = live.filter(r => num(r.fb_views) > 0);\nconst ytRows = live.filter(r => num(r.yt_avg_view_pct) > 0);\nconst reach = ['Gaming', 'Anime', 'Gardening'].map(p => '• ' + p + ': فيسبوك ' + (avg(fbRows.filter(r => t(r.pillar) === p), 'fb_views') ?? '—') + ' مشاهدة/ريل · يوتيوب ' + (avg(ytRows.filter(r => t(r.pillar) === p), 'yt_avg_view_pct') ?? '—') + '٪ من الطول').join('\\n');\nconst fbTotal = fbRows.reduce((a, r) => a + num(r.fb_views), 0);\nconst recycled = rows.filter(r => /duplicate-recycle/.test(t(r.updated_by))).length;\nlet held = [];\ntry { held = (JSON.parse((ops['publish-rule'] || {}).payload || '{}').held_degraded) || []; } catch (e) { held = []; }\nconst sig = s => { const x = t(s); return x.length + ':' + x.slice(0, 40); };\nconst spokenApproved = rendered.filter(r => t(r.narration).length > 60 && t(r.narration_for) === sig(r.script)).length;\nconst governance = ['• المنطوق المعتمَد: ' + spokenApproved + ' من ' + rendered.length + ' رندر هذا الأسبوع (الباقي تعليق Gemini احتياطي)', '• مكرر أُعيد بزاوية جديدة: ' + recycled, '• محجوز لإعادة رندر: ' + (held.length ? held.join('، ') : 'لا شيء')].join('\\n');\nlet vab = null; try { vab = JSON.parse((ops['t2-captionab'] || {}).payload || '{}').voice_ab || null; } catch (e) { vab = null; }\nconst vOn = t((ops['voice-experiment'] || {}).verdict).toUpperCase() === 'ON';\nconst wkEdge = rendered.filter(r => t(r.voice).indexOf('edge-') === 0).length;\nconst vN = k => (((vab || {}).tiktok || {})[k] || {}).n || 0;\nconst voiceSec = ['• المفتاح ' + (vOn ? 'ON' : 'OFF') + ' · رندر الأسبوع بالصوت الفعلي: Edge ' + wkEdge + ' / Gemini ' + (rendered.length - wkEdge), vab ? ('• منشور بقياسات تيك توك: Edge ' + vN('edge') + '/10 · Gemini ' + vN('gemini') + '/10' + (vab.readable ? ' — فرق hold3 (Edge−Gemini) ' + vab.hold3_delta_edge_minus_gemini : ' — النتيجة لم تكتمل')) : '• لا تحليل بعد'].join('\\n');\nlet rec = []; try { rec = JSON.parse((ops['t2-recycle'] || {}).payload || '{}').recycled || []; } catch (e) { rec = []; }\nconst recBlocked = rows.filter(r => /recycle-old/.test(t(r.updated_by)) && t(r.status) === 'Blocked').length;\nconst recHooks = rows.filter(r => /-R\\d+$/.test(t(r.slot_id)) && t(r.hook).indexOf('بذرة آلية') === -1).length;\nconst recycleSec = ['• آخر دورة (' + (t((ops['t2-recycle'] || {}).checked_at) || '—') + '): ' + rec.length + ' فكرة قديمة تحوّلت لبذور', '• تراكمياً: ' + recHooks + ' بذرة مدوّرة صارت خطّافاً · ' + recBlocked + ' أصل محجوب (يُحذف بعد 30 يوماً)'].join('\\n');\nconst bad = opsRows.filter(r => { const v = t(r.verdict); return v && !/-(OK|CLEAR|IDLE)$/.test(v) && ['PASSED','ALL-ALIVE','ALIVE','MISS','WRITER-GATE-CLOSED','APPROVER-RAN','TT-QUEUED','FB-QUEUED','RULE-PUBLISHED','ON','OFF'].indexOf(v) === -1 && ['switch','flow-prev','learn-latest','publish-rule','mirror-fieldmap','t2-digest','t2-ghprivacy','t2-engine','caption-experiment','voice-experiment','writer-gate-streak','gh-audit','t2-gate'].indexOf(t(r.state_key)) === -1 && !/^(sent-|thumb-)/.test(t(r.state_key)); }).map(r => '• ' + t(r.state_key) + ': ' + t(r.verdict)).join('\\n') || '• لا شيء — كل الحرّاس سليمون';\nconst newLook = rows.filter(r => t(r.visuals_mode) === 'ai' || t(r.caption_mode).indexOf('karaoke') === 0).length;\nconst decisions = [];\nif ((counts['Quarantined'] || 0) > 5) decisions.push('• ' + counts['Quarantined'] + ' سلوت محجور — يستحق مراجعة أسباب الحجر');\nif ((counts['Approved'] || 0) < 4) decisions.push('• طابور Approved تحت ٤ — الرندر اليومي سيقصر');\nif (retAny < 30) decisions.push('• حلقة التعلّم تنتظر ٣٠ فيديو باحتفاظ على تيك توك أو يوتيوب (الآن ' + retAny + ')');\nif (vab && vab.readable) decisions.push('• تجربة الصوت مقروءة — ثبّت الفائز وأطفئ voice-experiment');\nconst body = ['*الأسبوع الماضي*', 'رُندر: ' + rendered.length + ' (' + byPillar(rendered) + ')', 'نُشر: ' + published.length + ' (' + byPillar(published) + ')', 'بالشكل الجديد (كاراوكي/مرئيات مولّدة) تراكمياً: ' + newLook, '', '*الوصول بحسب الركيزة*', reach, 'إجمالي مشاهدات فيسبوك: ' + fbTotal + ' على ' + fbRows.length + ' ريل', '', '*الطابور الآن*', Object.keys(counts).sort().map(k => k + ' ' + counts[k]).join(' · '), '', '*الحوكمة*', governance, '', '*تجربة الصوت السعودي*', voiceSec, '', '*تدوير الأفكار القديمة*', recycleSec, '', '*الأفضل احتفاظاً على تيك توك (٣ ثوانٰ)*', best, '', '*الأضعف*', worst, '', '*ما يحتاج نظرك*', bad, decisions.join('\\n'), '', '_موجز آلي من n8n — الإثنين 07:45. الحرّاس اليوميون يراسلونك عند الخطر فقط._'].join('\\n');\nreturn [{ json: { title: '📊 موجز القناة الأسبوعي — Tokyo 503', body: body.slice(0, 6000) } }];"
+      }
+    },
+    {
+      "id": "23a9c376-b300-44e8-ac75-34d6efad2624",
+      "name": "Send via GitHub alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: $json.title, body: $json.body } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5d4bca8a-9756-4275-af1c-286fa4223774",
+      "name": "Write t2-weekly",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-weekly"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-weekly",
+            "verdict": "={{ $json.statusCode === 204 ? 'WEEKLY-OK' : 'WEEKLY-FAIL' }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ http: $json.statusCode, note: 'الموجز الأسبوعي أُرسل عبر قناة n8n-alert في GitHub (issue → بريد). قراءة فقط.' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "1cafc3ec-a24a-4824-8866-4653b54005a5",
+      "name": "Obsidian Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        260
+      ],
+      "parameters": {
+        "jsCode": "// يكتب الموجز الأسبوعي نفسه في خزنة Obsidian: vault/90-Logs/Reports/<التاريخ>-weekly-digest.md\nconst j = $input.first().json || {};\nconst d = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);\nconst body = String(j.body || '').replace(/\\*([^*\\n]+)\\*/g, '**$1**');\nconst content = '---\\ntype: weekly-digest\\ndate: ' + d + '\\nsource: n8n GwCYN3pbE6qaRKBV\\ntags: [tokyo503, digest]\\n---\\n\\n# موجز القناة الأسبوعي — ' + d + '\\n\\n' + body + '\\n';\nreturn [{ json: { path: 'vault/90-Logs/Reports/' + d + '-weekly-digest.md', content, message: '[n8n] weekly digest ' + d } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "3f19c60d-3567-4afa-8a91-a6c5f3c5d17a",
+      "name": "Write to Obsidian",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        260
+      ],
+      "parameters": {
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "PWF2ZN2NFt3e2DsJ"
+        },
+        "workflowInputs": {
+          "mappingMode": "passThrough",
+          "value": {}
+        },
+        "mode": "once"
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Weekly Mon 07:45": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Read ops_state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ops_state": {
+      "main": [
+        [
+          {
+            "node": "Compose Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compose Digest": {
+      "main": [
+        [
+          {
+            "node": "Send via GitHub alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Obsidian Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send via GitHub alert": {
+      "main": [
+        [
+          {
+            "node": "Write t2-weekly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obsidian Payload": {
+      "main": [
+        [
+          {
+            "node": "Write to Obsidian",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Mon 07:45": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "GwCYN3pbE6qaRKBV",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T01:40:26.297Z",
+      "updatedAt": "2026-09-22T01:40:26.297Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,225 @@
+{
+  "id": "ERVXJoHO4s296Lrk",
+  "name": "Content — Scheduler (Produced→Scheduled) [متقاعد]",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T19:49:45.098Z",
+  "updatedAt": "2026-10-01T07:37:09.000Z",
+  "isArchived": true,
+  "versionId": "cdff80d0-21bd-40ab-be7f-bdf9d905c91d",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "ed85b840-bc69-4969-a2d6-a190d0df77b7",
+      "name": "Daily 15:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 15,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0d7263f5-45dc-4329-83ef-5e6c5641552b",
+      "name": "Find Produced Slot",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "apph9fDzXbIki9FPk"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblXgWRSxkVYrdMHb"
+        },
+        "filterByFormula": "AND({Status}='Produced', {Title (SEO)}!='', OR({_lease_until}=BLANK(), IS_BEFORE({_lease_until}, NOW())))",
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "21d84a3c-57ea-47fe-aef1-f1f60d187fd5",
+      "name": "Re-read Record Version",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $json.id }}?returnFieldsByFieldId=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi"
+      }
+    },
+    {
+      "id": "ab257991-31d4-4766-8d83-fbd75b993c48",
+      "name": "Version Unchanged?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fields?.fldu34LaFcmkkDebt ?? 0 }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": "={{ $('Find Produced Slot').first().json._version ?? 0 }}"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "04c9a61a-1134-4546-b2ea-b0ff2a56d7d5",
+      "name": "Set Scheduled Tomorrow 18:00Z",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -80
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $('Find Produced Slot').first().json.id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fldgTIStDeq1rxYVO\": \"Scheduled\", \"fldGVVqG5dix7YxNE\": \"Scheduled\", \"fldaPSoug9t7V3VTS\": $now.plus({ days: 1 }).toFormat(\"yyyy-MM-dd\") + \"T18:00:00.000Z\", \"fld5rp9cRPH4WoVLU\": \"5644744\", \"fldSmrmLLUiaGxbhu\": \"unclaimed\", \"fldFo5DtPBhjwPO37\": $now.toISO(), \"fldZh9AF8M38uhGhH\": \"5644744:\" + $('Find Produced Slot').first().json['Slot ID'] + \":\" + $now.setZone(\"Asia/Riyadh\").toFormat(\"yyyy-MM-dd\"), \"fldu34LaFcmkkDebt\": ($json.fields?.fldu34LaFcmkkDebt ?? 0) + 1 } }) }}"
+      }
+    },
+    {
+      "id": "38c0875f-fb39-4cc3-a419-65720d45c278",
+      "name": "Sticky Note a0119640",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## سيناريو متقاعد — منقول للأرشفة\nهذا هو Content — Scheduler 5644744، وكان مُفكَّكاً ومعطّلاً في Make (isActive = false).\nوظيفته استُبدلت بـ «مخطّط النشر» 5809527 الذي يختار وقتاً بالذكاء الاصطناعي بدل 18:00Z ثابتاً.\nتفعيل هذا مع مخطّط النشر معاً يعني نظامين يكتبان Scheduled at لنفس السلوت.\nنُقل بناءً على طلبك — أبقِه معطّلاً ما لم يكن لديك سبب صريح.",
+        "color": 2
+      }
+    },
+    {
+      "id": "9dcb9042-d4bb-4733-8e4a-da252d2627d2",
+      "name": "Sticky Note 1e2824bb",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## الموعد ثابت 18:00Z\nهذا هو الفرق الجوهري عن مخطّط النشر:\nهنا كل سلوت يُجدول غداً الساعة 18:00 بتوقيت UTC — أي 21:00 بتوقيت الرياض — بلا استثناء.\nمخطّط النشر 5809527 يسأل Gemini عن أفضل وقت لكل مقطع.\nالقيمة مكتوبة بـ Z صراحةً كما في Make، فلا تتأثر بمنطقة النسخة.",
+        "color": 3
+      }
+    }
+  ],
+  "connections": {
+    "Daily 15:00": {
+      "main": [
+        [
+          {
+            "node": "Find Produced Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Produced Slot": {
+      "main": [
+        [
+          {
+            "node": "Re-read Record Version",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-read Record Version": {
+      "main": [
+        [
+          {
+            "node": "Version Unchanged?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Version Unchanged?": {
+      "main": [
+        [
+          {
+            "node": "Set Scheduled Tomorrow 18:00Z",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "ERVXJoHO4s296Lrk",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T19:49:45.100Z",
+      "updatedAt": "2026-09-10T19:49:45.100Z"
+    }
+  ],
+  "activeVersion": null
+}

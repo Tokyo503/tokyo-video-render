@@ -1,0 +1,227 @@
+{
+  "id": "yvfYDvyDDB9njfTe",
+  "name": "Ops — تثبيت نسخة workflows الاحتياطية (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T17:57:02.654Z",
+  "updatedAt": "2026-09-22T18:00:24.000Z",
+  "isArchived": true,
+  "versionId": "3645f68e-952b-40d6-9f0f-87e59790e229",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "1ad1fa92-dc2e-428e-b3d2-20ae16bda847",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "cfcf774f-5d08-46a3-9418-bd31c96266c2",
+      "name": "Build YAML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const yml = [\n'name: n8n-backup',\n'',\n'on:',\n'  schedule:',\n'    - cron: \\'0 0 * * 0\\'   # كل أحد 03:00 بتوقيت الرياض',\n'  workflow_dispatch: {}',\n'',\n'permissions:',\n'  contents: write',\n'',\n'jobs:',\n'  backup:',\n'    runs-on: ubuntu-latest',\n'    steps:',\n'      - uses: actions/checkout@v4',\n'',\n'      - name: Export all n8n workflows',\n'        env:',\n'          N8N_API_KEY: ${{ secrets.N8N_API_KEY }}',\n'        run: |',\n'          set -eo pipefail',\n'          mkdir -p backups/n8n',\n'          code=$(curl -sS -o /tmp/wf.json -w \"%{http_code}\" \\\\',\n'            -H \"X-N8N-API-KEY: $N8N_API_KEY\" \\\\',\n'            \"https://tokyo503.app.n8n.cloud/api/v1/workflows?limit=250\")',\n'          if [ \"$code\" != \"200\" ]; then echo \"n8n API returned $code\"; exit 1; fi',\n'          python3 - <<\\'PY\\'',\n'          import json, pathlib',\n'          data = json.load(open(\"/tmp/wf.json\"))',\n'          items = data.get(\"data\", data if isinstance(data, list) else [])',\n'          if not items:',\n'              raise SystemExit(\"no workflows returned — refusing to overwrite the backup\")',\n'          out = pathlib.Path(\"backups/n8n\")',\n'          for f in out.glob(\"*.json\"):',\n'              f.unlink()',\n'          for w in items:',\n'              name = \"\".join(c if c.isalnum() or c in \"-_\" else \"-\" for c in str(w.get(\"name\", \"\")))[:80]',\n'              path = out / f\"{w.get(\\'id\\')}-{name}.json\"',\n'              path.write_text(json.dumps(w, ensure_ascii=False, indent=2), encoding=\"utf-8\")',\n'          print(f\"exported {len(items)} workflows\")',\n'          PY',\n'',\n'      - name: Commit if changed',\n'        run: |',\n'          git config user.name \"n8n-backup\"',\n'          git config user.email \"actions@github.com\"',\n'          git add backups/n8n',\n'          if git diff --cached --quiet; then',\n'            echo \"no change\"',\n'          else',\n'            git commit -m \"n8n backup $(date -u +%Y-%m-%d)\"',\n'            git push',\n'          fi',\n''\n].join('\\n');\nreturn [{ json: { body: { message: 'ci: weekly n8n workflow backup', content: Buffer.from(yml, 'utf8').toString('base64'), branch: 'main' } } }];"
+      }
+    },
+    {
+      "id": "dc6b3fb9-eb3a-48e8-9dc7-7f7cdf2809ba",
+      "name": "Put n8n-backup.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/n8n-backup.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "36c76c58-ad51-43b7-a36f-a0410f7d33c8",
+      "name": "Run It Once",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/n8n-backup.yml/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"ref\":\"main\"}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "dae33760-d7fd-410f-acac-247e82b194cf",
+      "name": "Wait 60s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "amount": 60,
+        "unit": "seconds"
+      },
+      "webhookId": "b11e7c31-4415-4d7d-9a11-be235b21a20b"
+    },
+    {
+      "id": "3051b79c-62be-4d83-90e3-d527a85e4292",
+      "name": "Check Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/n8n-backup.yml/runs?per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Build YAML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build YAML": {
+      "main": [
+        [
+          {
+            "node": "Put n8n-backup.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put n8n-backup.yml": {
+      "main": [
+        [
+          {
+            "node": "Run It Once",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run It Once": {
+      "main": [
+        [
+          {
+            "node": "Wait 60s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 60s": {
+      "main": [
+        [
+          {
+            "node": "Check Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "yvfYDvyDDB9njfTe",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T17:57:02.656Z",
+      "updatedAt": "2026-09-22T17:57:02.656Z"
+    }
+  ],
+  "activeVersion": null
+}

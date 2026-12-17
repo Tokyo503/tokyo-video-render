@@ -1,0 +1,42 @@
+name: agent-render
+
+# Stage 3 of moving the fleet off n8n: the render dispatcher on Supabase
+# (ported from n8n vVfxMPJDQT4SfZBZ). Manual and dry by default until its picks
+# match n8n's 14:15 run; the schedule is added at cutover, with n8n's dispatcher off.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = print picks and payloads; claim and dispatch nothing"
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-render
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    permissions:
+      contents: write  # repository_dispatch → render.yml (same event n8n sends)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render dispatcher (Supabase)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          GAME_PROMO: ${{ vars.GAME_PROMO }}   # 2026-12-05: Oasis Falcon end card on Gaming renders; 0 rolls back
+          DRY_RUN: ${{ inputs.dry_run || '1' }}
+        run: python3 render_dispatch.py

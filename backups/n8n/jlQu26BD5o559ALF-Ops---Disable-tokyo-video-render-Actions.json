@@ -1,0 +1,239 @@
+{
+  "id": "jlQu26BD5o559ALF",
+  "name": "Ops — Disable tokyo-video-render Actions",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T23:00:18.722Z",
+  "updatedAt": "2026-09-23T00:01:27.000Z",
+  "isArchived": true,
+  "versionId": "c573d913-68ed-4fb8-9220-ccef5d5cd46c",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "06c1cfbb-b080-48a0-ae4b-28663b8f84f8",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "5200225c-2f26-4499-a442-2e985bce2fd1",
+      "name": "List Workflows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "9a314a21-b908-4a5b-a142-4c0aa9573eee",
+      "name": "Workflows To Restore",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// RESTORE to pre-2026-09-23 state: render.yml is dispatched by the LIVE n8n render agent (vVfxMPJDQT4SfZBZ)\nconst restore = [\n  { id: 316324234, name: 'render' },\n  { id: 320087095, name: 'Tarib' },\n  { id: 341640622, name: 'Arabize Pipeline' },\n];\nreturn restore.map(w => ({ json: w }));"
+      }
+    },
+    {
+      "id": "4a8c1bb4-4b35-452a-a4ca-b3a32505a690",
+      "name": "Enable Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/{{ $json.id }}/enable",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "e9fe85fc-d5d3-418c-a17b-28d1c5f62450",
+      "name": "Verify States",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows?per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "5f32a8b1-fa85-4a99-93a1-5d8289b1dbf4",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const wfs = ($input.first().json.workflows || []);\nreturn [{ json: { total: wfs.length, states: wfs.map(w => w.name + ' (' + w.path + '): ' + w.state) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "List Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Workflows": {
+      "main": [
+        [
+          {
+            "node": "Workflows To Restore",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify States": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enable Workflow": {
+      "main": [
+        [
+          {
+            "node": "Verify States",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflows To Restore": {
+      "main": [
+        [
+          {
+            "node": "Enable Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "jlQu26BD5o559ALF",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T23:00:18.723Z",
+      "updatedAt": "2026-09-22T23:00:18.723Z"
+    }
+  ],
+  "activeVersion": null
+}

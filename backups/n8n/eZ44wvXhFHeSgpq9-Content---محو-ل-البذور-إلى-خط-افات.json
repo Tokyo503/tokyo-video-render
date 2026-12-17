@@ -1,0 +1,580 @@
+{
+  "id": "eZ44wvXhFHeSgpq9",
+  "name": "Content — محوّل البذور إلى خطّافات",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T23:16:29.749Z",
+  "updatedAt": "2026-10-01T07:35:45.000Z",
+  "isArchived": true,
+  "versionId": "4d16968a-eb0b-4b75-84d9-b988d9b05c0a",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "7f4942ba-4973-4361-a4fc-32cbde43eb1e",
+      "name": "Wed + Sat 08:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 8 * * 3,6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2f526029-518d-43e2-bcb7-140ba0ed7045",
+      "name": "Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const MAX_CONVERT = 15; // 2026-09-23 (الدور 14، البند 3): كان 10 — البذارات الثلاثة + التدوير تنتج حتى 18 في الدورة.\n// 2026-09-22: لا تنتهي بذرة الأنمي بالعمر — تنتهي حين يقول AniList إن الموسم انتهى فعلاً (FINISHED/CANCELLED). شبكة أمان وحيدة: 180 يوماً.\nconst SAFETY_DAYS = 180;\n// 2026-09-23 بوابة منع التكرار: البذرة تُقارن بكل ما حُوّل قبل، لا بالبذور الحالية فقط.\nconst WIN = { anime: 30, game: 60 };\nconst RECENT_DAYS = 60, RECENT_N = 12;\nconst t = (v) => String(v == null ? '' : v);\nconst SEED = 'بذرة آلية — تحتاج مراجعة';\nconst now = Date.now();\n// العمر من تاريخ slot_id لا من createdAt: سلوتات Airtable المستوردة كلها createdAt = 2026-09-18 (يوم الاستيراد).\nconst tsOf = (r) => {\n  const m = t(r.slot_id).match(/^(\\d{4})-(\\d{2})(?:-(\\d{2}))?/);\n  if (m) return new Date(m[1] + '-' + m[2] + '-' + (m[3] || '01') + 'T00:00:00Z').getTime();\n  const c = r.createdAt ? new Date(t(r.createdAt)).getTime() : NaN;\n  return isNaN(c) ? 0 : c;\n};\nconst ageOf = (r) => { const ts = tsOf(r); return ts ? (now - ts) / 86400000 : 9999; };\nconst keyOf = (txt) => {\n  const a = txt.match(/anilist\\.co\\/anime\\/(\\d+)/);\n  if (a) return 'anime:' + a[1];\n  const g = txt.match(/(?:PS5|Steam):\\s*(.+?)\\s+—/);\n  if (g) return 'game:' + g[1].toLowerCase().trim();\n  return '';\n};\n\nconst all = $('Read Slots Store').all().map(i => i.json || {});\nconst src = all.filter(r => r\n  && t(r.slot_id).trim() !== ''\n  && t(r.slot_id).indexOf('probe-') !== 0\n  && t(r.status) === 'Idea'\n  && t(r.hook).indexOf(SEED) !== -1);\nif (!src.length) { return [{ json: { empty: true } }]; }\n\n// ذاكرة ما سبق: كل سلوت خطّافه ليس بذرة. المذكّرة الأصلية محفوظة في production_brief.\nconst prior = new Map();\nconst recentByPillar = {};\nall.forEach(r => {\n  const sid = t(r.slot_id), h = t(r.hook);\n  if (!sid || sid.indexOf('probe-') === 0 || !h.trim() || h.indexOf('بذرة آلية') !== -1) return;\n  const age = ageOf(r);\n  const k = keyOf(t(r.production_brief)) || keyOf(h);\n  if (k) {\n    const lim = k.indexOf('anime:') === 0 ? WIN.anime : WIN.game;\n    const p = prior.get(k);\n    if (age <= lim && (!p || age < p.age)) prior.set(k, { slot: sid, age: Math.round(age) });\n  }\n  const line = h.split('\\n')[0].trim();\n  if (age <= RECENT_DAYS && line.charAt(0) !== '[' && line.length >= 20 && line.length <= 200) {\n    const pl = t(r.pillar);\n    (recentByPillar[pl] = recentByPillar[pl] || []).push({ h: line, ts: tsOf(r) });\n  }\n});\nconst recentText = {};\nObject.keys(recentByPillar).forEach(pl => {\n  recentText[pl] = recentByPillar[pl].sort((x, y) => y.ts - x.ts).slice(0, RECENT_N).map(x => '- ' + x.h).join('\\n');\n});\n\nconst finished = new Set();\nlet anilistOk = false;\ntry {\n  const r = $('AniList Status').first().json;\n  const media = (r.body && r.body.data && r.body.data.Page && r.body.data.Page.media) || [];\n  if (r.statusCode === 200) { anilistOk = true; }\n  media.forEach(m => { if (['FINISHED', 'CANCELLED'].indexOf(String(m.status || '')) !== -1) finished.add(String(m.id)); });\n} catch (e) { anilistOk = false; }\n\nconst rows = src.map(r => {\n  const memo = t(r.hook);\n  const core = memo.split('——')[0].trim();\n  const a = memo.match(/anilist\\.co\\/anime\\/(\\d+)/);\n  const key = keyOf(memo) || ('slot:' + t(r.slot_id));\n  return {\n    empty: false,\n    slotId: t(r.slot_id),\n    createdTime: t(r.createdAt),\n    ts: tsOf(r),\n    ageDays: Math.round(ageOf(r)),\n    isAiringNews: !!a,\n    anilistId: a ? a[1] : '',\n    pillar: t(r.pillar),\n    brief: t(r.production_brief),\n    hasBrief: t(r.production_brief).trim() !== '',\n    memo: memo, core: core, key: key,\n    recentHooks: recentText[t(r.pillar)] || ''\n  };\n});\n// newest first, so the kept copy of a duplicate is the most recent one\nrows.sort((x, y) => (y.ts - x.ts) || String(y.createdTime).localeCompare(String(x.createdTime)));\nconst seen = new Set();\nconst uniques = [], dups = [], stale = [], priorDups = [];\nfor (const r of rows) {\n  if (seen.has(r.key)) { dups.push(r); continue; }\n  seen.add(r.key);\n  if (prior.has(r.key)) { const p = prior.get(r.key); priorDups.push(Object.assign(r, { priorSlot: p.slot, priorAge: p.age })); continue; }\n  if (r.isAiringNews && (finished.has(r.anilistId) || r.ageDays > SAFETY_DAYS)) { stale.push(r); } else { uniques.push(r); }\n}\nconst rank = { Gaming: 0, Gardening: 1, Anime: 2 };\nuniques.sort((x, y) => (rank[x.pillar] === undefined ? 3 : rank[x.pillar]) - (rank[y.pillar] === undefined ? 3 : rank[y.pillar]));\nconst out = [];\nuniques.forEach((r, i) => out.push({ json: Object.assign(r, { action: i < MAX_CONVERT ? 'convert' : 'later', anilistOk: anilistOk }) }));\ndups.forEach(r => out.push({ json: Object.assign(r, { action: 'dup', anilistOk: anilistOk }) }));\npriorDups.forEach(r => out.push({ json: Object.assign(r, { action: 'prior', anilistOk: anilistOk }) }));\nstale.forEach(r => out.push({ json: Object.assign(r, { action: 'stale', anilistOk: anilistOk }) }));\nreturn out;"
+      }
+    },
+    {
+      "id": "c8044c56-4a0f-4bed-9971-dc76e0673bc6",
+      "name": "Has Seeds?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "32763dd6-75e5-4127-9f9c-18c27a0315db",
+      "name": "Only Convert",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.action }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "convert"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "ee3dc7e1-3db5-4a71-84d4-a3a28b0b14a9",
+      "name": "Gemini Hook Writer",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "content": "=أنت محرر خطّافات لقناة عربية قصيرة اسمها Tokyo، جمهورها ١٦-٣٥ في السعودية والخليج.\n\nهذه مذكّرة إنتاج آلية، لا خطّاف:\n{{ $json.core }}\n\nالمحور: {{ $json.pillar }}\n{{ $json.recentHooks ? '\\nخطّافات استخدمتها القناة مؤخراً في نفس المحور — لا تكرر زاويتها ولا صياغتها ولا فكرتها المركزية:\\n' + $json.recentHooks + '\\n' : '' }}\nاكتب خطّافاً واحداً فقط: جملة واحدة باللهجة الخليجية البيضاء، من ٨ إلى ١٦ كلمة، تصلح أن تكون أول جملة في فيديو قصير.\n\nقواعد إلزامية:\n- الجملة هي الادّعاء نفسه: فعل أمر أو حقيقة صادمة منجزة، لا تمهيد ولا سؤال ولا وصف.\n- ممنوع أن تبدأ بـ: لعبة · أنمي · مسلسل · تخيل · هل تعلم · عمرك سألت · في هذا الفيديو · اليوم بنتكلم.\n- ممنوع عبارة «بتقدم لك» أو «تقدم لك تجربة».\n- ابنها على زاوية محددة من المذكّرة (آلية لعب، قرار صعب، مفارقة في القصة أو الفكرة).\n- ممنوع ذكر رقم حلقة أو تاريخ عرض أو سعر أو اسم استوديو — الخطّاف يجب أن يبقى صالحاً بعد شهر.\n- اسم اللعبة أو الأنمي مسموح مرة واحدة، وليس في أول الجملة.\n- بلا علامات تنصيص ولا رموز تعبيرية ولا نجوم ولا شرح.\n\nإن لم تستطع صياغة زاوية أصلية من المذكّرة لا تشبه الخطّافات السابقة، أخرج الكلمة NONE وحدها.",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0.9
+        }
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "658f9fa0-0691-4fee-bc91-5db27996174f",
+      "name": "Build Batches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const plan = $('Plan').all().map(i => i.json);\nconst converts = plan.filter(p => p.action === 'convert');\nconst outs = $input.all().map(i => i.json || {});\nconst updates = [];\nconst report = { converted: [], failed: [], weak: [], duplicates: [], prior: [], stale: [], later: plan.filter(p => p.action === 'later').length };\n// descriptive openers that break the claim-first rule\nconst WEAK = /^(لعبة|أنمي|مسلسل)\\s|بتقدم لك|تقدم لك تجربة|^(تخيل|هل تعلم|عمرك سألت|في هذا الفيديو|اليوم بنتكلم)/;\nconverts.forEach((p, k) => {\n  let txt = '';\n  try { txt = String(outs[k].content.parts[0].text || ''); } catch (e) { txt = ''; }\n  txt = txt.split('\\n').map(s => s.trim()).filter(Boolean)[0] || '';\n  txt = txt.replace(/^[\"'«»“”*\\s]+|[\"'«»“”*\\s.]+$/g, '');\n  const shapeOk = txt && txt !== 'NONE' && txt.length > 25 && txt.length <= 160 && txt.indexOf('بذرة') === -1;\n  const weak = shapeOk && WEAK.test(txt);\n  if (shapeOk && !weak) {\n    updates.push({ slotId: p.slotId, hook: txt, brief: p.hasBrief ? p.brief : p.core });\n    report.converted.push({ slot: p.slotId, hook: txt });\n  } else if (weak) {\n    report.weak.push({ slot: p.slotId, hook: txt });\n  } else {\n    updates.push({ slotId: p.slotId, hook: p.memo.replace('تحتاج مراجعة', 'تعذّر التحويل'), brief: p.brief });\n    report.failed.push(p.slotId);\n  }\n});\nplan.filter(p => p.action === 'dup').forEach(p => {\n  updates.push({ slotId: p.slotId, hook: p.memo.replace('تحتاج مراجعة', 'مكررة، لا تُحوّل'), brief: p.brief });\n  report.duplicates.push(p.slotId);\n});\n// 2026-09-23: مكررة لموضوع حُوّل قبل — تبقى مرئية مع رقم السلوت الأصلي.\nplan.filter(p => p.action === 'prior').forEach(p => {\n  updates.push({ slotId: p.slotId, hook: p.memo.replace('تحتاج مراجعة', 'مكررة — سبق تناولها في ' + p.priorSlot + '، لا تُحوّل'), brief: p.brief });\n  report.prior.push({ slot: p.slotId, same_as: p.priorSlot, days_ago: p.priorAge });\n});\nplan.filter(p => p.action === 'stale').forEach(p => {\n  updates.push({ slotId: p.slotId, hook: p.memo.replace('تحتاج مراجعة', 'منتهية، لا تُحوّل'), brief: p.brief });\n  report.stale.push(p.slotId);\n});\nif (!updates.length) { return [{ json: { skip: true, report: report } }]; }\nreturn updates.map(u => ({ json: Object.assign({ skip: false, report: report }, u) }));"
+      }
+    },
+    {
+      "id": "e26876ba-a1b5-4597-8e8c-15c4be65239d",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Build Batches').first().json.report;\nlet anilistOk = true; try { anilistOk = $('Plan').first().json.anilistOk !== false; } catch (e) {}\nconst verdict = (r.converted.length === 0 && (r.failed.length + r.weak.length) > 0) ? 'SEEDHOOKS-DEGRADED' : 'SEEDHOOKS-OK';\nconst prior = r.prior || [];\nreturn [{ json: { verdict, payload: JSON.stringify({ converted: r.converted.length, weak_retry_next_run: r.weak, failed: r.failed, duplicates: r.duplicates.length, prior_duplicates: prior.length, prior_sample: prior.slice(0, 5), finished_seasons: r.stale.length, waiting_next_run: r.later, anilist_reachable: anilistOk, sample: r.converted.slice(0, 3), note: 'يعمل الأربعاء والسبت. البذرة المكررة لموضوع حُوّل خلال 30 يوماً (أنمي) أو 60 (ألعاب) تُعلّم ولا تُحوّل. Gemini يرى آخر 12 خطّافاً من نفس المحور.' }) } }];"
+      }
+    },
+    {
+      "id": "955eb5ed-9290-4b22-8eec-97c761b0e82e",
+      "name": "Write t2-seedhooks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-seedhooks"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-seedhooks",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "b26db8ce-4e96-4f94-b982-a8f30377a3a7",
+      "name": "Write t2-seedhooks (none)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-seedhooks"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-seedhooks",
+            "verdict": "SEEDHOOKS-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "{\"converted\":0,\"pending_seeds\":0}"
+          }
+        }
+      }
+    },
+    {
+      "id": "d35b8816-ccc8-4e26-ac17-9e61511041c9",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "c3f28b6e-d40f-4669-bfaf-6ff847bc5d4b",
+      "name": "Has Updates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.skip }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "278c3b15-01ab-4a07-a18e-e4f1f5c4ca31",
+      "name": "Write Seed Hook",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        -120
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "hook": "={{ $json.hook }}",
+            "production_brief": "={{ $json.brief }}",
+            "slot_id": "={{ $json.slotId }}",
+            "updated_by": "n8n:seed-hooks"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "1fdb578d-9f6c-4cb8-b633-9a77c5310fc2",
+      "name": "Collect AniList IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// يجمع معرّفات AniList من مذكّرات بذور الأنمي (حالة Idea والخطّاف بذرة آلية) لسؤال AniList عن حالة الموسم بنداء واحد.\nconst SEED = 'بذرة آلية — تحتاج مراجعة';\nconst t = (v) => String(v == null ? '' : v);\nconst ids = new Set();\n$input.all().map(i => i.json || {}).forEach(r => {\n  if (t(r.status) !== 'Idea' || t(r.hook).indexOf(SEED) === -1) return;\n  const m = t(r.hook).match(/anilist\\.co\\/anime\\/(\\d+)/);\n  if (m) ids.add(Number(m[1]));\n});\nreturn [{ json: { ids: Array.from(ids).slice(0, 50) } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "e5495986-f951-4b90-97e5-d236d082f80a",
+      "name": "AniList Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "jsonBody": "={{ JSON.stringify({ query: 'query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) { id status endDate { year month day } } } }', variables: { ids: $json.ids } }) }}",
+        "method": "POST",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 20000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://graphql.anilist.co"
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Plan": {
+      "main": [
+        [
+          {
+            "node": "Has Seeds?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Seeds?": {
+      "main": [
+        [
+          {
+            "node": "Only Convert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-seedhooks (none)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only Convert": {
+      "main": [
+        [
+          {
+            "node": "Gemini Hook Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Hook Writer": {
+      "main": [
+        [
+          {
+            "node": "Build Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "Write t2-seedhooks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Batches": {
+      "main": [
+        [
+          {
+            "node": "Has Updates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Updates?": {
+      "main": [
+        [
+          {
+            "node": "Write Seed Hook",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Seed Hook": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wed + Sat 08:30": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Collect AniList IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect AniList IDs": {
+      "main": [
+        [
+          {
+            "node": "AniList Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AniList Status": {
+      "main": [
+        [
+          {
+            "node": "Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Sat 08:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Wed + Sat 08:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "eZ44wvXhFHeSgpq9",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T23:16:29.751Z",
+      "updatedAt": "2026-09-16T23:16:29.751Z"
+    }
+  ],
+  "activeVersion": null
+}

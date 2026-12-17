@@ -1,0 +1,176 @@
+{
+  "id": "6pJPSCd9WfBG7eml",
+  "name": "Ops — سرعة النطق المقاسة لكل صوت",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:27:33.266Z",
+  "updatedAt": "2026-10-01T07:35:55.000Z",
+  "isArchived": true,
+  "versionId": "b5787ce4-4e7d-48b1-a9e7-f9dcda9f4bfb",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "91193b33-fabd-44bb-9f98-9137e655019b",
+      "name": "Daily 16:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 16 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b71927f0-8cff-49b9-bee3-5e75a5bae810",
+      "name": "Read Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "70095c56-8d7c-4f11-9a7d-84793c368f91",
+      "name": "Words Per Second",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الدور 19، البند 2: سرعة النطق المقاسة لكل صوت = كلمات المنطوق ÷ (المدة النهائية − 1.5 ثانية تلاشٍ). يكتب voice-pace ليقرأه كاتب المنطوق ويستهدف 18 ثانية.\nconst t = v => String(v == null ? '' : v).trim();\nconst rows = $input.all().map(i => i.json || {}).filter(r => Number(r.duration_sec) > 5 && t(r.narration).length > 20 && t(r.voice));\nconst by = {};\nrows.forEach(r => { const v = t(r.voice); const words = t(r.narration).split(/\\s+/).filter(Boolean).length; const secs = Number(r.duration_sec) - 1.5; if (secs <= 0) return; (by[v] = by[v] || []).push(words / secs); });\nconst pace = {};\nObject.keys(by).forEach(v => { const a = by[v].sort((x, y) => x - y); const med = a[Math.floor(a.length / 2)]; pace[v] = { wps: Math.round(med * 100) / 100, n: a.length, target_words_18s: Math.round(med * 16.5) }; });\nconst TARGET = 18;\nconst verdict = rows.length ? 'PACE-OK' : 'PACE-NODATA-OK';\nreturn [{ json: { verdict, payload: JSON.stringify({ target_sec: TARGET, samples: rows.length, pace, note: rows.length ? 'target_words_18s = الكلمات التي تعطي 18 ثانية بهذا الصوت (بعد خصم التلاشي). يقرؤه كاتب المنطوق عندما تتوفر 5 عيّنات لكل صوت' : 'لا مدد مسجّلة بعد — تبدأ من رندر 2026-09-24 14:15' }) } }];"
+      }
+    },
+    {
+      "id": "8a8c98b3-803a-4ca6-afa1-958f8a4192d8",
+      "name": "Write voice-pace",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "voice-pace"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "voice-pace",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "no",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 16:00": {
+      "main": [
+        [
+          {
+            "node": "Read Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots": {
+      "main": [
+        [
+          {
+            "node": "Words Per Second",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Words Per Second": {
+      "main": [
+        [
+          {
+            "node": "Write voice-pace",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily 16:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "6pJPSCd9WfBG7eml",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:27:33.268Z",
+      "updatedAt": "2026-09-24T03:27:33.268Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,1600 @@
+{
+  "id": "BdkhnzBKl1x0D94a",
+  "name": "Ops — مزامنة Supabase الدائمة",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-18T02:50:01.719Z",
+  "updatedAt": "2026-10-01T09:06:22.492Z",
+  "isArchived": false,
+  "versionId": "e9cae4e7-5d3a-4148-b0d7-780460d7a544",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "b6d4a3cc-3453-46ca-ad7c-e900d6fdc98b",
+      "name": "Daily 23:20",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        80
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "50 */2 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9ef8c63a-a243-47aa-93ca-6f117e4ed288",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a4b02ee7-9182-43bd-a903-e504949953f8",
+      "name": "Read Supabase State",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        80
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slots?select=*&limit=5000",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "9a87fb5e-c5e8-46fc-aeb9-c139e2055e75",
+      "name": "Build Sync",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = (v) => String(v == null ? '' : v).trim();\nconst t = (v) => { const x = s(v); return x === '' ? null : x; };\nconst nn = (v) => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);\n\nconst rows = $('Read All Slots').all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '' && s(r.slot_id).indexOf('probe-') !== 0);\n\nconst remote = {};\nconst remoteCols = new Set();\nfor (const it of $input.all()) {\n  const r = it.json || {};\n  Object.keys(r).forEach(k => remoteCols.add(k));\n  if (r && s(r.slot_id) !== '') { remote[r.slot_id] = r; }\n}\n\n// 2026-09-25 — المرحلة 2 من استبدال n8n: مزامنة ثنائية بالنسخة.\n// صف كتبه وكيل GitHub في Supabase (updated_by يبدأ بـ gh:) برقم نسخة أعلى من n8n يُسحب إلى n8n، ولا يُدفع فوقه.\n// كل ما عداه يُدفع من n8n إلى Supabase كما كان.\nconst PULL_FIELDS = ['status', 'hook', 'script', 'caption', 'title_seo', 'hashtags', 'cta', 'format', 'updated_by', 'narration'];\n// 2026-09-25 — المرحلة 3ب (المرسِل ونتيجة الرندر على GitHub):\n// حقول الرندر تُسحب من Supabase فقط حين كتبها المرسِل أو الرندر على GitHub (updated_by يبدأ بـ gh:render)، وإلا تبقى قيمة n8n.\n// وفي سحب الرندر تبقى نصوص n8n كما هي — من Supabase تُؤخذ الحالة وحقول الرندر فقط.\nconst RENDER_FIELDS = ['video_url', 'render_id', 'render_submitted_at', 'lease_until', 'owner', 'caption_mode', 'visuals_mode', 'rerender_count', 'scheduled_at'];\n// 2026-09-25 — المرحلة 4 (الناشر على GitHub): حقول النشر تُسحب من Supabase فقط حين كتبها الناشر (updated_by يبدأ بـ gh:publish)،\n// ومعها الحالة وowner؛ النصوص وحقول الرندر تبقى قيم n8n. في أي سحب آخر تُكتب قيم n8n نفسها فلا يتغير شيء.\nconst PUBLISH_FIELDS = ['published_url', 'youtube_video_id', 'published_at', 'publish_attempts'];\nconst pubVal = (src, k) => k === 'publish_attempts' ? Number((src || {})[k] || 0) : val((src || {})[k]);\n// قاعدة «لا يرجع الفيديو لحالة أقدم»: سحب يُنزل سلوتاً له فيديو (Produced فما فوق) أو منشوراً إلى مرحلة أقدم يُرفض،\n// إلا إعادة الرندر المقصودة (gh:render:rerender-degraded) لسلوت غير منشور. المرفوض يبقى على حال n8n ويُرفع برقم النسخة الأعلى،\n// فتتوحّد النسختان ولا يتكرر الرفض. الإرجاع المقصود من n8n نفسه (فكّ التعليق، الإرجاع) يُدفع كالمعتاد ولا تمسّه القاعدة.\n// 2026-09-26 — المرحلة 5: ومثلها إرجاع تدقيق الخطّاف والسكربت (gh:scriptmatch:hook) لسلوت غير منشور — سكربته عن غير موضوع خطّافه\n// فيرجع Idea فارغاً، ومعه تُسحب حقول الرندر من Supabase (الفيديو والحجز ممسوحان) حتى لا يبقى فيديو مرفوض في n8n.\nconst RANK = { Idea: 0, Scripted: 1, Quarantined: 1, Approved: 2, Produced: 3, Scheduled: 4, Published: 5 };\nconst rank = st => (Object.prototype.hasOwnProperty.call(RANK, s(st)) ? RANK[s(st)] : null);\nconst val = v => (v == null || v === '') ? null : v;\nconst keepN8nText = (p, r) => {\n  PULL_FIELDS.forEach(k => { if (k !== 'status' && k !== 'updated_by') p[k] = r[k] == null ? '' : r[k]; });\n  p.narration_for = r.narration_for == null ? '' : r.narration_for;\n  p.narration_rules = r.narration_rules == null ? '' : r.narration_rules;\n  p.narration_retries = r.narration_retries == null ? 0 : r.narration_retries;\n};\nconst pull = [];\nconst pushRows = [];\nconst kept = [];\nconst override = {};\nfor (const r of rows) {\n  const rem = remote[r.slot_id];\n  if (!(rem && Number(rem.version || 0) > Number(r.version || 0) && s(rem.updated_by).indexOf('gh:') === 0)) { pushRows.push(r); continue; }\n  const by = s(rem.updated_by);\n  const renderPull = by.indexOf('gh:render') === 0 && by !== 'gh:render:skip';\n  const publishPull = by.indexOf('gh:publish') === 0;\n  const resetPull = by === 'gh:scriptmatch:hook';\n  const rr = rank(rem.status), lr = rank(r.status);\n  const regress = rr !== null && lr !== null && rr < lr;\n  const published = s(r.status) === 'Published' || s(r.published_url) !== '';\n  const blocked = regress && (published || (s(r.video_url) !== '' && lr >= RANK.Produced && by !== 'gh:render:rerender-degraded' && !resetPull));\n  const p = { slot_id: r.slot_id, version: Number(rem.version || 0) };\n  if (blocked) {\n    p.status = r.status == null ? '' : r.status;\n    p.updated_by = r.updated_by == null ? '' : r.updated_by;\n    keepN8nText(p, r);\n    RENDER_FIELDS.forEach(k => { p[k] = val(r[k]); });\n    p.render_id = val(r.render_id) || val(rem.render_id);\n    p.render_submitted_at = val(r.render_submitted_at) || val(rem.render_submitted_at);\n    p.rerender_count = Math.max(Number(r.rerender_count || 0), Number(rem.rerender_count || 0));\n    PUBLISH_FIELDS.forEach(k => { p[k] = pubVal(r, k); });\n    kept.push({ slot: r.slot_id, n8n: s(r.status), github: s(rem.status) + ' (' + by + ')' });\n    override[r.slot_id] = p;\n    pull.push(p);\n    pushRows.push(r);\n    continue;\n  }\n  if (renderPull) {\n    p.status = rem.status == null ? '' : rem.status;\n    p.updated_by = by;\n    keepN8nText(p, r);\n    RENDER_FIELDS.forEach(k => { p[k] = val(rem[k]); });\n  } else if (publishPull) {\n    p.status = rem.status == null ? '' : rem.status;\n    p.updated_by = by;\n    keepN8nText(p, r);\n    RENDER_FIELDS.forEach(k => { p[k] = val(r[k]); });\n    p.owner = val(rem.owner);\n  } else {\n    PULL_FIELDS.forEach(k => { p[k] = rem[k] == null ? '' : rem[k]; });\n    // Supabase ليس فيه narration_for: بصمة التعليق تُحسب هنا بنفس دالة n8n (طول السكربت + أول 40 حرفاً)، فيعتمده المعتمِد والرندر.\n    const nar = s(p.narration);\n    p.narration_for = nar ? (s(rem.script).length + ':' + s(rem.script).slice(0, 40)) : '';\n    p.narration_rules = nar ? ('narr-v1' + (s(r.pillar) === 'Anime' ? ',anime-opening-7w' : '')) : '';\n    p.narration_retries = 0;\n    RENDER_FIELDS.forEach(k => { p[k] = val(resetPull ? rem[k] : r[k]); });\n  }\n  PUBLISH_FIELDS.forEach(k => { p[k] = pubVal(publishPull ? rem : r, k); });\n  pull.push(p);\n}\n\n// المقاييس تُرسَل فقط للأعمدة الموجودة فعلاً في Supabase — عمود غير موجود يُسقط الـupsert كله.\nconst EXTRA = {\n  views: r => nn(r.views), comments: r => nn(r.comments),\n  tiktok_views: r => nn(r.tiktok_views), tiktok_avg_watch: r => nn(r.tiktok_avg_watch), tiktok_hold3: r => nn(r.tiktok_hold3),\n  yt_avg_view_pct: r => nn(r.yt_avg_view_pct), yt_avg_view_sec: r => nn(r.yt_avg_view_sec),\n  fb_views: r => nn(r.fb_views), fb_likes: r => nn(r.fb_likes),\n  caption_mode: r => t(r.caption_mode), visuals_mode: r => t(r.visuals_mode),\n  rerender_count: r => nn(r.rerender_count),\n  // سلوت Scripted تعليقه لنسخة سكربت أقدم يُرسل فارغاً — فكل تعليق في Supabase صالح (لا عمود بصمة هناك).\n  // البصمة تُقارن كما خُزّنت بلا trim: إن كان الحرف الأربعون مسافة فالبصمة تنتهي بمسافة (علّة n8n القديمة 2026-09-25).\n  narration: r => (s(r.status) !== 'Scripted' || String(r.narration_for == null ? '' : r.narration_for) === (s(r.script).length + ':' + s(r.script).slice(0, 40))) ? t(r.narration) : null\n};\nconst extraCols = Object.keys(EXTRA).filter(k => remoteCols.has(k));\n\nfunction toRow(r0) {\n  // المرفوض (kept): يُرفع بحال n8n لكن برقم النسخة الأعلى وبمعرّف الرندر ووقت إطلاقه وعدّاد إعادة الرندر المدموجة\n  const ov = override[r0.slot_id];\n  const r = ov ? Object.assign({}, r0, { version: ov.version, render_id: ov.render_id, render_submitted_at: ov.render_submitted_at, rerender_count: ov.rerender_count }) : r0;\n  const o = {\n    slot_id: r.slot_id, airtable_id: t(r.airtable_id), status: t(r.status), pillar: t(r.pillar), platform: t(r.platform), format: t(r.format),\n    hook: t(r.hook), script: t(r.script), caption: t(r.caption), title_seo: t(r.title_seo), hashtags: t(r.hashtags), cta: t(r.cta),\n    thumbnail_concept: t(r.thumbnail_concept), onscreen_text: t(r.onscreen_text), production_brief: t(r.production_brief),\n    video_url: t(r.video_url), published_url: t(r.published_url), tiktok_url: t(r.tiktok_url), fb_url: t(r.fb_url), youtube_video_id: t(r.youtube_video_id),\n    render_id: t(r.render_id), render_submitted_at: t(r.render_submitted_at), scheduled_at: t(r.scheduled_at), published_at: t(r.published_at), lease_until: t(r.lease_until),\n    publish_attempts: Number(r.publish_attempts || 0), owner: t(r.owner), updated_by: t(r.updated_by), version: Number(r.version || 0), month: t(r.month),\n    synced_at: new Date().toISOString()\n  };\n  extraCols.forEach(k => { o[k] = EXTRA[k](r); });\n  return o;\n}\n\nconst upserts = pushRows.map(toRow);\nconst history = [];\nfor (const r of pushRows) {\n  const rem = remote[r.slot_id];\n  const ov = override[r.slot_id];\n  const v = ov ? ov.version : Number(r.version || 0);\n  if (!rem || Number(rem.version || 0) !== v || s(rem.status) !== s(r.status)) {\n    history.push({ slot_id: r.slot_id, status: t(r.status), changed_by: t(r.updated_by), note: 'v' + v + (ov ? ' kept-n8n (github ' + s(rem.status) + ' refused: would move the video back)' : '') });\n  }\n}\n\nreturn [{ json: { upserts: upserts, history: history, pull: pull, pulled: pull.length, pulled_ids: pull.map(p => p.slot_id), kept: kept, total: upserts.length, changed: history.length, metric_cols: extraCols, metric_cols_missing: Object.keys(EXTRA).filter(k => !remoteCols.has(k)) } }];\n"
+      }
+    },
+    {
+      "id": "89a5f341-c661-46e6-afa3-a4e8206ca98f",
+      "name": "Upsert Slots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slots",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.upserts) }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "5eef3386-7e1d-4840-b1a6-8e9f0c004895",
+      "name": "Anything Changed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Build Sync').first().json.changed }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 0
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "f5a83947-25a3-4068-b8ca-ad6af3ba871b",
+      "name": "Append History",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slot_history",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "return=minimal"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Build Sync').first().json.history) }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "5fe9ee35-2046-4c36-a114-7ffa78427f68",
+      "name": "Write t2-supabase",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-supabase"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-supabase",
+            "verdict": "SUPA-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ synced: $('Build Sync').first().json.total, changed: $('Build Sync').first().json.changed, pulled_from_github: $('Build Sync').first().json.pulled, pulled_ids: $('Build Sync').first().json.pulled_ids, kept_n8n: $('Build Sync').first().json.kept, metric_cols: $('Build Sync').first().json.metric_cols, metric_cols_missing: $('Build Sync').first().json.metric_cols_missing, note: 'مزامنة ثنائية بالنسخة: ما كتبه وكيل GitHub (gh:) بنسخة أعلى يُسحب إلى n8n، والباقي يُرفع إلى Supabase. kept_n8n = سحب رُفض لأنه يرجّع فيديو لمرحلة أقدم (بقي حال n8n). metric_cols_missing = أعمدة مقاييس لم تُضف بعد' }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f0f7a013-089e-417e-84cb-970d96b8cbcc",
+      "name": "Write t2-supabase (fail)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        460
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ status: $json.statusCode || ($json.error && $json.error.httpCode) || null, message: String($json.message || ($json.error && $json.error.message) || '').slice(0, 300), note: 'المخزن الدائم ما استلم المزامنة — الأسطول يشتغل عادي ويُعاد الرفع بكرة' }) }}",
+            "state_key": "t2-supabase",
+            "verdict": "SUPA-FAIL"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-supabase"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "1134219a-6688-4932-80ef-8a8284f151d4",
+      "name": "Alert Supabase Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1560,
+        460
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '⚠️ مزامنة Supabase فشلت', body: 'المخزن الدائم ما استلم مزامنة اليوم.\\n' + String($json.payload || '').slice(0, 800) + '\\n\\nالنشر والإنتاج ما يتأثرون — مخزن التشغيل في n8n.' } }) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "64067281-fecc-442f-8dcb-4b0609cebb01",
+      "name": "Anything To Pull?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        -220
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.pulled }}",
+              "operator": {
+                "operation": "gt",
+                "type": "number"
+              },
+              "rightValue": 0
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "91d5a82d-907f-42ff-a8fb-f1683178c78e",
+      "name": "Explode Pull",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "// صفوف كتبها وكيل GitHub في Supabase بنسخة أعلى — تُكتب في جدول slots بـ n8n.\nreturn ($('Build Sync').first().json.pull || []).map(p => ({ json: p }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "54c9c8c7-85fa-4182-8d99-c7d17fd0d95d",
+      "name": "Pull Into n8n",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        -220
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "caption": "={{ $json.caption }}",
+            "caption_mode": "={{ $json.caption_mode }}",
+            "cta": "={{ $json.cta }}",
+            "dirty": true,
+            "format": "={{ $json.format }}",
+            "hashtags": "={{ $json.hashtags }}",
+            "hook": "={{ $json.hook }}",
+            "lease_until": "={{ $json.lease_until }}",
+            "narration": "={{ $json.narration }}",
+            "narration_for": "={{ $json.narration_for }}",
+            "narration_retries": "={{ $json.narration_retries }}",
+            "narration_rules": "={{ $json.narration_rules }}",
+            "owner": "={{ $json.owner }}",
+            "render_id": "={{ $json.render_id }}",
+            "render_submitted_at": "={{ $json.render_submitted_at }}",
+            "rerender_count": "={{ $json.rerender_count }}",
+            "scheduled_at": "={{ $json.scheduled_at }}",
+            "script": "={{ $json.script }}",
+            "slot_id": "={{ $json.slot_id }}",
+            "status": "={{ $json.status }}",
+            "title_seo": "={{ $json.title_seo }}",
+            "updated_by": "={{ $json.updated_by }}",
+            "version": "={{ $json.version }}",
+            "video_url": "={{ $json.video_url }}",
+            "visuals_mode": "={{ $json.visuals_mode }}",
+            "published_url": "={{ $json.published_url }}",
+            "youtube_video_id": "={{ $json.youtube_video_id }}",
+            "published_at": "={{ $json.published_at }}",
+            "publish_attempts": "={{ $json.publish_attempts }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "d889e000-202b-4e8e-91cb-82cedbaedde1",
+      "name": "Agent Heartbeats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        -220
+      ],
+      "parameters": {
+        "jsCode": "// نبضة منفصلة لكل وكيل GitHub حسب ما سُحب فعلاً — سحب تعليقات صوتية لا يُحيي نبضة الكاتب.\nconst b = $('Build Sync').first().json;\nconst pull = (b.pull || []).filter(p => String(p.updated_by || '').indexOf('gh:') === 0);\nconst by = pfx => pull.filter(p => String(p.updated_by || '').indexOf(pfx) === 0);\nconst out = [];\nconst w = by('gh:writer');\nif (w.length) out.push({ state_key: 't2-writer', verdict: 'WRITER-OK', payload: JSON.stringify({ source: 'github-actions agent-writer (المرحلة 2)', store: 'supabase → n8n:slots', pulled: w.map(p => p.slot_id), scripted: w.filter(p => p.status === 'Scripted').map(p => p.slot_id), note: 'الكاتب على GitHub يومياً 00:15، والمزامنة تسحب ما كتبه. فشله يصل ببريد فشل GitHub.' }) });\nconst n = by('gh:narrator');\nif (n.length) out.push({ state_key: 't2-narrator', verdict: 'NARRATOR-OK', payload: JSON.stringify({ source: 'github-actions narrator.py (المرحلة 2)', written: n.filter(p => p.updated_by === 'gh:narrator').map(p => p.slot_id), back_to_writer: n.filter(p => p.updated_by === 'gh:narrator:back-to-writer').map(p => p.slot_id), note: 'التعليق الصوتي يُكتب على GitHub بعد الكاتب، والبصمة تُحسب عند السحب.' }) });\n// المعتمِد: نفس شكل t2-approver الذي كتبه n8n، مبني من الحالة المسحوبة فعلاً — فحارس التحقق من الكتابة يطابقه مع slots.\nconst a = by('gh:approver');\nif (a.length) {\n  const dupOf = h => { const m = String(h || '').match(/\\((\\d{4}-\\d{2}[^)]*)\\)/); return m ? m[1] : ''; };\n  const decisions = a.map(p => {\n    if (p.updated_by === 'gh:approver') return { slot: p.slot_id, risk: 'none', dup_of: '', reason: 'gh:approver' };\n    if (p.updated_by === 'gh:approver:risk') return { slot: p.slot_id, risk: 'high', dup_of: '', reason: 'gh:approver:risk' };\n    return { slot: p.slot_id, risk: 'none', dup_of: dupOf(p.hook), reason: 'gh:approver:duplicate-recycle' };\n  });\n  out.push({ state_key: 't2-approver', verdict: 'APPROVER-RAN', payload: JSON.stringify({ source: 'github-actions approver.py (المرحلة 2)', approved: decisions.filter(d => d.risk === 'none' && !d.dup_of).length, quarantined: decisions.filter(d => d.risk === 'high').length, duplicates: decisions.filter(d => d.dup_of).map(d => ({ slot: d.slot, dup_of: d.dup_of })), unjudged: [], rule: 'فشل الفرز يعني حجراً لا اعتماداً — الغموض لا يمرّ', decisions: decisions }) });\n}\n// المرحلة 3ب: سجل دفعة الرندر اليومية (t2-narration) كان يكتبه مرسِل n8n. الآن يكتبه مرسِل GitHub ملاحظةً لكل سلوت\n// في slot_history (changed_by = gh:dispatch)، وهنا تتحول لنفس المفتاح وبنفس الشكل، فلا يفقد قارئ الحرّاس ولا حارس الصوت شيئاً.\nlet notes = [];\ntry { notes = $('Read Dispatch Notes').all().map(i => i.json || {}).filter(x => x && x.slot_id); } catch (e) { notes = []; }\nif (notes.length) {\n  const batch = notes.map(x => {\n    let o = {};\n    try { o = JSON.parse(x.note || '{}'); } catch (e) { o = {}; }\n    return { slot: x.slot_id, pillar: o.pillar || '', voice: o.voice || '', voice_arm: o.voice_arm || 'off', narration_source: o.narration_source || '', narration_len: Number(o.narration_len || 0), rerender: !!o.rerender, caption_style: o.caption_style || 'vars-default', fired: !!o.fired, error: o.error || (o.skip ? 'SKIP — رجع للكاتب' : (o.valid === false ? 'تعليق قصير أو إعلاني أو فارغ' : 'الحجز سبقه تعديل')) };\n  });\n  const fired = batch.filter(x => x.fired);\n  out.push({ state_key: 't2-narration', verdict: fired.length ? 'NARRATION-OK' : 'NARRATION-FAIL', payload: JSON.stringify({ source: 'github-actions dispatcher.py (المرحلة 3)', batch: fired.map(x => ({ slot: x.slot, pillar: x.pillar, voice: x.voice, voice_arm: x.voice_arm, narration_source: x.narration_source, narration_len: x.narration_len, rerender: x.rerender, caption_style: x.caption_style })), not_fired: batch.filter(x => !x.fired).map(x => ({ slot: x.slot, pillar: x.pillar, error: x.error })), voice_ab: batch.some(x => x.voice_arm !== 'off'), note: 'دفعة الرندر اليومية من مرسِل GitHub. narration_source=approved يعني المنطوق هو المعتمَد؛ render-fallback = تعليق احتياطي. voice_arm=edge = صوت Edge السعودي' }) });\n}\n// المرحلة 4: ناشر GitHub يكتب ملاحظة تشغيل واحدة (changed_by = gh:publish). تتحول هنا إلى نفس المفاتيح التي كان يكتبها ناشر n8n\n// (t2-facebook-send / t2-tiktok-send / publish-fail-* / t2-yt-pending / publish-rule)، فلا يفقد الحرّاس ولا مخطّط النشر شيئاً. الأحدث يغلب.\nlet pubNotes = [];\ntry { pubNotes = $('Read Publish Notes').all().map(i => i.json || {}).filter(x => x && x.slot_id); } catch (e) { pubNotes = []; }\nconst pk = {};\npubNotes.forEach(x => {\n  let o = {};\n  try { o = JSON.parse(x.note || '{}'); } catch (e) { o = {}; }\n  const slot = x.slot_id;\n  const base = { airtable: slot, source: 'github-actions publisher.py (المرحلة 4)' };\n  if (o.fb === 'FB-QUEUED' || o.fb === 'FB-FAIL') pk['t2-facebook-send'] = { verdict: o.fb, payload: Object.assign({ gemini: 'publish-fb', github: 'stage=fb-send' }, base) };\n  if (o.tt === 'TT-QUEUED' || o.tt === 'TT-FAIL') pk['t2-tiktok-send'] = { verdict: o.tt, payload: Object.assign({ gemini: 'publish-tt', github: 'stage=tt-send' }, base) };\n  if (o.yt === 'YT-OK') pk['publish-fail-upload'] = { verdict: 'UPLOAD-CLEAR', payload: { note: 'آخر نشر ليوتيوب نجح (ناشر GitHub)', slot: slot } };\n  if (o.yt === 'FAIL' && o.stage === 'youtube') pk['publish-fail-upload'] = { verdict: 'FAIL', payload: Object.assign({ gemini: 'publish', github: 'stage=upload', attempt: o.attempt || null }, base) };\n  if (o.yt === 'FAIL' && (o.stage === 'download' || o.stage === 'release')) pk['publish-fail-download'] = { verdict: 'FAIL', payload: Object.assign({ gemini: 'publish', github: 'stage=' + o.stage, attempt: o.attempt || null }, base) };\n  if (o.yt === 'BAD-TAG') pk['publish-fail-tag'] = { verdict: 'FAIL', payload: Object.assign({ gemini: 'publish', github: 'stage=tag' }, base) };\n  if (o.yt === 'YT-PENDING') pk['t2-yt-pending'] = { verdict: 'YT-PENDING', payload: { slot: slot, request_id: o.request_id || '', note: 'رفع يوتيوب عبر Upload-Post ما زال جارياً بعد 3 دقائق. السلوت محجوز بـ pending ويحلّه ناشر GitHub في تشغيله التالي.' } };\n  if (o.rule) pk['publish-rule'] = { verdict: 'RULE-PUBLISHED', payload: { rule: o.rule, queue_depth: o.queue_depth, not_yet_due: o.not_yet_due, fresh_depth: o.fresh_depth, legacy_depth: o.legacy_depth, layer_this_run: o.layer, held_degraded: o.held_degraded || [], source: 'الناشر agents/publisher.py على GitHub — عقده هو نفس كائن RULE الذي يفرز به' } };\n});\nObject.keys(pk).forEach(k => out.push({ state_key: k, verdict: pk[k].verdict, payload: JSON.stringify(pk[k].payload) }));\nreturn out.map(j => ({ json: j }));\n",
+        "mode": "runOnceForAllItems"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "59bdfe4f-ed02-403c-845b-eb1e5aab7ada",
+      "name": "Write Agent Heartbeat",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1792,
+        -220
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}",
+            "state_key": "={{ $json.state_key }}",
+            "verdict": "={{ $json.verdict }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "={{ $json.state_key }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "c112b435-e590-4c9a-9b7a-70511c645c29",
+      "name": "Read Dispatch Notes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1456,
+        -360
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "url": "=https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slot_history?changed_by=eq.gh:dispatch&changed_at=gte.{{ $now.minus({ hours: 2 }).toUTC().toISO() }}&order=changed_at.asc&select=slot_id,note,changed_at"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "المرحلة 3ب: ملاحظات مرسِل GitHub (gh:dispatch) لآخر ساعتين — تتحول إلى t2-narration في Agent Heartbeats",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "42196e9f-7b8c-401d-9cd6-21ff8eb2e4b9",
+      "name": "Read Publish Notes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1456,
+        -520
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "url": "=https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slot_history?changed_by=eq.gh:publish&changed_at=gte.{{ $now.minus({ hours: 2 }).toUTC().toISO() }}&order=changed_at.asc&select=slot_id,note,changed_at"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "المرحلة 4: ملاحظات ناشر GitHub (gh:publish) لآخر ساعتين — تتحول إلى مفاتيح ناشر n8n القديمة في Agent Heartbeats",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "cf259dfa-ac0c-4a5c-9e93-b0651ff345da",
+      "name": "New GitHub Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        320
+      ],
+      "parameters": {
+        "jsCode": "// المرحلة 5: صف أنشأه وكيل GitHub في Supabase ولا وجود له في n8n (مدخل Obsidian gh:inbox، التدوير gh:recycle-old، إعادة الرندر gh:rerender-old، البذّارات)\n// يُسحب كاملاً إلى slots، وإلا ما يراه الحرّاس ولا الـ callback. الشرط: updated_by يبدأ بـ gh: والحالة ليست Blocked\n// (المحجوب الذي حُذف من n8n عمداً يبقى أرشيفاً في Supabase ولا يُعاد). أي صف آخر ناقص في n8n يُترك.\n// 2026-09-30: ومعه حقول الرندر — نسخة -RR تُرندر عادة قبل أول مزامنة، وإدخالها بلا فيديو كان يمسح فيديوها في Supabase.\nconst s = v => String(v == null ? '' : v).trim();\nconst nv = v => (v == null || String(v).trim() === '') ? null : v;\nconst local = new Set($('Read All Slots').all().map(i => s((i.json || {}).slot_id)).filter(Boolean));\nconst out = [];\nfor (const it of $('Read Supabase State').all()) {\n  const r = it.json || {};\n  const id = s(r.slot_id);\n  if (!id || local.has(id) || id.indexOf('probe-') === 0) continue;\n  const by = s(r.updated_by);\n  if (by.indexOf('gh:') !== 0 || s(r.status) === 'Blocked') continue;\n  const nar = s(r.narration);\n  out.push({ json: {\n    slot_id: id, status: s(r.status) || 'Idea', pillar: s(r.pillar), platform: s(r.platform), format: s(r.format) || 'short',\n    hook: s(r.hook), script: s(r.script), caption: s(r.caption), title_seo: s(r.title_seo), hashtags: s(r.hashtags), cta: s(r.cta),\n    production_brief: s(r.production_brief), month: s(r.month), owner: s(r.owner) || 'unclaimed', updated_by: by,\n    version: Number(r.version || 1), narration: nar,\n    narration_for: nar ? (s(r.script).length + ':' + s(r.script).slice(0, 40)) : '',\n    narration_rules: nar ? ('narr-v1' + (s(r.pillar) === 'Anime' ? ',anime-opening-7w' : '')) : '',\n    narration_retries: 0,\n    video_url: nv(r.video_url), render_id: nv(r.render_id), render_submitted_at: nv(r.render_submitted_at),\n    caption_mode: nv(r.caption_mode), visuals_mode: nv(r.visuals_mode), scheduled_at: nv(r.scheduled_at) } });\n}\nreturn out;\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "c35754a0-0279-4978-a768-06269a7341e8",
+      "name": "Insert Into n8n",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        320
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "caption": "={{ $json.caption }}",
+            "cta": "={{ $json.cta }}",
+            "dirty": true,
+            "format": "={{ $json.format }}",
+            "hashtags": "={{ $json.hashtags }}",
+            "hook": "={{ $json.hook }}",
+            "month": "={{ $json.month }}",
+            "narration": "={{ $json.narration }}",
+            "narration_for": "={{ $json.narration_for }}",
+            "narration_retries": "={{ $json.narration_retries }}",
+            "narration_rules": "={{ $json.narration_rules }}",
+            "needs_text_backfill": false,
+            "owner": "={{ $json.owner }}",
+            "pillar": "={{ $json.pillar }}",
+            "platform": "={{ $json.platform }}",
+            "production_brief": "={{ $json.production_brief }}",
+            "script": "={{ $json.script }}",
+            "slot_id": "={{ $json.slot_id }}",
+            "status": "={{ $json.status }}",
+            "title_seo": "={{ $json.title_seo }}",
+            "updated_by": "={{ $json.updated_by }}",
+            "version": "={{ $json.version }}",
+            "video_url": "={{ $json.video_url }}",
+            "render_id": "={{ $json.render_id }}",
+            "render_submitted_at": "={{ $json.render_submitted_at }}",
+            "caption_mode": "={{ $json.caption_mode }}",
+            "visuals_mode": "={{ $json.visuals_mode }}",
+            "scheduled_at": "={{ $json.scheduled_at }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "b39fa4fa-ce76-466e-a4d3-9fa8ee83633e",
+      "name": "Read Vault Runs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        640
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/agent-vault.yml/runs?per_page=30"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      },
+      "notes": "المرحلة 5: تشغيلات agent-vault.yml على GitHub — تتحول إلى نبضتي obsidian-inbox وobsidian-notes اللتين يعدّهما قارئ الحرّاس",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "cbdbc9d8-5158-4346-82a8-8b9a16e9535b",
+      "name": "Vault Heartbeats",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        640
+      ],
+      "parameters": {
+        "jsCode": "// المرحلة 5: مدخل Obsidian وملاحظات الفيديوهات صارا على GitHub (agent-vault.yml). آخر تشغيل ناجح حقيقي (لا تجربة جافة)\n// يُكتب كنبضة بنفس المفتاحين القديمين. إن توقف GitHub لا تُكتب النبضة، فيقدم المفتاح وينبّه قارئ الحرّاس بعد 30 ساعة.\nconst r = $input.first().json || {};\nconst runs = Array.isArray(r.workflow_runs) ? r.workflow_runs : [];\nconst ok = runs.filter(x => x && x.conclusion === 'success');\nconst last = kind => ok.find(x => String(x.display_title || '') === 'vault-' + kind);\nconst hrs = x => (Date.now() - Date.parse(x.updated_at || x.created_at)) / 3600000;\nconst out = [];\nconst inb = last('inbox');\nif (inb && hrs(inb) < 6) out.push({ state_key: 'obsidian-inbox', verdict: 'INBOX-OK', payload: JSON.stringify({ source: 'github-actions agent-vault.yml (المرحلة 5)', last_run: inb.updated_at, run: inb.html_url, note: 'مدخل Obsidian على GitHub كل ساعتين: ملاحظات 00-Inbox بـ type: idea تصير سلوتات Idea في Supabase وتُسحب إلى n8n بالمزامنة' }) });\nconst nts = [last('notes'), last('refresh')].filter(Boolean).sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];\nif (nts && hrs(nts) < 26) out.push({ state_key: 'obsidian-notes', verdict: 'NOTES-OK', payload: JSON.stringify({ source: 'github-actions agent-vault.yml (المرحلة 5)', last_run: nts.updated_at, run: nts.html_url, note: 'ملاحظات الفيديوهات تُكتب من GitHub يومياً 23:35، وتحديث القياسات الأحد 04:05' }) });\nreturn out.map(j => ({ json: j }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "84adcf68-2437-43db-a2ff-8399128eb3e7",
+      "name": "Write Vault Heartbeat",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        640
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "needs_action": "no",
+            "payload": "={{ $json.payload }}",
+            "state_key": "={{ $json.state_key }}",
+            "verdict": "={{ $json.verdict }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "={{ $json.state_key }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "bfd70a4c-c41d-4608-810a-8c220e2fbac0",
+      "name": "Read ops_state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        960
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "587b15df-329a-4405-b9d7-cc3561cd02c1",
+      "name": "Build State Snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        960
+      ],
+      "parameters": {
+        "jsCode": "// المرحلة 5: ops_state كاملاً إلى Supabase Storage (الحاوية الخاصة ops-state، الملف _all.json) كل مزامنة — يقرؤه وكلاء GitHub عبر agents/state.py.\n// نسخة ناقصة (أقل من 10 مفاتيح) لا تُرفع فوق السليمة؛ عمر النسخة (generated_at) يفحصه القارئ على GitHub.\n// ومعه slots-extra.json: الصوت الفعلي ومدة الفيديو وبصمة المنطوق تعيش في slots بـ n8n فقط (لا أعمدة لها في Supabase) — يقرؤها المتعلّم والموجز على GitHub.\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && String(r.state_key || '').trim());\nconst keys = {};\nrows.forEach(r => { keys[String(r.state_key).trim()] = { verdict: r.verdict == null ? '' : r.verdict, needs_action: r.needs_action == null ? '' : r.needs_action, checked_at: r.checked_at == null ? '' : r.checked_at, payload: r.payload == null ? '' : r.payload }; });\nconst n = Object.keys(keys).length;\nif (n < 10) return [];\nconst extra = {};\n$('Read All Slots').all().forEach(i => {\n  const r = i.json || {};\n  const id = String(r.slot_id || '').trim();\n  if (!id) return;\n  const v = String(r.voice == null ? '' : r.voice).trim();\n  const d = (r.duration_sec == null || r.duration_sec === '' || isNaN(Number(r.duration_sec))) ? null : Number(r.duration_sec);\n  const nf = r.narration_for == null ? '' : String(r.narration_for); // بلا trim: البصمة قد تنتهي بمسافة\n  if (v || d != null || nf) extra[id] = { voice: v || null, duration_sec: d, narration_for: nf || null };\n});\nconst now = new Date().toISOString();\nreturn [{ json: { count: n, body: JSON.stringify({ source: 'n8n ops_state (ALoKnXrmbEWNFhOW)', generated_at: now, count: n, keys }), extra_body: JSON.stringify({ source: 'n8n slots (voice, duration_sec, narration_for)', generated_at: now, count: Object.keys(extra).length, slots: extra }) } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "53cd880d-43ab-4bb7-9141-42f0a4897073",
+      "name": "Ensure State Bucket",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        960
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "{\"id\":\"ops-state\",\"name\":\"ops-state\",\"public\":false}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/bucket"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "إنشاء الحاوية الخاصة ops-state إن لم توجد (409 = موجودة، يُتجاهل)",
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "8afcd541-190a-43ce-899d-195d9138ce11",
+      "name": "Upload State Snapshot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        960
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-upsert",
+              "value": "true"
+            },
+            {
+              "name": "cache-control",
+              "value": "max-age=0"
+            }
+          ]
+        },
+        "jsonBody": "={{ $('Build State Snapshot').first().json.body }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/ops-state/_all.json"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "48cd896e-640a-4a0c-ab34-cea4004e3b8e",
+      "name": "Upload Slot Extras",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        960
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-upsert",
+              "value": "true"
+            },
+            {
+              "name": "cache-control",
+              "value": "max-age=0"
+            }
+          ]
+        },
+        "jsonBody": "={{ $('Build State Snapshot').first().json.extra_body }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/ops-state/slots-extra.json"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8c75cc42-b97f-422b-aa33-4d6867bceeda",
+      "name": "List GitHub State",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        960
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "jsonBody": "{\"prefix\":\"from-gh\",\"limit\":1000,\"offset\":0}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/list/ops-state"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "المرحلة 5: مفاتيح ops_state التي يكتبها وكلاء GitHub (from-gh/<key>.json) — تُسحب إلى ops_state في n8n إن كانت أحدث",
+      "executeOnce": true
+    },
+    {
+      "id": "c5bc914f-5ce2-4600-9d91-ac35cc0ca3a2",
+      "name": "Download GitHub State",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        960
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "url": "={{ 'https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/ops-state/from-gh/' + $json.name }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "97430af9-b8f6-4650-8e2e-7053f0d0158f",
+      "name": "Merge GitHub State",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        960
+      ],
+      "parameters": {
+        "jsCode": "// مفتاح كتبه وكيل GitHub (writer يبدأ بـ gh:) ووقته أحدث مما في n8n → يُكتب في ops_state بوقته هو، فلا يُسحب مرة ثانية.\n// مثال: learn-latest من المتعلّم على GitHub — البذّارات في n8n تبقى تقرؤه من ops_state كما كانت.\nconst s = v => String(v == null ? '' : v).trim();\nconst cur = {};\n$('Read ops_state').all().forEach(i => { const r = i.json || {}; if (s(r.state_key)) cur[s(r.state_key)] = r; });\nconst out = [];\nfor (const it of $input.all()) {\n  const v = it.json || {};\n  const k = s(v.state_key);\n  if (!k || !/^[A-Za-z0-9._-]+$/.test(k) || s(v.writer).indexOf('gh:') !== 0 || !s(v.checked_at)) continue;\n  if (cur[k] && s(cur[k].checked_at) >= s(v.checked_at)) continue;\n  out.push({ json: { state_key: k, verdict: s(v.verdict), needs_action: s(v.needs_action) || 'no', checked_at: s(v.checked_at), payload: typeof v.payload === 'string' ? v.payload : JSON.stringify(v.payload || {}) } });\n}\nreturn out;",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "9f8e1f36-be07-4ba4-82fd-581b6a4bb3ca",
+      "name": "Write GitHub State",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2688,
+        960
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $json.checked_at }}",
+            "needs_action": "={{ $json.needs_action }}",
+            "payload": "={{ $json.payload }}",
+            "state_key": "={{ $json.state_key }}",
+            "verdict": "={{ $json.verdict }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "={{ $json.state_key }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "7ca63cef-936e-479e-b08e-36375b5f4db2",
+      "name": "Apply Ownership",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        200
+      ],
+      "parameters": {
+        "jsCode": "// المرحلة 5 (ملكية الحقول):\n// (1) حقول يملكها GitHub دائماً: روابط تيك توك/فيسبوك ومقاييسهما ومذكّرة الإنتاج. الدفع لا يكتب فوقها والسحب ينسخها حين تختلف.\n//     2026-09-27: ومعها مقاييس يوتيوب (views, comments) — مستوردها صار JOB=ytmetrics على GitHub عبر Upload-Post وأُطفئ 52VyGJMOrcmQaEaQ.\n//     2026-10-01 (الدور 23 #8): ومعها احتفاظ يوتيوب (yt_avg_view_pct, yt_avg_view_sec) — صار agent-youtube.yml على GitHub وأُطفئ 0BIyCBrFeR3RUt4H.\n// (2) حقول إضافية تُسحب مع الصف حين يكتبه وكيل GitHub بنسخة أعلى (تكمّل PULL_FIELDS في Build Sync):\n//     مفهوم المصغرة، النص على الشاشة، موعد النشر، المالك — حتى لا يرجع الدفع التالي بقيم n8n القديمة.\n// (3) 2026-09-30 — الدفع لا يمسح فيديو موجوداً في Supabase: نسخة -RR ينشئها وكيل GitHub الساعة 13:00 ويرندرها المرسِل 14:15\n//     قبل أول مزامنة، فكانت تدخل n8n بلا فيديو (الإدخال ينسخ النصوص فقط) ويمسح الدفع التالي فيديوها في Supabase، ثم يعيد\n//     المرسِل رندرها وهي Scheduled فيرفض render.yml تسجيل النتيجة (2026-08-13-1631-TT-2-RR يوم 09-29).\n//     الإفراغ المقصود للفيديو يكتبه وكلاء GitHub في Supabase نفسه (فيبقى البعيد فارغاً ولا تنطبق القاعدة).\nconst b = $input.first().json || {};\nconst s = v => v == null ? '' : String(v);\nconst OWNED = ['tiktok_url', 'fb_url', 'tiktok_views', 'tiktok_avg_watch', 'tiktok_hold3', 'fb_views', 'fb_likes', 'production_brief', 'views', 'comments', 'yt_avg_view_pct', 'yt_avg_view_sec'];\nconst EXTRA = ['thumbnail_concept', 'onscreen_text', 'scheduled_at', 'owner'];\nconst HEAL = ['video_url', 'render_id', 'render_submitted_at', 'caption_mode', 'visuals_mode'];\nconst has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);\nconst remote = {};\n$('Read Supabase State').all().forEach(i => { const r = i.json || {}; if (r.slot_id) remote[String(r.slot_id)] = r; });\nconst lostVideo = (loc, rem) => !s(loc.video_url).trim() && has(rem, 'video_url') && s(rem.video_url).trim() !== '';\nconst healedPush = [];\nconst upserts = (b.upserts || []).map(o => {\n  const rem = remote[o.slot_id];\n  if (!rem) return o;\n  const x = Object.assign({}, o);\n  OWNED.forEach(k => { if (has(rem, k) && rem[k] != null) x[k] = rem[k]; });\n  if (lostVideo(x, rem)) {\n    HEAL.forEach(k => { if (has(rem, k) && rem[k] != null && !s(x[k]).trim()) x[k] = rem[k]; });\n    healedPush.push(o.slot_id);\n  }\n  return x;\n});\nconst owned = [];\nconst heal = [];\nlet extraPulled = 0;\n$('Read All Slots').all().forEach(i => {\n  const r = i.json || {};\n  const id = String(r.slot_id || '');\n  const rem = remote[id];\n  if (!id || !rem) return;\n  if (lostVideo(r, rem)) {\n    const h = { slot_id: id };\n    HEAL.forEach(k => { h[k] = (has(rem, k) && rem[k] != null) ? rem[k] : (r[k] == null ? null : r[k]); });\n    heal.push(h);\n  }\n  const ghNewer = s(rem.updated_by).indexOf('gh:') === 0 && Number(rem.version || 0) > Number(r.version || 0);\n  const diff = OWNED.filter(k => has(rem, k) && rem[k] != null && s(rem[k]) !== s(r[k]));\n  const extraDiff = ghNewer ? EXTRA.filter(k => has(rem, k) && s(rem[k]) !== s(r[k])) : [];\n  if (!diff.length && !extraDiff.length) return;\n  if (extraDiff.length) extraPulled++;\n  const p = { slot_id: id, _diff: diff.concat(extraDiff).join(',') };\n  OWNED.forEach(k => { p[k] = (has(rem, k) && rem[k] != null) ? rem[k] : (r[k] == null ? null : r[k]); });\n  EXTRA.forEach(k => { p[k] = (ghNewer && has(rem, k)) ? (rem[k] == null ? null : rem[k]) : (r[k] == null ? null : r[k]); });\n  owned.push(p);\n});\nreturn [{ json: Object.assign({}, b, { upserts: upserts, owned_pull: owned, owned_pulled: owned.length, extra_pulled: extraPulled, heal_pull: heal, healed_video: heal.map(h => h.slot_id), healed_push: healedPush }) }];\n",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "aa8ebc88-1234-4a14-a229-13049fd6bbee",
+      "name": "Explode Owned",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        480
+      ],
+      "parameters": {
+        "jsCode": "// الحقول التي يملكها GitHub واختلفت عن n8n — تُكتب في slots بـ n8n دون مسّ version أو updated_by.\nreturn ($input.first().json.owned_pull || []).map(p => ({ json: p }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "43819b5d-8b39-4040-95fb-a70d3557d431",
+      "name": "Pull Owned Into n8n",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1232,
+        480
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "comments": "={{ $json.comments }}",
+            "fb_likes": "={{ $json.fb_likes }}",
+            "fb_url": "={{ $json.fb_url }}",
+            "fb_views": "={{ $json.fb_views }}",
+            "onscreen_text": "={{ $json.onscreen_text }}",
+            "owner": "={{ $json.owner }}",
+            "production_brief": "={{ $json.production_brief }}",
+            "scheduled_at": "={{ $json.scheduled_at }}",
+            "slot_id": "={{ $json.slot_id }}",
+            "thumbnail_concept": "={{ $json.thumbnail_concept }}",
+            "tiktok_avg_watch": "={{ $json.tiktok_avg_watch }}",
+            "tiktok_hold3": "={{ $json.tiktok_hold3 }}",
+            "tiktok_url": "={{ $json.tiktok_url }}",
+            "tiktok_views": "={{ $json.tiktok_views }}",
+            "views": "={{ $json.views }}",
+            "yt_avg_view_pct": "={{ $json.yt_avg_view_pct }}",
+            "yt_avg_view_sec": "={{ $json.yt_avg_view_sec }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "89f3b7c5-8c79-493e-89be-e77ea385c586",
+      "name": "Read Render Meta",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1008,
+        680
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slot_history?select=slot_id,note,changed_at&changed_by=eq.gh:render:result&order=changed_at.desc&limit=300"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "id": "68341691-09e0-4e12-8758-6037acf9d67e",
+      "name": "Render Meta To n8n",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        680
+      ],
+      "parameters": {
+        "jsCode": "// المرحلة 5: الصوت الفعلي ومدة الفيديو يسجّلهما render.yml في slot_history (gh:render:result) لأن Supabase بلا عمودين لهما.\n// هنا يُنسخان إلى slots في n8n بنفس تحويل ردّ الرندر (edge:ar-SA-XNeural → edge-ar-SA-XNeural، gemini:X → X، المدة بمنزلة عشرية)\n// فيراهما حارس الصوت ومرآة slots-extra.json التي يقرؤها وكلاء GitHub — تمهيداً لإطفاء ردّ الرندر.\nconst s = v => v == null ? '' : String(v).trim();\nconst local = {};\n$('Read All Slots').all().forEach(i => { const r = i.json || {}; if (r.slot_id) local[s(r.slot_id)] = r; });\nconst seen = new Set();\nconst out = [];\nfor (const it of $input.all()) {\n  const h = it.json || {};\n  const id = s(h.slot_id);\n  if (!id || seen.has(id) || !local[id]) continue;\n  seen.add(id);\n  let m = {};\n  try { m = JSON.parse(h.note || '{}') || {}; } catch (e) { continue; }\n  const raw = s(m.voice);\n  let voice = '';\n  if (/^edge:ar-[A-Z]{2}-[A-Za-z]{2,30}Neural$/.test(raw)) voice = 'edge-' + raw.slice(5);\n  else if (/^(gemini|google):[A-Za-z0-9-]{2,40}$/.test(raw)) voice = raw.split(':')[1];\n  const d = Number(m.duration_sec);\n  const dur = (d > 0 && d < 600) ? Math.round(d * 10) / 10 : null;\n  const r = local[id];\n  const nv = voice || (r.voice == null ? null : r.voice);\n  const nd = dur != null ? dur : (r.duration_sec == null ? null : r.duration_sec);\n  if (s(nv) === s(r.voice) && s(nd) === s(r.duration_sec)) continue;\n  out.push({ json: { slot_id: id, voice: nv, duration_sec: nd } });\n}\nreturn out;",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "85e9e62c-abf9-44c7-95fd-7a1b55907c19",
+      "name": "Pull Render Meta Into n8n",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1456,
+        680
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "duration_sec": "={{ $json.duration_sec }}",
+            "slot_id": "={{ $json.slot_id }}",
+            "voice": "={{ $json.voice }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "4da47815-bcca-4bdf-81c2-bd6afb5597d9",
+      "name": "Explode Heal",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1008,
+        840
+      ],
+      "parameters": {
+        "jsCode": "// 2026-09-30: سلوتات فيديوها في Supabase وفارغ في n8n — يُعاد الفيديو وحقول الرندر إلى n8n دون مسّ version أو updated_by.\nreturn ($input.first().json.heal_pull || []).map(p => ({ json: p }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "8d882ae3-6f9d-4a34-9f05-5237184f2311",
+      "name": "Heal Video Into n8n",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1232,
+        840
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "caption_mode": "={{ $json.caption_mode }}",
+            "render_id": "={{ $json.render_id }}",
+            "render_submitted_at": "={{ $json.render_submitted_at }}",
+            "slot_id": "={{ $json.slot_id }}",
+            "video_url": "={{ $json.video_url }}",
+            "visuals_mode": "={{ $json.visuals_mode }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Daily 23:20": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Read Supabase State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Supabase State": {
+      "main": [
+        [
+          {
+            "node": "Build Sync",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-supabase (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Sync": {
+      "main": [
+        [
+          {
+            "node": "Anything To Pull?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "New GitHub Rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Vault Runs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read ops_state",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Apply Ownership",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Slots": {
+      "main": [
+        [
+          {
+            "node": "Anything Changed?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-supabase (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything Changed?": {
+      "main": [
+        [
+          {
+            "node": "Append History",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append History": {
+      "main": [
+        [
+          {
+            "node": "Write t2-supabase",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-supabase (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-supabase (fail)": {
+      "main": [
+        [
+          {
+            "node": "Alert Supabase Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything To Pull?": {
+      "main": [
+        [
+          {
+            "node": "Explode Pull",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Pull": {
+      "main": [
+        [
+          {
+            "node": "Pull Into n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent Heartbeats": {
+      "main": [
+        [
+          {
+            "node": "Write Agent Heartbeat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pull Into n8n": {
+      "main": [
+        [
+          {
+            "node": "Read Dispatch Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Dispatch Notes": {
+      "main": [
+        [
+          {
+            "node": "Read Publish Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Publish Notes": {
+      "main": [
+        [
+          {
+            "node": "Agent Heartbeats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New GitHub Rows": {
+      "main": [
+        [
+          {
+            "node": "Insert Into n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Vault Runs": {
+      "main": [
+        [
+          {
+            "node": "Vault Heartbeats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vault Heartbeats": {
+      "main": [
+        [
+          {
+            "node": "Write Vault Heartbeat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ops_state": {
+      "main": [
+        [
+          {
+            "node": "Build State Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build State Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Ensure State Bucket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure State Bucket": {
+      "main": [
+        [
+          {
+            "node": "Upload State Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload State Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Upload Slot Extras",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Slot Extras": {
+      "main": [
+        [
+          {
+            "node": "List GitHub State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List GitHub State": {
+      "main": [
+        [
+          {
+            "node": "Download GitHub State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download GitHub State": {
+      "main": [
+        [
+          {
+            "node": "Merge GitHub State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge GitHub State": {
+      "main": [
+        [
+          {
+            "node": "Write GitHub State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Ownership": {
+      "main": [
+        [
+          {
+            "node": "Upsert Slots",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Explode Owned",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Render Meta",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Explode Heal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Owned": {
+      "main": [
+        [
+          {
+            "node": "Pull Owned Into n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Render Meta": {
+      "main": [
+        [
+          {
+            "node": "Render Meta To n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Meta To n8n": {
+      "main": [
+        [
+          {
+            "node": "Pull Render Meta Into n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Heal": {
+      "main": [
+        [
+          {
+            "node": "Heal Video Into n8n",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 23:20": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "BdkhnzBKl1x0D94a",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-18T02:50:01.723Z",
+      "updatedAt": "2026-09-18T02:50:01.723Z"
+    }
+  ],
+  "activeVersion": null
+}

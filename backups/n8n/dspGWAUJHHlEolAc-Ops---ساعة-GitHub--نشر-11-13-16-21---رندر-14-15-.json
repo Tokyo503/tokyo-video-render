@@ -1,0 +1,468 @@
+{
+  "id": "dspGWAUJHHlEolAc",
+  "name": "Ops — ساعة GitHub (نشر 11/13/16/21 + رندر 14:15)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-25T19:13:50.221Z",
+  "updatedAt": "2026-09-28T05:08:05.326Z",
+  "isArchived": false,
+  "versionId": "cdacd5a9-a8c7-4230-a478-13de0368165d",
+  "triggerCount": 3,
+  "nodes": [
+    {
+      "id": "3b535f2b-f375-426f-bd8e-4df06b882c62",
+      "name": "Publish 11/13/16/21",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 11,13,16,21 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b9f5523e-e4e1-431e-9b8b-5571e088f9e6",
+      "name": "Publish Job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الناشر: الجدولة الاحتياطية في GitHub تبقى، والناشر يتنحّى إن كان آخر نشر قبل أقل من 90 دقيقة.\nreturn [{ json: { workflow: 'agent-publish.yml', body: JSON.stringify({ ref: 'main', inputs: { dry_run: '0' } }) } }];"
+      }
+    },
+    {
+      "id": "23d8afc6-47b1-4658-8507-5257cdd66d81",
+      "name": "Dispatch On GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/\" + $json.workflow + \"/dispatches\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.body }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "90226f52-d796-48b0-89ca-4816fae7d3b3",
+      "name": "Write gh-clock",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "gh-clock"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "gh-clock",
+            "verdict": "CLOCK-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ note: 'ساعة n8n أطلقت وكيل GitHub في موعده (نشر 11/13/16/21، رندر 14:15). جدولة GitHub أسقطت وأخّرت تشغيلات يوم 2026-09-25 فصارت احتياطاً للنشر فقط.' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "3b0506d5-8b17-412f-9c08-39ac5a442baa",
+      "name": "Render 14:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 14 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4b7bc40a-2922-4426-9f9c-ced70e202621",
+      "name": "Render Job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المرسِل: لا جدولة له في GitHub — هذه الساعة وحدها تطلقه (تشغيل متأخر ثانٍ كان سيطلق دفعة رندر ثانية).\nreturn [{ json: { workflow: 'agent-dispatch.yml', body: JSON.stringify({ ref: 'main', inputs: { dry_run: '0', max_picks: '4' } }) } }];"
+      }
+    },
+    {
+      "id": "237a3482-3e53-4e39-865e-3a9f411fd0eb",
+      "name": "Agents Timetable",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        384
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "15 0 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "30 1 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "25 */2 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "40 2 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "5 4 * * 0",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "30 4 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 5 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 6 * * 1",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "30 6 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 7 * * 1,6",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "30 7 * * 1",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "45 7 * * 1",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 9 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "5 9 * * 3,6",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 10 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "40 11,16,21 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "30 12 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 13 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "30 13 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 14 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 15 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "40 15 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 16 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "0 22 * * *",
+              "field": "cronExpression"
+            },
+            {
+              "expression": "35 23 * * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ef9513cd-4686-4646-bf82-10d2b5a86bf3",
+      "name": "Agents Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        384
+      ],
+      "parameters": {
+        "jsCode": "// المرحلة 5: كل وكلاء GitHub على الساعة — جدولة GitHub تأخّرت يوم 2026-09-26 حتى خمس ساعات وأسقطت بعضها.\n// ما يصح تكراره يبقى له جدول GitHub كاحتياط؛ وما لا يصح تكراره (الكاتب، planner، rerender_old، scriptmatch، حرّاس midday) تطلقه الساعة وحدها.\n// السبت: البذّارات 07:00 ثم التحويل 09:05. الإثنين: المحلّل 06:00 ثم حلقة التعلّم 07:00 ثم الملخّص 07:45. الأحد: تحديث Obsidian 04:05 ولقطة الجداول 04:30.\n// 01:30: حرّاس night (Preflight → latest، لقطة slots-snapshot، النبض t2-pulse) — احتياط GitHub 02:30.\n// 12:30: تدقيق تطابق الخطّاف والسكربت (agent-scriptmatch.yml) قبل المحسّن 13:00 والرندر 14:15 — نقل n8n mAg6z0Vdd5rKTMbj.\n// 13:30: حرّاس midday (المدرج والمحتوى المبتور واتساق البيانات واللقطة والمفاتيح والسحب من العلن) قبل الرندر — بلا جدول GitHub لأن تشغيلاً متأخراً بعد الرندر يقرأ مدرجاً ناقصاً.\n// 14:00: قارئ الحرّاس على GitHub (agent-reader.yml) — احتياط GitHub 17:00، ويتنحّى إن أُرسل موجز اليوم.\n// 15:00: حرّاس afternoon (وصول نتيجة الرندر والصوت الفعلي) بعد رندر 14:15 — احتياط GitHub 16:00.\n// الدور 20 (2026-09-28): وكيل تجربة حركة الخطّاف (agent-motion.yml) — التحليل الإثنين 07:30 قبل الملخّص، وحارس fal في 09:00 وبعد الرندر 15:40. جدول GitHub احتياط (تكراره آمن)، ولم يعمل في أول ليلة.\nconst run = (workflow, job) => ({ json: { workflow: workflow, body: JSON.stringify({ ref: 'main', inputs: { job: job, dry_run: '0' } }) } });\nconst bare = (workflow, extra) => ({ json: { workflow: workflow, body: JSON.stringify({ ref: 'main', inputs: Object.assign({ dry_run: '0' }, extra || {}) }) } });\nconst now = $now.setZone('Asia/Riyadh');\nconst wd = now.weekday;             // 1 = الإثنين … 6 = السبت، 7 = الأحد\nconst oddDay = now.day % 2 === 1;   // مثل */2 في حقل اليوم\nfunction jobsAt(k) {\n  const [h, m] = k.split(':').map(Number);\n  const out = [];\n  if (m === 25 && h % 2 === 0) out.push(run('agent-vault.yml', 'inbox'));\n  switch (k) {\n    case '00:15': out.push(bare('agent-writer.yml', { max_picks: '4' })); break;\n    case '01:30': out.push(run('agent-guards-ops.yml', 'night')); break;\n    case '02:40': out.push(run('agent-content.yml', 'textfill')); break;\n    case '04:05': if (wd === 7) out.push(run('agent-vault.yml', 'refresh')); break;\n    case '04:30': out.push(run('agent-render-ops.yml', 'unstick')); if (wd === 7) out.push(run('agent-weekly.yml', 'snapshot')); break;\n    case '05:00': if (oddDay) out.push(run('agent-analyzers.yml', 'brief')); break;\n    case '06:00': if (wd === 1) out.push(run('agent-analyzers.yml', 'weekly')); break;\n    case '06:30': out.push(run('agent-uploadpost.yml', 'auto')); break;\n    case '07:00': if (wd === 6) out.push(run('agent-seeders.yml', 'all')); if (wd === 1) out.push(bare('agent-learn.yml')); break;\n    case '07:30': if (wd === 1) out.push(run('agent-motion.yml', 'motionab')); break;\n    case '07:45': if (wd === 1) out.push(run('agent-weekly.yml', 'digest')); break;\n    case '09:00': out.push(run('agent-guards-ops.yml', 'morning'), run('agent-motion.yml', 'falguard')); break;\n    case '09:05': if (wd === 3 || wd === 6) out.push(run('agent-seeds.yml', 'cycle')); break;\n    case '10:00': out.push(run('agent-content.yml', 'planner')); break;\n    case '11:40': case '16:40': case '21:40': out.push(run('agent-uploadpost.yml', 'ytpending')); break;\n    case '12:30': out.push(bare('agent-scriptmatch.yml')); break;\n    case '13:00': out.push(run('agent-render-ops.yml', 'rerender_old'), run('agent-content.yml', 'optimizer')); break;\n    case '13:30': out.push(run('agent-guards-ops.yml', 'midday')); break;\n    case '14:00': out.push(run('agent-reader.yml', 'reader')); break;\n    case '15:00': out.push(run('agent-guards-ops.yml', 'afternoon')); break;\n    case '15:40': out.push(run('agent-motion.yml', 'falguard')); break;\n    case '16:00': out.push(run('agent-analyzers.yml', 'pace')); break;\n    case '22:00': out.push(run('agent-uploadpost.yml', 'auto')); break;\n    case '23:35': out.push(run('agent-vault.yml', 'notes')); break;\n  }\n  return out;\n}\nfor (const d of [0, -1, -2]) {\n  const got = jobsAt(now.plus({ minutes: d }).toFormat('HH:mm'));\n  if (got.length) return got;\n}\nreturn [];",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "connections": {
+    "Publish 11/13/16/21": {
+      "main": [
+        [
+          {
+            "node": "Publish Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Job": {
+      "main": [
+        [
+          {
+            "node": "Dispatch On GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch On GitHub": {
+      "main": [
+        [
+          {
+            "node": "Write gh-clock",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render 14:15": {
+      "main": [
+        [
+          {
+            "node": "Render Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Job": {
+      "main": [
+        [
+          {
+            "node": "Dispatch On GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agents Timetable": {
+      "main": [
+        [
+          {
+            "node": "Agents Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agents Jobs": {
+      "main": [
+        [
+          {
+            "node": "Dispatch On GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "timezone": "Asia/Riyadh",
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Publish 11/13/16/21": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Render 14:15": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Agents Timetable": {
+      "recurrenceRules": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "dspGWAUJHHlEolAc",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-25T19:13:50.224Z",
+      "updatedAt": "2026-09-25T19:13:50.224Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,494 @@
+{
+  "id": "tMA4jZDPIDaGjeqJ",
+  "name": "Tokyo 503 — Daily Auto Short",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T22:25:40.594Z",
+  "updatedAt": "2026-09-23T04:34:09.000Z",
+  "isArchived": true,
+  "versionId": "5aa7ff6c-d20f-4964-bcd5-8feae39b32ef",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "27dc0e0a-9183-429d-931f-8a831a4bbaf5",
+      "name": "Daily 7PM Riyadh",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 19,
+              "triggerAtMinute": 0
+            }
+          ]
+        },
+        "misfirePolicy": "skip"
+      }
+    },
+    {
+      "id": "5b41e8b9-ca6e-42c8-a8e8-efd059f7b9dd",
+      "name": "Recent Topics",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "2nZYLF25CYSez16n",
+          "cachedResultName": "tokyo503_daily_topics"
+        },
+        "returnAll": false,
+        "limit": 40,
+        "orderBy": true,
+        "orderByColumn": "createdAt",
+        "orderByDirection": "DESC"
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "36437799-f761-432d-a20a-b55608fa8a0a",
+      "name": "Pick Pillar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Weighted pick: gaming 50%, anime 30%, gardening 20%\nconst r = Math.random();\nconst pillar = r < 0.5 ? 'gaming' : (r < 0.8 ? 'anime' : 'gardening');\nconst names = { gaming: 'قيمنق وألعاب فيديو', anime: 'أنمي ومانجا', gardening: 'زراعة منزلية ونباتات داخلية' };\nconst recent = $input.all().map(i => i.json.topic).filter(Boolean);\nreturn [{ json: { pillar, pillar_ar: names[pillar], recent: recent.join('\\n') } }];"
+      }
+    },
+    {
+      "id": "042ccf9c-8735-45c5-ac86-ce5b045801be",
+      "name": "Pick Topic",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=القسم: {{ $json.pillar_ar }}\n\nمواضيع استخدمناها قبل (لا تكررها ولا تقترب منها):\n{{ $json.recent || \"لا يوجد\" }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "jsonOutput": true,
+        "options": {
+          "temperature": 1,
+          "maxOutputTokens": 4096,
+          "systemMessage": "أنت مخطط محتوى لقناة شورتس عربية اسمها \"طوكيو\" لجمهور خليجي 16-35.\nاقترح موضوع شورت واحد فقط ضمن القسم المعطى.\nالشروط:\n- موضوع دائم الصلاحية (معلومة، سر، مقارنة، نصيحة، ليش/كيف)، مو خبر عاجل ولا تسريبات ولا تواريخ إصدار.\n- يثير الفضول من العنوان.\n- مختلف عن المواضيع السابقة.\nرجّع JSON فقط: {\"topic\":\"الموضوع بجملة وحدة\"}"
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "d301d41e-e864-4106-9816-fd66470fa7a1",
+      "name": "Parse Topic",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "const j = $json;\nlet t = '';\nif (j && typeof j.topic === 'string') t = JSON.stringify(j);\nelse if (j && j.content && Array.isArray(j.content.parts)) t = j.content.parts.map(p => p.text || '').join('');\nelse t = JSON.stringify(j);\nt = t.replace(/```json|```/g, '');\nconst m = t.match(/\"topic\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"/);\nif (!m) throw new Error('No topic in model output: ' + t.slice(0, 300));\nconst topic = JSON.parse('\"' + m[1] + '\"').trim();\nreturn { json: { topic, pillar: $('Pick Pillar').item.json.pillar } };"
+      }
+    },
+    {
+      "id": "abefc17f-55f0-42b1-8984-260f5b83e494",
+      "name": "Topic to Short",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tFSDOLlrfqRomRFX",
+          "cachedResultName": "Tokyo 503 — Topic to Short (Script + Voice + Video)"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "topic": "={{ $json.topic }}",
+            "pillar": "={{ $json.pillar }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "pillar",
+              "displayName": "pillar",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "dd876d8e-487a-49df-866e-c039a4f04b59",
+      "name": "Log Topic",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "2nZYLF25CYSez16n",
+          "cachedResultName": "tokyo503_daily_topics"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "topic": "={{ $('Parse Topic').item.json.topic }}",
+            "pillar": "={{ $('Parse Topic').item.json.pillar }}",
+            "title": "={{ $json.title || '' }}",
+            "status": "={{ $json.error ? 'upload_failed' : 'uploaded_private' }}"
+          },
+          "schema": [
+            {
+              "id": "topic",
+              "displayName": "topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "pillar",
+              "displayName": "pillar",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dcc9e486-24e2-4266-bfd5-55d3cb520872",
+      "name": "Get Daily Cell",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1560,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "cachedResultName": "smc_control",
+          "mode": "id",
+          "value": "1OlTDmCrw7pDGtUR"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "cell_key",
+              "keyValue": "ops/daily/last_run"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "55751057-7d50-4d33-9da0-b09708aabc32",
+      "name": "SMC Write",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1780,
+        0
+      ],
+      "parameters": {
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "cachedResultName": "SMC — Write Gateway (v1.0)",
+          "mode": "id",
+          "value": "sAvVoJFwLnONI10W"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "cell_key",
+              "id": "cell_key",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "writer",
+              "id": "writer",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "expected_version",
+              "id": "expected_version",
+              "required": false,
+              "type": "number"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "idem_key",
+              "id": "idem_key",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "payload",
+              "id": "payload",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "cell_key": "ops/daily/last_run",
+            "expected_version": "={{ Number($json.version || 0) }}",
+            "idem_key": "={{ 'daily:' + $execution.id }}",
+            "payload": "={{ JSON.stringify({ run_at: $now.toISO(), execution_id: $execution.id, topic: $('Parse Topic').item.json.topic, pillar: $('Parse Topic').item.json.pillar, status: $('Log Topic').item.json.status }) }}",
+            "writer": "tMA4jZDPIDaGjeqJ"
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Daily 7PM Riyadh": {
+      "main": [
+        [
+          {
+            "node": "Recent Topics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recent Topics": {
+      "main": [
+        [
+          {
+            "node": "Pick Pillar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Pillar": {
+      "main": [
+        [
+          {
+            "node": "Pick Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Topic": {
+      "main": [
+        [
+          {
+            "node": "Parse Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Topic": {
+      "main": [
+        [
+          {
+            "node": "Topic to Short",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Topic to Short": {
+      "main": [
+        [
+          {
+            "node": "Log Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Topic": {
+      "main": [
+        [
+          {
+            "node": "Get Daily Cell",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Daily Cell": {
+      "main": [
+        [
+          {
+            "node": "SMC Write",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 7PM Riyadh": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "tMA4jZDPIDaGjeqJ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T22:25:40.595Z",
+      "updatedAt": "2026-09-22T22:25:40.595Z"
+    }
+  ],
+  "activeVersion": null
+}

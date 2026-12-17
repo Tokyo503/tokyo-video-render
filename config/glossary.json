@@ -1,0 +1,10 @@
+{
+  "note": "Round 62 #1 (2026-10-15): how names from the shows and games are spelled on the channel. wrong_to_right: a spelling the channel must never use -> the one it uses. The writer and narrator get the list in their prompt; the approver fixes any wrong spelling still in a script (hook, script, caption, title) and sends the voice-over back to the narrator before it can be approved. Add a pair whenever a viewer or a review finds a misspelling (2026-10-15: «الغير فايف» was spoken in V9Cwu6_mPIE).",
+  "wrong_to_right": {
+    "الغير فايف": "الجير فايف",
+    "الغير 5": "الجير 5",
+    "غاروسي": "غوروسي",
+    "آانغ": "آنغ",
+    "هوجوم العاماليقا": "هجوم العمالقة"
+  }
+}

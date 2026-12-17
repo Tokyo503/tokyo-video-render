@@ -1,0 +1,61 @@
+name: agent-publish
+
+# Stage 4: publisher on Actions (port of the n8n publisher UWMkCPwhxos3zdBa).
+# Live since the stage 4 cutover (2026-09-25). Primary clock: the n8n workflow "Ops - GitHub clock" dispatches this at
+# 11:00, 13:00, 16:00, 21:00 Riyadh (the GitHub cron dropped two runs on day one); the cron below is only a backup and
+# the publisher steps aside when the last publish is < 90 min old. Kill switch: publish_switch in agents/config.json.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = plan only (default), 0 = publish for real"
+        required: false
+        default: "1"
+      force:
+        description: "1 = publish even if the last publish is < 90 min old"
+        required: false
+        default: "0"
+      mode:
+        description: "catchup = extra YouTube/TikTok-only run that clears the backlog Facebook already had (round 57)"
+        required: false
+        default: ""
+      only_slot:
+        description: "slot_id = publish only this slot, outside the schedule (2026-12-01, extra videos such as the game trailer)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agent-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ${{ vars.RUNNER || (vars.SLIM_MORE == 'off' && 'ubuntu-latest' || vars.LIGHT_RUNNER || 'ubuntu-slim') }}   # 2026-12-05: on the 1-vCPU slim runner (a third of the price; the slim watch flips LIGHT_RUNNER if slim stalls) to keep Actions inside the free minutes; SLIM_MORE=off rolls back (not 0: an unset variable equals '0' in Actions' loose compare)
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish one slot (YouTube now, Facebook +45m, TikTok +90m via Upload-Post)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          UPLOAD_POST_API_KEY: ${{ secrets.UPLOAD_POST_API_KEY }}
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}   # round 58: YouTube + TikTok through Zernio
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}         # round 110: free direct YouTube upload (publish_config yt_direct)
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}         # round 110: TikTok Content Posting API (publish_config
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}   # tiktok_direct); empty until the app exists = fallback
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || github.event.inputs.dry_run || '1' }}
+          FORCE: ${{ github.event.inputs.force || '0' }}
+          MODE: ${{ github.event.inputs.mode || '' }}
+          ONLY_SLOT: ${{ github.event.inputs.only_slot || '' }}
+          GAME_LINK: ${{ vars.GAME_LINK }}   # 2026-12-01: Oasis Falcon link in Gaming YouTube descriptions (0 rolls back)
+          GAME_TOP: ${{ vars.GAME_TOP }}   # 2026-12-05: best Oasis Falcon score of the last 7 days under the game link (0 rolls back)
+        run: python3 publisher.py

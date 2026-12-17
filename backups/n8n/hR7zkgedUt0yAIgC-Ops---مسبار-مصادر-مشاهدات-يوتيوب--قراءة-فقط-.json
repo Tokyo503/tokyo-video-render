@@ -1,0 +1,131 @@
+{
+  "id": "hR7zkgedUt0yAIgC",
+  "name": "Ops — مسبار مصادر مشاهدات يوتيوب (قراءة فقط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T17:27:47.916Z",
+  "updatedAt": "2026-09-22T17:30:58.000Z",
+  "isArchived": true,
+  "versionId": "03065433-dcd3-4c75-816b-924e779cf9f4",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "2c74b893-d5df-44c4-9b49-2e9c90349440",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "616e518d-e5de-4569-bd91-986294ca8c56",
+      "name": "Traffic Sources",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2026-08-01&endDate=2026-09-22&metrics=views,averageViewPercentage&dimensions=insightTrafficSourceType&sort=-views",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "5cce1c09-8a29-44d5-bc87-b1bd66c6ee49",
+      "name": "Shorts Feed By Week",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://youtubeanalytics.googleapis.com/v2/reports?ids=channel==MINE&startDate=2026-07-01&endDate=2026-09-22&metrics=views&dimensions=day,insightTrafficSourceType&filters=insightTrafficSourceType==SHORTS&sort=day",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Traffic Sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Traffic Sources": {
+      "main": [
+        [
+          {
+            "node": "Shorts Feed By Week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "hR7zkgedUt0yAIgC",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T17:27:47.918Z",
+      "updatedAt": "2026-09-22T17:27:47.918Z"
+    }
+  ],
+  "activeVersion": null
+}

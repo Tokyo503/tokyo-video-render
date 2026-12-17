@@ -1,0 +1,163 @@
+{
+  "id": "MZci5g52jZKiGk35",
+  "name": "Ops — تعبئة جدول slots من اللقطة (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-18T01:42:50.590Z",
+  "updatedAt": "2026-09-22T17:16:31.000Z",
+  "isArchived": true,
+  "versionId": "b45ec572-c6c8-4316-8e42-dc9d6d6b513d",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "75872cfb-26df-4fd4-9c76-3cab296b695c",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1ef5f4db-9bce-4a8c-9976-99065b5d550b",
+      "name": "Read Snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6d63c5fd-d16e-4888-bb6d-28c7091d43f8",
+      "name": "Expand Snapshot Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const row = $input.first() ? $input.first().json : null;\nlet snap = null;\ntry { snap = JSON.parse((row && row.payload) || 'null'); } catch (e) { snap = null; }\nif (!snap || !Array.isArray(snap.slots)) { throw new Error('snapshot unreadable'); }\n// اللقطة تحمل الحالات والروابط والأطوال فقط، ولا تحمل نصوص السكربت والوصف — تُعلّم للجلب حين يعود حد Airtable.\nreturn snap.slots.map(s => ({ json: {\n  slot_id: String(s.s || ''),\n  airtable_id: String(s.i || ''),\n  status: String(s.st || ''),\n  pillar: String(s.pl || ''),\n  platform: String(s.pf || ''),\n  format: '',\n  hook: '', script: '', caption: '', title_seo: '', hashtags: '', cta: '', thumbnail_concept: '', onscreen_text: '', production_brief: '',\n  video_url: String(s.vid || ''),\n  published_url: String(s.pub || ''),\n  tiktok_url: String(s.tt || ''),\n  fb_url: String(s.fb || ''),\n  youtube_video_id: '',\n  render_id: String(s.rid || ''),\n  render_submitted_at: String(s.rsa || ''),\n  scheduled_at: String(s.sch || ''),\n  publish_attempts: typeof s.att === 'number' ? s.att : 0,\n  lease_until: String(s.lea || ''),\n  owner: String(s.own || ''),\n  updated_by: String(s.ub || ''),\n  version: typeof s.ver === 'number' ? s.ver : 0,\n  last_checked: String(s.chk || ''),\n  month: String(s.s || '').slice(0, 7),\n  needs_text_backfill: true,\n  dirty: false\n} }));"
+      }
+    },
+    {
+      "id": "2f49f597-9d00-49c0-bed6-a602a1a5344d",
+      "name": "Insert Into slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {}
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Expand Snapshot Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Snapshot Rows": {
+      "main": [
+        [
+          {
+            "node": "Insert Into slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "MZci5g52jZKiGk35",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-18T01:42:50.592Z",
+      "updatedAt": "2026-09-18T01:42:50.592Z"
+    }
+  ],
+  "activeVersion": null
+}

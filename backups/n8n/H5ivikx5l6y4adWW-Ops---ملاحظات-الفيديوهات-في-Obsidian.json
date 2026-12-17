@@ -1,0 +1,322 @@
+{
+  "id": "H5ivikx5l6y4adWW",
+  "name": "Ops — ملاحظات الفيديوهات في Obsidian",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T22:25:48.108Z",
+  "updatedAt": "2026-10-01T07:36:15.000Z",
+  "isArchived": true,
+  "versionId": "e6f9844c-a941-4032-a34a-62e5e0004509",
+  "triggerCount": 2,
+  "nodes": [
+    {
+      "id": "435b61e6-9c9e-4c9c-820f-1ecf4fd01368",
+      "name": "Daily 23:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 23 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "5b220d76-ffac-4376-b843-fd99f8491e3d",
+      "name": "Read Written",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "obsidian-notes"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "09fa4545-b1a2-4e94-a36d-cdd3e666d23c",
+      "name": "Read Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "60a387e5-54e1-4e14-be6b-c6845712032a",
+      "name": "Build Notes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// كل فيديو منشور يصير ملاحظة في خزنة Obsidian: vault/40-Content/Generated/<slot_id>.md\n// يومياً 23:30: الجديد فقط (سجل obsidian-notes)، حد 20. الأحد 04:00: تحديث القياسات لكل ما نُشر خلال 60 يوماً، حد 60.\nconst t = v => String(v == null ? '' : v).trim();\nlet refresh = false; try { $('Weekly Sun 04:00').first(); refresh = true; } catch (e) { refresh = false; }\nlet done = []; try { done = JSON.parse(($('Read Written').first().json || {}).payload || '{}').ids || []; } catch (e) { done = []; }\nconst doneSet = new Set(done);\nconst cut = Date.now() - 60 * 86400000;\nconst rows = $input.all().map(i => i.json || {}).filter(r => t(r.slot_id) && t(r.status) === 'Published' && t(r.published_url) && t(r.slot_id).indexOf('probe-') !== 0 && (refresh ? (new Date(t(r.published_at || r.updatedAt)).getTime() > cut) : !doneSet.has(t(r.slot_id))));\nrows.sort((a, b) => String(b.published_at || b.updatedAt || '').localeCompare(String(a.published_at || a.updatedAt || '')));\nconst batch = rows.slice(0, refresh ? 60 : 20);\nconst esc = s => t(s).replace(/\"/g, '\\\\\"');\nconst num = v => (v == null || v === '' || isNaN(Number(v))) ? null : Number(v);\nconst stamp = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);\nreturn batch.map(r => {\n  const id = t(r.slot_id);\n  const fm = ['---', 'type: video', 'slot: \"' + id + '\"', 'title: \"' + esc(r.title_seo || r.hook).slice(0, 120) + '\"', 'pillar: ' + t(r.pillar), 'platform: ' + t(r.platform), 'published: ' + t(r.published_at || r.updatedAt).slice(0, 10), 'youtube: ' + t(r.published_url), 'tiktok: ' + t(r.tiktok_url), 'facebook: ' + t(r.fb_url), 'voice: ' + t(r.voice), 'captions: ' + t(r.caption_mode), 'visuals: ' + t(r.visuals_mode), 'yt_views: ' + (num(r.views) ?? ''), 'yt_view_pct: ' + (num(r.yt_avg_view_pct) ?? ''), 'tt_views: ' + (num(r.tiktok_views) ?? ''), 'tt_hold3: ' + (num(r.tiktok_hold3) ?? ''), 'fb_views: ' + (num(r.fb_views) ?? ''), 'metrics_as_of: ' + stamp, 'tags: [tokyo503, video, ' + t(r.pillar).toLowerCase() + ']', '---', ''].join('\\n');\n  const body = '# ' + t(r.title_seo || r.hook).slice(0, 120) + '\\n\\n## الخطّاف\\n' + t(r.hook) + '\\n\\n## السكربت\\n' + t(r.script) + '\\n\\n## الكابشن\\n' + t(r.caption) + '\\n\\n## الهاشتاقات\\n' + t(r.hashtags) + '\\n\\n## الروابط\\n' + ['- يوتيوب: ' + t(r.published_url), t(r.tiktok_url) ? '- تيك توك: ' + t(r.tiktok_url) : '', t(r.fb_url) ? '- فيسبوك: ' + t(r.fb_url) : '', t(r.video_url) ? '- ملف الرندر: ' + t(r.video_url) : ''].filter(Boolean).join('\\n') + '\\n';\n  return { json: { path: 'vault/40-Content/Generated/' + id + '.md', content: fm + body, message: (refresh ? '[n8n] metrics refresh ' : '[n8n] video note ') + id, slot_id: id } };\n});"
+      }
+    },
+    {
+      "id": "9422777f-f121-4680-8beb-fe71bb2fb5d9",
+      "name": "Write to Obsidian",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "once",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "PWF2ZN2NFt3e2DsJ"
+        },
+        "workflowInputs": {
+          "mappingMode": "passThrough",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "f6742332-2f7c-46de-95df-8d8643dca328",
+      "name": "Merge Written",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "let done = []; try { done = JSON.parse(($('Read Written').first().json || {}).payload || '{}').ids || []; } catch (e) { done = []; }\nconst ok = $input.all().map(i => i.json || {}).filter(r => r.ok && r.path).map(r => String(r.path).replace(/^.*\\//, '').replace(/\\.md$/, ''));\nconst ids = Array.from(new Set(done.concat(ok))).slice(-800);\nreturn [{ json: { ids, added: ok.length, payload: JSON.stringify({ ids, note: 'سلوتات كُتبت ملاحظاتها في خزنة Obsidian (40-Content/Generated)' }) } }];"
+      }
+    },
+    {
+      "id": "d0940036-c1d4-40c4-bd32-9e1985641ef8",
+      "name": "Write obsidian-notes",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "obsidian-notes"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "obsidian-notes",
+            "verdict": "={{ 'NOTES-OK' }}",
+            "needs_action": "no",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "395539fd-1ee6-4b0e-8fd7-e133e0cc5da5",
+      "name": "Weekly Sun 04:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "0 4 * * 0",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 23:30": {
+      "main": [
+        [
+          {
+            "node": "Read Written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Written": {
+      "main": [
+        [
+          {
+            "node": "Read Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots": {
+      "main": [
+        [
+          {
+            "node": "Build Notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Notes": {
+      "main": [
+        [
+          {
+            "node": "Write to Obsidian",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write to Obsidian": {
+      "main": [
+        [
+          {
+            "node": "Merge Written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Written": {
+      "main": [
+        [
+          {
+            "node": "Write obsidian-notes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Sun 04:00": {
+      "main": [
+        [
+          {
+            "node": "Read Written",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily 23:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Weekly Sun 04:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "H5ivikx5l6y4adWW",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T22:25:48.110Z",
+      "updatedAt": "2026-09-23T22:25:48.110Z"
+    }
+  ],
+  "activeVersion": null
+}

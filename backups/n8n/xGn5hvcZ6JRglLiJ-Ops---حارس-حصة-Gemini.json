@@ -1,0 +1,238 @@
+{
+  "id": "xGn5hvcZ6JRglLiJ",
+  "name": "Ops — حارس حصة Gemini",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:36:48.859Z",
+  "updatedAt": "2026-10-01T07:33:47.000Z",
+  "isArchived": true,
+  "versionId": "e5bc1bb8-6064-4a82-b477-1e776d2b7ebe",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "c8216268-64d0-4632-8615-1d35bdb882b2",
+      "name": "Every 2h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "10 */2 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e210f037-fdde-49df-8252-318becc6d62f",
+      "name": "Gemini Ping",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "أجب بكلمة واحدة: جاهز"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "0a514203-9cbc-4eaf-9cfb-c313d59b85e3",
+      "name": "Read Prev",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-geminiquota"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "49bf82bf-589d-4bfa-97a2-69d239056d66",
+      "name": "Judge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// حارس حصة Gemini: كل ساعتين نداء بكلمة واحدة على موديل الأسطول (gemini-3-flash-preview).\n// «Payment required» أو quota = الحصة اليومية نفدت (تتصفّر 10:00 الرياض). يسجّل أول وقت نفاد في كل يوم حصة، وينذر لو نفدت قبل الكاتب (02:00) والمعتمِد (03:00) ورندر 14:15.\nconst r = $('Gemini Ping').first().json || {};\nlet text = ''; try { text = String(r.content.parts[0].text || ''); } catch (e) { text = ''; }\nconst err = String(r.error || '');\nconst exhausted = !text && /payment|quota|resource|429|402/i.test(err);\nconst other = !text && !exhausted;\nconst now = new Date(Date.now() + 3 * 3600000);\nconst stamp = now.toISOString().slice(0, 16).replace('T', ' ');\nconst qday = new Date(now.getTime() - 10 * 3600000).toISOString().slice(0, 10);\nlet prev = {}; try { prev = JSON.parse(($input.first().json || {}).payload || '{}'); } catch (e) { prev = {}; }\nconst log = Array.isArray(prev.log) ? prev.log : [];\nif (!log.length || log[log.length - 1].day !== qday) log.push({ day: qday, first_exhausted_at: null, probes: [] });\nconst today = log[log.length - 1];\ntoday.probes.push(stamp.slice(11) + (exhausted ? '✗' : (other ? '?' : '✓')));\nif (exhausted && !today.first_exhausted_at) today.first_exhausted_at = stamp;\nconst verdict = exhausted ? 'GEMINIQUOTA-EXHAUSTED' : (other ? 'GEMINIQUOTA-ERROR' : 'GEMINIQUOTA-OK');\nconst needs = (exhausted || other) ? 'yes' : 'no';\nreturn [{ json: { verdict, needs, payload: JSON.stringify({ exhausted, error: err.slice(0, 120) || null, last_probe: stamp, quota_day: qday, log: log.slice(-7), note: exhausted ? 'حصة Gemini نفدت — الكاتب/المعتمِد/المنطوق تفشل حتى 10:00؛ المعتمِد يعيد 10:30' : (other ? 'Gemini يرد بخطأ غير الحصة' : 'Gemini متاح') }) } }];"
+      }
+    },
+    {
+      "id": "57cef079-8a60-43f1-af09-d8053a0e98cc",
+      "name": "Write t2-geminiquota",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-geminiquota"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-geminiquota",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "={{ $json.needs }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 2h": {
+      "main": [
+        [
+          {
+            "node": "Gemini Ping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Ping": {
+      "main": [
+        [
+          {
+            "node": "Read Prev",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Prev": {
+      "main": [
+        [
+          {
+            "node": "Judge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge": {
+      "main": [
+        [
+          {
+            "node": "Write t2-geminiquota",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Every 2h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "xGn5hvcZ6JRglLiJ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:36:48.861Z",
+      "updatedAt": "2026-09-24T03:36:48.861Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,179 @@
+{
+  "id": "cpxwYUZzhDjGC9q9",
+  "name": "Ops — حارس وصول الـ callback بعد الرندر",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T17:09:15.278Z",
+  "updatedAt": "2026-10-01T07:33:29.000Z",
+  "isArchived": true,
+  "versionId": "19a661fd-1315-4cb2-82d7-0c91cfe5bb24",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "7f5c3ecc-5f32-49cb-bb30-5ce2f786ee87",
+      "name": "Daily 15:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 15 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "09310a97-b892-443e-b9ef-83d6dde286af",
+      "name": "Callback Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الدور 17، البند 1: رندر اليوم انطلق 14:15 — بحلول 15:00 كل سلوت أُطلق لازم يكون وصله فيديو أو تحرّر حجزه (فشل).\n// 2026-09-30: المصدر Supabase مباشرة (حيث يكتب render.yml نتيجته) لا نسخة n8n التي تتأخر حتى المزامنة،\n// وتاريخ الإطلاق يُقارن بتوقيت الرياض. فشل القراءة = CALLBACK-UNREACHABLE لا «سليم».\nconst t = v => String(v == null ? '' : v).trim();\nconst riyadhDay = v => { const d = Date.parse(t(v)); return isNaN(d) ? '' : new Date(d + 3 * 3600000).toISOString().slice(0, 10); };\nconst today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);\nconst items = $input.all().map(i => i.json || {});\nif (items.some(r => r && !r.slot_id && (r.error !== undefined || r.message !== undefined || r.code !== undefined))) {\n  return [{ json: { verdict: 'CALLBACK-UNREACHABLE', needs: 'yes', payload: JSON.stringify({ date: today, note: 'تعذّرت قراءة Supabase — لا حكم على رندر اليوم', error: JSON.stringify(items[0]).slice(0, 300) }) } }];\n}\nconst rows = items.filter(r => t(r.slot_id) && riyadhDay(r.render_submitted_at) === today);\nconst done = rows.filter(r => t(r.video_url) !== '');\nconst released = rows.filter(r => t(r.video_url) === '' && t(r.render_id) === '');\nconst missing = rows.filter(r => t(r.video_url) === '' && t(r.render_id) !== '');\nconst verdict = !rows.length ? 'CALLBACK-NORENDER-OK' : (missing.length ? 'CALLBACK-MISSING' : 'CALLBACK-OK');\nconst note = !rows.length ? 'لا سلوت أُطلق للرندر اليوم' : (missing.length ? (missing.length + ' من ' + rows.length + ' أُطلق ولم يصل فيديو ولا تحرير حجز حتى 15:00 — راجع تشغيلة render.yml: ' + missing.map(r => t(r.slot_id)).join(' , ')) : ('كل ما أُطلق اليوم (' + rows.length + ') وصله فيديو' + (released.length ? '، و' + released.length + ' فشل وتحرّر حجزه' : '')));\nreturn [{ json: { verdict, needs: missing.length ? 'yes' : 'no', payload: JSON.stringify({ date: today, source: 'supabase', launched: rows.length, with_video: done.length, failed_released: released.map(r => t(r.slot_id)), missing_callback: missing.map(r => t(r.slot_id) + ' (' + t(r.status) + ')'), note }) } }];"
+      }
+    },
+    {
+      "id": "6e47b786-91e1-491a-af67-ec5e80016857",
+      "name": "Write t2-callbackcheck",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-callbackcheck"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-callbackcheck",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "={{ $json.needs }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "dd9b8fe5-3b22-4d11-8ce7-68bf27ad8d24",
+      "name": "Read Renders (Supabase)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "url": "={{ 'https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slots?select=slot_id,status,video_url,render_id,render_submitted_at&render_submitted_at=gte.' + $now.minus({ hours: 20 }).toUTC().toISO() }}"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "notes": "2026-09-30: كان يقرأ slots في n8n، ونتيجة الرندر تكتب في Supabase ولا تصل n8n إلا مع مزامنة 14:50/16:50 — فكان ينذر كذباً. الآن يقرأ Supabase مباشرة."
+    }
+  ],
+  "connections": {
+    "Callback Check": {
+      "main": [
+        [
+          {
+            "node": "Write t2-callbackcheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 15:00": {
+      "main": [
+        [
+          {
+            "node": "Read Renders (Supabase)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Renders (Supabase)": {
+      "main": [
+        [
+          {
+            "node": "Callback Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily 15:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "cpxwYUZzhDjGC9q9",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T17:09:15.282Z",
+      "updatedAt": "2026-09-23T17:09:15.282Z"
+    }
+  ],
+  "activeVersion": null
+}

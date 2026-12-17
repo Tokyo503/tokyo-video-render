@@ -1,0 +1,265 @@
+{
+  "id": "HIodclxthHEKFq1Q",
+  "name": "Ops — هجرة Slots إلى n8n (تُشغَّل عند عودة حد Airtable)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-18T02:00:01.178Z",
+  "updatedAt": "2026-09-22T17:16:26.000Z",
+  "isArchived": true,
+  "versionId": "5f60f10b-a3da-4360-8706-a3fb50e95e95",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "2d39d125-8547-43d9-8ab5-02723ab9079d",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1a44f37c-ad22-4a0f-bb96-635a6bd9b2dd",
+      "name": "Fetch All Slots",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "pageSize",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "pagination": {
+            "pagination": {
+              "paginationMode": "updateAParameterInEachRequest",
+              "parameters": {
+                "parameters": [
+                  {
+                    "type": "qs",
+                    "name": "offset",
+                    "value": "={{ $response.body.offset }}"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "other",
+              "completeExpression": "={{ !$response.body.offset }}",
+              "limitPagesFetched": true,
+              "maxRequests": 8
+            }
+          },
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "e72aaaad-0243-44b3-ae34-d0b8c74701c5",
+      "name": "Expand Records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const pages = $input.all().map(i => i.json);\nconst failed = pages.filter(p => p.statusCode !== 200);\nif (failed.length) {\n  const first = failed[0];\n  let why = '';\n  try { why = JSON.stringify(first.body).slice(0, 300); } catch (e) { why = 'unknown'; }\n  // الهجرة إما تنجح كاملة أو تتوقف — نصف هجرة أسوأ من لا شيء.\n  throw new Error('Airtable رفض الجلب (HTTP ' + first.statusCode + '): ' + why);\n}\nconst records = [];\nfor (const p of pages) { for (const r of ((p.body || {}).records || [])) records.push(r); }\nif (!records.length) { throw new Error('لا سجلات — لن تُكتب هجرة فارغة'); }\nconst n = v => (v === undefined || v === null) ? '' : String(v);\nreturn records.map(r => { const f = r.fields || {};\n  return { json: {\n    slot_id: n(f['Slot ID']),\n    airtable_id: r.id,\n    status: n(f.Status),\n    pillar: n(f.Pillar),\n    platform: n(f.Platform),\n    format: n(f.Format),\n    hook: n(f.Hook),\n    script: n(f.Script),\n    caption: n(f.Caption),\n    title_seo: n(f['Title (SEO)']),\n    hashtags: n(f.Hashtags),\n    cta: n(f.CTA),\n    thumbnail_concept: n(f['Thumbnail concept']),\n    onscreen_text: n(f['On-screen text']),\n    production_brief: n(f['Production brief']),\n    video_url: n(f['Video URL']),\n    published_url: n(f['Published URL']),\n    tiktok_url: n(f['TikTok URL']),\n    fb_url: n(f['FB URL']),\n    youtube_video_id: n(f['YouTube Video ID']),\n    render_id: n(f['Render ID']),\n    render_submitted_at: n(f['Render Submitted At']),\n    scheduled_at: n(f['Scheduled at']),\n    publish_attempts: typeof f['Publish Attempts'] === 'number' ? f['Publish Attempts'] : 0,\n    lease_until: n(f._lease_until),\n    owner: n(f._owner),\n    updated_by: n(f._updated_by),\n    version: typeof f._version === 'number' ? f._version : 0,\n    last_checked: n(f._last_checked),\n    month: n(f.Month) || n(f['Slot ID']).slice(0, 7),\n    needs_text_backfill: false,\n    dirty: false\n  } };\n});"
+      }
+    },
+    {
+      "id": "a84b3d58-ed40-4bbc-8718-db6afcb30a13",
+      "name": "Upsert Into slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {}
+        }
+      }
+    },
+    {
+      "id": "ba397805-ec99-445c-b940-143b835db7fe",
+      "name": "Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $('Expand Records').all().map(i => i.json);\nconst counts = {};\nfor (const r of rows) { counts[r.status || 'blank'] = (counts[r.status || 'blank'] || 0) + 1; }\nconst withScript = rows.filter(r => r.script).length;\nreturn [{ json: { state_key: 't2-migration', verdict: 'MIGRATION-OK', checked_at: $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm'), payload: JSON.stringify({ migrated: rows.length, with_script: withScript, counts, target: 'n8n data table: slots', note: 'مخزن التشغيل صار في n8n بلا سقف طلبات؛ Airtable تبقى مرآة تُحدّث دفعة يومياً' }) } }];"
+      }
+    },
+    {
+      "id": "91ae5e12-774f-41b8-9576-ce92ad28cf9d",
+      "name": "Write t2-migration",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-migration"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-migration",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $json.checked_at }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Fetch All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch All Slots": {
+      "main": [
+        [
+          {
+            "node": "Expand Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Records": {
+      "main": [
+        [
+          {
+            "node": "Upsert Into slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Into slots": {
+      "main": [
+        [
+          {
+            "node": "Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Report": {
+      "main": [
+        [
+          {
+            "node": "Write t2-migration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "HIodclxthHEKFq1Q",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-18T02:00:01.182Z",
+      "updatedAt": "2026-09-18T02:00:01.182Z"
+    }
+  ],
+  "activeVersion": null
+}

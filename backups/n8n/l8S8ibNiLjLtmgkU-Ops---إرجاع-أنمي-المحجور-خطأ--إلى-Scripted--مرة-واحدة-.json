@@ -1,0 +1,197 @@
+{
+  "id": "l8S8ibNiLjLtmgkU",
+  "name": "Ops — إرجاع أنمي المحجور خطأً إلى Scripted (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T15:20:29.925Z",
+  "updatedAt": "2026-09-21T15:20:51.000Z",
+  "isArchived": true,
+  "versionId": "0a7b1b8c-390e-46e3-83a8-4744eb0501d7",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "1f69883a-10d6-4a8e-b43f-c5376a91356e",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b81e9478-2485-4ac5-8f3b-a42772b040dc",
+      "name": "Quarantined by risk screen",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "Quarantined"
+            },
+            {
+              "keyName": "updated_by",
+              "condition": "eq",
+              "keyValue": "n8n:approver:risk"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5a51339d-2ee6-4a40-b5c6-d5b10b3cf6f7",
+      "name": "Anime with a script",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $input.all().map(i => i.json || {}).filter(r => r.slot_id && String(r.pillar) === \"Anime\" && String(r.script || \"\").length >= 150 && !String(r.video_url || \"\").trim());\nreturn rows.map(r => ({ json: { slot_id: r.slot_id, hook: String(r.hook || \"\").slice(0, 80) } }));"
+      }
+    },
+    {
+      "id": "640ae80b-d80d-49b4-976f-0bafc2474523",
+      "name": "Back to Scripted",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "status": "Scripted",
+            "dirty": true,
+            "updated_by": "claude:approver-rule-fix"
+          }
+        }
+      }
+    },
+    {
+      "id": "9b089146-e8ab-4650-b279-40120a70497a",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const picked = $(\"Anime with a script\").all().map(i => i.json);\nreturn [{ json: { restored: picked.length, slots: picked.map(p => p.slot_id), hooks: picked.map(p => p.hook) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Quarantined by risk screen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quarantined by risk screen": {
+      "main": [
+        [
+          {
+            "node": "Anime with a script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anime with a script": {
+      "main": [
+        [
+          {
+            "node": "Back to Scripted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Back to Scripted": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "l8S8ibNiLjLtmgkU",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T15:20:29.926Z",
+      "updatedAt": "2026-09-21T15:20:29.926Z"
+    }
+  ],
+  "activeVersion": null
+}

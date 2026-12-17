@@ -1,0 +1,176 @@
+{
+  "id": "wWOyaqtZRAOlWxsm",
+  "name": "Ops — حارس مدرج Approved (كم يوم رندر باقي)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T17:03:26.135Z",
+  "updatedAt": "2026-10-01T07:36:35.000Z",
+  "isArchived": true,
+  "versionId": "894c7c23-17bf-4309-b057-f686522066fc",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "a6ed31d8-589d-4b74-b3b7-3720f3d7f051",
+      "name": "Daily 13:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 13 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8705d18c-955e-4263-bbfd-fe9c48f22521",
+      "name": "Read Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "29e9d145-4f00-4d40-b8d4-432f9b81478c",
+      "name": "Runway",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الدور 16، البند 2: مدرج طابور Approved — الرندر يأخذ 4 يومياً 14:15. تحت يومين = إنذار قبل أن يقصر الرندر.\n// Scripted هو المخزون خلف Approved (يعتمده المعتمِد 03:00)، فيُعرض للسياق ولا يُحسب في المدرج.\nconst t = v => String(v == null ? '' : v).trim();\nconst RENDER_PER_DAY = 4, LOW_DAYS = 2;\nconst rows = $input.all().map(i => i.json || {}).filter(r => t(r.slot_id) && t(r.slot_id).indexOf('probe-') !== 0);\nconst approved = rows.filter(r => t(r.status) === 'Approved' && t(r.video_url) === '');\nconst scripted = rows.filter(r => t(r.status) === 'Scripted');\nconst byP = list => ['Gaming', 'Anime', 'Gardening'].map(p => p + ' ' + list.filter(r => t(r.pillar) === p).length).join(' · ');\nconst days = Math.round((approved.length / RENDER_PER_DAY) * 10) / 10;\nconst low = days < LOW_DAYS;\nconst verdict = low ? 'RUNWAY-LOW' : 'RUNWAY-OK';\nconst note = low ? ('طابور Approved يكفي ' + days + ' يوم فقط (' + approved.length + ' سلوت) — الرندر اليومي سيقصر؛ المعتمِد يحتاج Scripted أكثر (' + scripted.length + ' الآن) أو الكاتب أبطأ من الرندر') : ('Approved ' + approved.length + ' = ' + days + ' يوم رندر · خلفه Scripted ' + scripted.length);\nreturn [{ json: { verdict, needs: low ? 'yes' : 'no', payload: JSON.stringify({ approved: approved.length, approved_by_pillar: byP(approved), scripted: scripted.length, scripted_by_pillar: byP(scripted), days_of_render: days, render_per_day: RENDER_PER_DAY, low_threshold_days: LOW_DAYS, note }) } }];"
+      }
+    },
+    {
+      "id": "6435740c-6cfa-4e66-a91d-fbf50d779347",
+      "name": "Write t2-runway",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-runway"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-runway",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "={{ $json.needs }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 13:30": {
+      "main": [
+        [
+          {
+            "node": "Read Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots": {
+      "main": [
+        [
+          {
+            "node": "Runway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Runway": {
+      "main": [
+        [
+          {
+            "node": "Write t2-runway",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily 13:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "wWOyaqtZRAOlWxsm",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T17:03:26.138Z",
+      "updatedAt": "2026-09-23T17:03:26.138Z"
+    }
+  ],
+  "activeVersion": null
+}

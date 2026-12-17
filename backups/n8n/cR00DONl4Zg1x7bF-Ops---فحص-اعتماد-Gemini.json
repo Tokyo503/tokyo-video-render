@@ -1,0 +1,122 @@
+{
+  "id": "cR00DONl4Zg1x7bF",
+  "name": "Ops — فحص اعتماد Gemini",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:33:30.826Z",
+  "updatedAt": "2026-09-24T03:34:06.110Z",
+  "isArchived": false,
+  "versionId": "5a7f1ba0-6371-4a17-b324-80e5febff41d",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "ce0f5e37-6cbc-4d94-9389-6bcffa923a34",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6b27fb5b-d804-4e4e-99fb-40c9fd844430",
+      "name": "Gemini Ping",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-2.5-flash"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "أجب بكلمة واحدة: جاهز"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b67f6ba4-81c6-46eb-b244-3b0ea0fdf1ef",
+      "name": "Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = $input.first().json || {};\nlet text = ''; try { text = j.content.parts[0].text; } catch (e) { text = ''; }\nreturn [{ json: { ok: !j.error && !!text, text: String(text).slice(0, 80), error: j.error || null } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Gemini Ping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Ping": {
+      "main": [
+        [
+          {
+            "node": "Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "cR00DONl4Zg1x7bF",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:33:30.828Z",
+      "updatedAt": "2026-09-24T03:33:30.828Z"
+    }
+  ],
+  "activeVersion": null
+}

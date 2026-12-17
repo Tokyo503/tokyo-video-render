@@ -1,0 +1,72 @@
+name: agent-guards-ops
+
+# Stage 5: n8n guards on Actions (agents/guards_ops.py), each writing its t2-* key through the ops-state bridge.
+# morning = flow (izFvCNzYQ9AydBQ4) + publishable (Tf0EhXgmBH4Mvl8h) + gap (1mGGRkDgtpnTnAzN), daily 09:00 Riyadh,
+# backup 11:00 (the flow guard steps aside if it already ran today; the other two are safe to repeat).
+# midday = runway + content + slots + snapshot + keys + pullback — 13:30, dispatched by the n8n clock ONLY (no cron: a late run after
+# the 14:15 render reads a short runway). morning also runs verify + render, afternoon also runs render (both read the Actions API).
+# afternoon = callback + voice — 15:00 by the n8n clock, 16:00 cron below as a backup (safe to repeat).
+# night = preflight + snapshot + pulse — 01:30 by the n8n clock, 02:30 cron below as a backup (safe to repeat).
+# geminiquota = one-word Gemini probe every 4 h (cron only; lateness is harmless). copyright = Monday audit 05:30 (cron only).
+# The cron → job map lives in one fromJSON lookup; any other cron is the morning group.
+# Manual runs are a dry plan unless dry_run=0.
+run-name: guards-ops-${{ inputs.job || fromJSON('{"0 13 * * *":"afternoon","30 23 * * *":"night","10 1-23/4 * * *":"geminiquota","30 2 * * 1":"copyright"}')[github.event.schedule] || 'morning' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "morning | flow | publishable | gap | midday | runway | content | slots | afternoon | callback | voice | night | preflight | snapshot | pulse | pullback | keys | render | verify | geminiquota | copyright | metaaccess"
+        required: false
+        default: "morning"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+      force:
+        description: "1 = run the flow guard even if it already ran today"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+  actions: read   # render + verify read this repo's run history
+
+concurrency:
+  group: agent-guards-ops
+  cancel-in-progress: false
+
+jobs:
+  guards:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Guards (guards_ops.py)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GH_TOKEN: ${{ github.token }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          JOB: ${{ inputs.job || fromJSON('{"0 13 * * *":"afternoon","30 23 * * *":"night","10 1-23/4 * * *":"geminiquota","30 2 * * 1":"copyright"}')[github.event.schedule] || 'morning' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          FORCE: ${{ inputs.force || '0' }}
+          PUBPLAN_RENDER: ${{ vars.PUBPLAN_RENDER }}   # 2026-12-01: the publish plan counts the 14:15 render's picks; 0 rolls back
+        run: python3 guards_ops.py
+      - name: Stage-1 guards (guards/guards.py) - round 36 #2, folded in from guards.yml to save a job four times a day
+        if: ${{ !cancelled() && (inputs.job == 'morning' || inputs.job == 'afternoon') && inputs.dry_run == '0' }}
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GEMINI_FREE_MODEL: ${{ vars.GEMINI_FREE_MODEL }}
+          GEMINI_GUARD_FREE: ${{ vars.GEMINI_GUARD_FREE }}   # 2026-12-05: free mode probes the free key + Flash-Lite; 0 rolls back
+        run: python3 guards/guards.py

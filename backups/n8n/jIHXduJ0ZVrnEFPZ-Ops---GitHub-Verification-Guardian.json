@@ -1,0 +1,231 @@
+{
+  "id": "jIHXduJ0ZVrnEFPZ",
+  "name": "Ops — GitHub Verification Guardian",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:38:54.480Z",
+  "updatedAt": "2026-10-01T07:33:50.000Z",
+  "isArchived": true,
+  "versionId": "e5669f82-1d19-45b0-b748-50b6635b6cb0",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "dafe5743-e018-4c1f-a088-0272a4710a6a",
+      "name": "Daily 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aad46270-0402-49d2-af73-15319b84311f",
+      "name": "Vault Failed Runs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/Tokyo503/Tokyo503/actions/runs?status=failure&per_page=20&created=%3E%3D{{ $now.minus({ hours: 25 }).toUTC().toFormat(\"yyyy-MM-dd'T'HH:mm:ss\") }}Z",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "39c21afc-857f-4fb6-8639-35d99e447eb4",
+      "name": "Render Failed Runs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs?status=failure&per_page=20&created=%3E%3D{{ $now.minus({ hours: 25 }).toUTC().toFormat(\"yyyy-MM-dd'T'HH:mm:ss\") }}Z",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "7ca28f5d-c54a-427b-b852-be1435b18bbb",
+      "name": "Judge Verification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst vault = j('Vault Failed Runs');\nconst render = j('Render Failed Runs');\n\nconst vaultOk = typeof vault.total_count === 'number';\nconst renderOk = typeof render.total_count === 'number';\n\n// n8n-alert.yml fails ON PURPOSE: failing is how it delivers an alert email.\n// Counting it made every alert look like a broken render repo.\nconst DELIBERATE = ['.github/workflows/n8n-alert.yml'];\n// المرحلة 5: التشغيل التجريبي اليدوي (workflow_dispatch وعنوانه يحمل «(dry)») اختبار لا يكتب شيئاً،\n// فشله لا يوقف الطابور — لا يُحسب. أي فشل مجدول أو يدوي حقيقي يبقى محسوباً.\nfunction isDry(r) { return r && r.event === 'workflow_dispatch' && /\\(dry\\)/.test(String(r.display_title || '')); }\nfunction real(runs) { return (Array.isArray(runs) ? runs : []).filter(function (r) { return r && DELIBERATE.indexOf(r.path) === -1 && !isDry(r); }); }\n\nconst vaultRuns = vaultOk ? real(vault.workflow_runs) : [];\nconst renderRuns = renderOk ? real(render.workflow_runs) : [];\nconst alertsSent = renderOk ? (render.workflow_runs || []).filter(function (r) { return r && DELIBERATE.indexOf(r.path) !== -1; }).length : 0;\nconst dryIgnored = (vaultOk ? (vault.workflow_runs || []).filter(isDry).length : 0) + (renderOk ? (render.workflow_runs || []).filter(isDry).length : 0);\n\nconst vaultCount = vaultOk ? vaultRuns.length : null;\nconst renderCount = renderOk ? renderRuns.length : null;\n\nconst urls = [];\nfor (const r of vaultRuns) { if (r.html_url) urls.push('vault: ' + (r.name || '') + ' ' + r.html_url); }\nfor (const r of renderRuns) { if (r.html_url) urls.push('render: ' + (r.name || '') + ' ' + r.html_url); }\n\n// مبدأ الأصل: تعذّر الفحص ليس طمأنة. غياب الإنذار لا يساوي السلامة.\nlet verdict;\nif (!vaultOk || !renderOk) { verdict = 'VERIFY-FAIL'; }\nelse if (vaultCount > 0 || renderCount > 0) { verdict = 'VERIFY-RUNS-FAILED'; }\nelse { verdict = 'VERIFY-OK'; }\n\nreturn [{ json: {\n  verdict,\n  vault: vaultOk ? vaultCount : '??',\n  render: renderOk ? renderCount : '??',\n  alerts_sent: alertsSent,\n  dry_ignored: dryIgnored,\n  window_hours: 25,\n  urls: urls.slice(0, 10)\n} }];"
+      }
+    },
+    {
+      "id": "6c97e7a4-fdf6-4321-9b0f-e3f004bf91c1",
+      "name": "Write t2-verify",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-verify"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-verify",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ vault_failures: $json.vault, render_failures: $json.render, alert_emails_sent: $json.alerts_sent, dry_runs_ignored: $json.dry_ignored, window_hours: $json.window_hours, excluded: \"n8n-alert.yml — يفشل عمداً ليرسل البريد؛ والتشغيل التجريبي اليدوي (dry) لأنه لا يكتب شيئاً\", principle: \"VERIFY-FAIL يعني أن الفحص لم يُنفَّذ — وهذا ليس طمأنة. غياب الإنذار لا يساوي السلامة\", impact: \"فشل مستودع الرندر يوقف الطابور\", runs: $json.urls }) }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 06:00": {
+      "main": [
+        [
+          {
+            "node": "Vault Failed Runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vault Failed Runs": {
+      "main": [
+        [
+          {
+            "node": "Render Failed Runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Failed Runs": {
+      "main": [
+        [
+          {
+            "node": "Judge Verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Verification": {
+      "main": [
+        [
+          {
+            "node": "Write t2-verify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 06:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "jIHXduJ0ZVrnEFPZ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:38:54.482Z",
+      "updatedAt": "2026-09-12T03:38:54.482Z"
+    }
+  ],
+  "activeVersion": null
+}

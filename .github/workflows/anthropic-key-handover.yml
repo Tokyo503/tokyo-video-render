@@ -1,0 +1,33 @@
+name: anthropic-key-handover
+run-name: anthropic-key-handover
+
+# Round 47 #1 (2026-10-11): hands repo secret ANTHROPIC_API_KEY to the Supabase Edge Function secrets as ANTHROPIC_KEY, so the
+# automaton gateway (automaton-gw) can call Claude Haiku 5.5 on the Max-plan API credit instead of the paid Gemini project.
+# The key is never printed; the gateway's /health then says whether it sees it. Re-run after replacing the key. Manual only.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  handover:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 3
+    steps:
+      - name: Store the key as an Edge Function secret
+        env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SB: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          [ -n "$KEY" ] && [ -n "$SB" ] || { echo "missing secret"; exit 1; }
+          python3 -c "import json,os; print(json.dumps([{'name': 'ANTHROPIC_KEY', 'value': os.environ['KEY']}]))" > s.json
+          code=$(curl -sS -o r.txt -w '%{http_code}' -X POST -H "Authorization: Bearer $SB" -H 'Content-Type: application/json' \
+                 --data @s.json https://api.supabase.com/v1/projects/ghornzlhvqnzbijagvwy/secrets || echo 000)
+          rm -f s.json
+          echo "STORE HTTP $code $(head -c 200 r.txt)"
+          [ "$code" = "200" ] || [ "$code" = "201" ] || exit 1
+      - name: Check the gateway sees it
+        run: |
+          sleep 20
+          echo "HEALTH $(curl -sS https://ghornzlhvqnzbijagvwy.supabase.co/functions/v1/automaton-gw/health)"

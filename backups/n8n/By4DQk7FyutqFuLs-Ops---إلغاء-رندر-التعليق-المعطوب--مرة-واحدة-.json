@@ -1,0 +1,199 @@
+{
+  "id": "By4DQk7FyutqFuLs",
+  "name": "Ops — إلغاء رندر التعليق المعطوب (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T04:41:40.335Z",
+  "updatedAt": "2026-09-17T16:07:11.000Z",
+  "isArchived": true,
+  "versionId": "832d8458-63b9-4ac0-a642-5fd6884d7cfb",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "263e58ea-cbf8-4adb-8703-9c2ba027cf82",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1e5f45ea-6f35-4ceb-b49a-21ce4fef9bd8",
+      "name": "Reset 4 Leases",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, records: [\"recbijQS6gfQl8oHu\",\"recTZCpQU9L7R6zKY\",\"recIkVxcFlLUoMzBW\",\"recR8UMaeQTtPupW3\"].map(id => ({ id, fields: { fld1xhhVDQGgVXgdU: \"\", fldIW7aOaKXzPXfba: null, fldTrqz7ZvmOOA0kp: null, fldSmrmLLUiaGxbhu: \"unclaimed\", fld5rp9cRPH4WoVLU: \"claude:bad-narration-reset-2026-09-17\" } })) }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "a84ca976-0a31-4bf8-a410-dee4324b3a39",
+      "name": "List Dispatch Runs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs?event=repository_dispatch&per_page=10",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "66d4e84e-bb4f-484b-a915-f99d9d9b6d2e",
+      "name": "Pick Todays Render Runs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const list = ($input.first().json.workflow_runs || []).filter(r => r.path === '.github/workflows/render.yml' && r.created_at >= '2026-09-17T04:40:00Z');\nreturn list.map(r => ({ json: { id: r.id, status: r.status, conclusion: r.conclusion, created: r.created_at } }));"
+      }
+    },
+    {
+      "id": "97d6cb91-8250-48ab-b031-48bf0c895672",
+      "name": "Cancel Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs/{{ $json.id }}/cancel",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Reset 4 Leases",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset 4 Leases": {
+      "main": [
+        [
+          {
+            "node": "List Dispatch Runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Dispatch Runs": {
+      "main": [
+        [
+          {
+            "node": "Pick Todays Render Runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Todays Render Runs": {
+      "main": [
+        [
+          {
+            "node": "Cancel Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "By4DQk7FyutqFuLs",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T04:41:40.336Z",
+      "updatedAt": "2026-09-17T04:41:40.336Z"
+    }
+  ],
+  "activeVersion": null
+}

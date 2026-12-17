@@ -1,0 +1,435 @@
+{
+  "id": "0I0VLgD6L7BbkmjY",
+  "name": "Ops — GitHub Patch File (exact replacements)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T04:56:28.766Z",
+  "updatedAt": "2026-10-02T21:47:37.379Z",
+  "isArchived": false,
+  "versionId": "1477db15-4fc2-4c9c-95e1-048c634cf4d9",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "0dfe200e-1dc9-4433-ab72-d6474659362c",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8c2d4386-162c-4831-8028-67c76c69d85d",
+      "name": "Patch Spec",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "repo",
+              "type": "string",
+              "value": "Tokyo503/tokyo-video-render"
+            },
+            {
+              "id": "p2",
+              "name": "path",
+              "type": "string",
+              "value": "agents/weekly.py"
+            },
+            {
+              "id": "p3",
+              "name": "message",
+              "type": "string",
+              "value": "round 27 #6: Monday digest gets the per-pillar median table and the Gardening-15 reminder to re-check 50/30/20"
+            },
+            {
+              "id": "p4",
+              "name": "replacements",
+              "type": "string",
+              "value": "[[\"def ran_today(ops, key):\\n\", \"def add_pillars(body, rows):\\n    # round 27 #6: the per-pillar median table of the 2026-10-03 review, now in every Monday digest, plus the reminder to\\n    # re-check 50/30/20 once Gardening has 15 measured videos. Any error leaves the digest as it was.\\n    try:\\n        import statistics as st\\n        ar = {'Gaming': 'ألعاب', 'Anime': 'أنمي', 'Gardening': 'زراعة'}\\n        pub = [r for r in rows if S(r.get('status')) == 'Published' and not S(r.get('slot_id')).lower().startswith('ar-')\\n               and '-AR-' not in S(r.get('slot_id'))]\\n        def med(p, k, scale=1.0):\\n            v = [num(r.get(k)) for r in pub if S(r.get('pillar')) == p and num(r.get(k)) is not None]\\n            return st.median(v) * scale if v else None\\n        show = lambda v, f: '—' if v is None else f % v\\n        lines = ['*أداء الركائز (الوسيط، كل المنشور)*']\\n        for p in PILLARS:\\n            n = sum(1 for r in pub if S(r.get('pillar')) == p)\\n            lines.append('%s (%d): تيك توك أول 3 ث %s · يوتيوب %s · فيسبوك %s' % (\\n                ar[p], n, show(med(p, 'tiktok_hold3', 100), '%d٪'), show(med(p, 'yt_avg_view_pct'), '%d٪'), show(med(p, 'fb_views'), '%d')))\\n        gd = sum(1 for r in pub if S(r.get('pillar')) == 'Gardening'\\n                 and (num(r.get('tiktok_hold3')) is not None or num(r.get('yt_avg_view_pct')) is not None))\\n        lines.append(('• الزراعة وصلت %d فيديو بأرقام — حان وقت مراجعة نسبة 50/30/20' if gd >= 15\\n                      else '• مراجعة نسبة 50/30/20 لما توصل الزراعة 15 فيديو بأرقام (الآن %d)') % gd)\\n        sec = chr(10).join(lines) + chr(10) * 2\\n        mark = '*تدوير الأفكار القديمة*'\\n        return body.replace(mark, sec + mark, 1) if mark in body else body + chr(10) * 2 + sec\\n    except Exception as e:  # noqa: BLE001\\n        log('weekly: pillar table skipped (%s)' % e)\\n        return body\\n\\n\\ndef ran_today(ops, key):\\n\"], [\"body[:6000]\\n\", \"add_pillars(body, rows)[:6000]\\n\"]]"
+            },
+            {
+              "id": "p5",
+              "name": "dry_run",
+              "type": "boolean",
+              "value": false
+            },
+            {
+              "id": "p6",
+              "name": "source_ref",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "p7",
+              "name": "expect_size",
+              "type": "string",
+              "value": "17344"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual"
+      }
+    },
+    {
+      "id": "45e487cc-db7c-45a7-aca2-cf97442a689d",
+      "name": "Get File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/\" + $json.repo + \"/contents/\" + $json.path + \"?ref=\" + ($json.source_ref || \"main\") }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "37e941d0-f83d-491f-bca2-beb150a3ba77",
+      "name": "Apply Patch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// كل استبدال يجب أن يطابق مرة واحدة بالضبط، وإلا يتوقف كل شيء قبل أي كتابة.\n// صيغة الحذف: [\"<<<DELETE>>>\" + بداية, نهاية] — و\"<<<EOF>>>\" = إلى آخر الملف. source_ref يقرأ المحتوى من commit أقدم (استرجاع)، والـsha دائماً من main.\n// expect_size (اختياري): طول النص الناتج المتوقع — أي اختلاف ولو حرف واحد يوقف الكتابة (يحمي من استبدال نُقل خطأ).\nconst spec = $('Patch Spec').first().json;\nconst src = $('Get File').first().json;\nconst cur = $input.first().json;\nlet text = Buffer.from(String(src.content || ''), 'base64').toString('utf8');\nconst reps = JSON.parse(spec.replacements || '[]');\nconst report = [];\nconst once = (s, label) => { const n = text.split(s).length - 1; if (n !== 1) throw new Error(label + ' طابق ' + n + ' مرة (المطلوب 1): ' + String(s).slice(0, 80)); };\nreps.forEach((pair, i) => {\n  const [a, b] = pair;\n  if (String(a).indexOf('<<<DELETE>>>') === 0) {\n    const start = String(a).slice(12);\n    once(start, 'بداية الحذف ' + (i + 1));\n    const from = text.indexOf(start);\n    let to;\n    if (b === '<<<EOF>>>') { to = text.length; } else { once(b, 'نهاية الحذف ' + (i + 1)); to = text.indexOf(b); if (to < from) throw new Error('نهاية الحذف قبل بدايته ' + (i + 1)); }\n    text = text.slice(0, from) + text.slice(to);\n    report.push('delete ' + (i + 1) + ': ' + (to - from) + ' chars');\n    return;\n  }\n  once(a, 'الاستبدال ' + (i + 1));\n  text = text.replace(a, () => b);\n  report.push(i + 1);\n});\nif (spec.expect_size && Number(spec.expect_size) !== text.length) throw new Error('الطول الناتج ' + text.length + ' لا يطابق المتوقع ' + spec.expect_size + ' — لم يُكتب شيء');\nreturn [{ json: { dry_run: !!spec.dry_run, applied: report.length, report, sha: cur.sha, source_ref: spec.source_ref || 'main', url: 'https://api.github.com/repos/' + spec.repo + '/contents/' + spec.path,\n  body: JSON.stringify({ message: spec.message, content: Buffer.from(text, 'utf8').toString('base64'), sha: cur.sha, branch: 'main' }),\n  preview: text.slice(0, 400), size: text.length } }];"
+      }
+    },
+    {
+      "id": "ed593a26-44a6-48d9-8225-1d10ba73c2fd",
+      "name": "Put File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "={{ $json.dry_run ? \"GET\" : \"PUT\" }}",
+        "url": "={{ $json.dry_run ? $json.url + \"?ref=main\" : $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.dry_run ? \"{}\" : $json.body }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "582b79bd-6c13-48d1-b518-2c86b5d30a24",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const p = $('Apply Patch').first().json;\nconst r = $input.first().json || {};\nconst b = r.body || {};\nif (!p.dry_run && !(r.statusCode >= 200 && r.statusCode < 300)) throw new Error('PUT فشل: HTTP ' + r.statusCode + ' ' + (b.message || ''));\nreturn [{ json: { dry_run: p.dry_run, applied: p.applied, size: p.size, status: r.statusCode, commit: (b.commit && b.commit.sha) || null } }];"
+      }
+    },
+    {
+      "id": "7c44b144-ef54-4517-bbd6-525401a2a12d",
+      "name": "Read gh-audit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1500,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "gh-audit"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "8fc54b38-1662-47f2-93fa-cf12f6fbb782",
+      "name": "Merge Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1720,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// الدور 14، البند 7: أثر كل تعديل ملف في GitHub — آخر 20 عملية في مفتاح gh-audit. التجربة بلا حفظ لا تُسجّل.\nconst res = $('Result').first().json || {};\nif (res.dry_run) return [];\nconst spec = $('Patch Spec').first().json || {};\nlet prior = [];\ntry { prior = JSON.parse(($input.first().json || {}).payload || '{}').ops || []; } catch (e) { prior = []; }\nconst entry = { at: new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 16).replace('T', ' '), tool: 'gh-patch', op: 'patch_file', repo: spec.repo, target: spec.path, replacements: res.applied, commit: res.commit ? String(res.commit).slice(0, 7) : null, status: res.status, message: String(spec.message || '').slice(0, 80), by: 'claude-by-owner-order' };\nconst ops = [entry].concat(prior).slice(0, 20);\nreturn [{ json: { payload: JSON.stringify({ ops, note: 'أثر أدوات GitHub اليدوية (كتابة وتعديل) — آخر 20 عملية، الأحدث أولاً' }) } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "862321d3-2312-4c99-a0db-fd446a8ff9cf",
+      "name": "Write gh-audit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1940,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "needs_action": "no",
+            "payload": "={{ $json.payload }}",
+            "state_key": "gh-audit",
+            "verdict": "AUDIT-OK"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "gh-audit"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "d671f64b-54a2-4503-855b-9d5629982535",
+      "name": "Current Sha",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "url": "={{ \"https://api.github.com/repos/\" + $('Patch Spec').first().json.repo + \"/contents/\" + $('Patch Spec').first().json.path + \"?ref=main\" }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Patch Spec",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch Spec": {
+      "main": [
+        [
+          {
+            "node": "Get File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Patch": {
+      "main": [
+        [
+          {
+            "node": "Put File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put File": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Result": {
+      "main": [
+        [
+          {
+            "node": "Read gh-audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read gh-audit": {
+      "main": [
+        [
+          {
+            "node": "Merge Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Audit": {
+      "main": [
+        [
+          {
+            "node": "Write gh-audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get File": {
+      "main": [
+        [
+          {
+            "node": "Current Sha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Current Sha": {
+      "main": [
+        [
+          {
+            "node": "Apply Patch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "0I0VLgD6L7BbkmjY",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T04:56:28.769Z",
+      "updatedAt": "2026-09-23T04:56:28.769Z"
+    }
+  ],
+  "activeVersion": null
+}

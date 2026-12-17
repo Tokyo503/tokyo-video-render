@@ -1,0 +1,42 @@
+name: slim-probe
+run-name: slim-probe (round 33 #1)
+
+# Round 33 #1: can the light agents run on the 1-core ubuntu-slim runner (0.002$/min, a third of ubuntu-latest)?
+# Manual only. Every check is its own step with continue-on-error, so the run stays green (no failure e-mail) and the
+# step results, read through the jobs API, say what the image has.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: python3
+        continue-on-error: true
+        run: python3 --version
+      - name: stdlib
+        continue-on-error: true
+        run: python3 -c "import json, urllib.request, ssl, hashlib, base64, math, re, datetime, unittest; print('stdlib ok')"
+      - name: https
+        continue-on-error: true
+        run: python3 -c "import urllib.request; print(urllib.request.urlopen('https://api.github.com/zen', timeout=15).status)"
+      - name: agents import
+        continue-on-error: true
+        working-directory: agents
+        run: python3 -c "import common, state, pillars; print('agents ok')"
+      - name: jq
+        continue-on-error: true
+        run: jq --version
+      - name: curl
+        continue-on-error: true
+        run: curl --version
+      - name: git
+        continue-on-error: true
+        run: git --version

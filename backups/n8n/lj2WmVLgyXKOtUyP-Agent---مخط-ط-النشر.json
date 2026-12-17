@@ -1,0 +1,370 @@
+{
+  "id": "lj2WmVLgyXKOtUyP",
+  "name": "Agent — مخطّط النشر",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T14:11:53.130Z",
+  "updatedAt": "2026-10-01T07:34:38.000Z",
+  "isArchived": true,
+  "versionId": "f9944293-df31-4105-a0fd-d35021dd41a9",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "93e4d865-ebc4-469c-a692-c85d70569754",
+      "name": "Daily 10:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 10,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "aaaa33c3-a3ea-4a38-afe7-96703adea43a",
+      "name": "Split Records",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 2026-09-22 (الدور 9، البند 8): قاعدة ترتيب واحدة. المخطّط لا يملك ترتيباً خاصاً — يقرأ عقد RULE الذي يكتبه الناشر في publish-rule\n// (نفس ما يقرؤه حارس القابلية). الحزمة الجديدة (تشغيلة ≥ newLookMinRun) أولاً، ثم المتراكم، وداخل كل طبقة الأقدم معرّفاً كما يفعل الناشر.\n// البند 1: الرندر المتدني الذي لم يُعد رندره بعد لا يُجدوَل — المولّد يعيده غداً مرة واحدة.\nconst s = (v) => String(v == null ? '' : v).trim();\nlet R = {};\ntry { R = (JSON.parse(($('Read Publish Rule').first().json || {}).payload || '{}') || {}).rule || {}; } catch (e) { R = {}; }\nconst newLookMinRun = Number(R.newLookMinRun != null ? R.newLookMinRun : 87);\nconst H = R.holdDegraded || { fallbackPillars: ['Anime', 'Gaming'], visualsFallback: 'stock-fallback', captionFallback: 'weighted', maxRerenders: 1 };\nconst degraded = (r) => (H.fallbackPillars.indexOf(s(r.pillar)) !== -1 && s(r.visuals_mode) === H.visualsFallback) || s(r.caption_mode) === H.captionFallback;\nconst held = (r) => degraded(r) && Number(r.rerender_count || 0) < H.maxRerenders;\nconst runOf = (r) => { const m = s(r.video_url).match(/\\/download\\/v-.*?-(\\d+)\\//); return m ? Number(m[1]) : 0; };\n\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '' && s(r.slot_id).indexOf('probe-') !== 0);\nconst cand = rows.filter(r => r.status === 'Produced' && s(r.title_seo) !== '' && s(r.scheduled_at) === '' && s(r.published_url) === '' && !held(r));\nconst byId = (a, b) => String(a.slot_id).localeCompare(String(b.slot_id));\nconst fresh = cand.filter(r => runOf(r) >= newLookMinRun).sort(byId);\nconst legacy = cand.filter(r => runOf(r) < newLookMinRun).sort(byId);\nreturn fresh.concat(legacy).slice(0, 4).map(r => ({ json: {\n  recordId: s(r.airtable_id),\n  slotId: r.slot_id,\n  title: s(r.title_seo),\n  caption: s(r.caption),\n  priorVersion: r.version != null ? Number(r.version) : 0\n} }));"
+      }
+    },
+    {
+      "id": "a08405d9-4329-4891-9dc5-ca0117d30db8",
+      "name": "Gemini Slot Planner",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت مخطّط توقيت نشر لقناة عربية قصيرة اسمها Tokyo، محاورها ثلاثة: الألعاب والأنمي والزراعة المنزلية. جمهورها في السعودية والخليج من ١٦ إلى ٣٥ سنة، بتوقيت الرياض.\n\nعنوان المقطع: {{ $json.title }}\nالكابشن: {{ $json.caption }}\n\nقرّر أفضل وقت نشر بتوقيت الرياض على مدار ٢٤ ساعة.\n\nاعتبارات: ذروة الخليج بين ٢٠:٠٠ و٢٣:٠٠. محتوى الألعاب والأنمي أنسب في المساء المتأخر حين يفرغ الجمهور الشاب. محتوى الزراعة المنزلية أنسب في نهاية العصر قرب ١٧:٠٠. المقاطع القصيرة المفاجئة أنسب قرب ١٦:٠٠.\n\nقيد إلزامي صارم: أخرج خمسة محارف فقط بصيغة HH:mm بأرقام إنجليزية، بلا أي شرح ولا مقدمة ولا نقطة ولا سطر جديد ولا أي رمز إضافي.\nمثال للمخرج الصحيح: 21:30"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "c9c389e6-a25b-476b-955c-fab293e45b85",
+      "name": "Sanitize Time Slot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const base = $('Split Records').item.json;\nlet raw = '';\ntry { raw = String($input.item.json.content.parts[0].text || '').trim(); } catch (e) { raw = ''; }\nconst cleaned = raw.replace(/[^0-9:]/g, '');\nconst slot = cleaned.length === 5 ? cleaned : '21:00';\nreturn { json: {\n  recordId: base.recordId,\n  slotId: base.slotId,\n  title: base.title,\n  priorVersion: base.priorVersion,\n  slot: slot,\n  usedFallback: cleaned.length !== 5,\n  rawModelOutput: raw\n} };"
+      }
+    },
+    {
+      "id": "8cecbe0b-1630-445d-b851-2cd36758c236",
+      "name": "Sticky Note 8e03bdc1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## الاحتياطي 21:00\nفي Make كان هناك احتياطيان: Resume على Gemini يعيد 21:00، وSetVariables ينظّف المخرج ويعيد 21:00 إن لم يكن طوله 5.\nهنا الاثنان مدموجان في عقدة Sanitize Time Slot، مع حقل usedFallback يبيّن أيهما وقع.",
+        "color": 3
+      }
+    },
+    {
+      "id": "5fb66982-cbd4-43c8-83e4-4b8c17b9840b",
+      "name": "Sticky Note 50b53c4e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## تخطّي السجل المرفوض\nمقابل Slack + Ignore في معالج أخطاء Make.\nonError = continueErrorOutput، ومخرج الخطأ يذهب إلى Slack — بقية الطابور تكمل.",
+        "color": 4
+      }
+    },
+    {
+      "id": "d3e2721a-8bf0-4c4a-9673-1461fb5cf5a8",
+      "name": "Fetch Produced Unscheduled",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "972fc52d-3051-47a3-878f-4d261a61f75b",
+      "name": "Write Scheduled At",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "owner": "unclaimed",
+            "scheduled_at": "={{ $now.setZone('Asia/Riyadh').plus({ days: 1 }).toFormat('yyyy-MM-dd') + 'T' + $json.slot + ':00+03:00' }}",
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Scheduled",
+            "updated_by": "n8n:5809527",
+            "version": "={{ $json.priorVersion + 1 }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "2597ec45-5f7c-4937-acf7-aa7fc0515428",
+      "name": "Alert Rejected Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '⚠️ مخطّط النشر — سلوت مرفوض', body: ('السلوت: ' + String($('Sanitize Time Slot').item.json.slotId || '') + '\\nالعنوان: ' + String($('Sanitize Time Slot').item.json.title || '') + '\\nالموعد المحاول: ' + String($('Sanitize Time Slot').item.json.slot || '') + '\\nالخطأ: ' + String($json.message || ($json.error && $json.error.message) || 'غير معروف') + '\\n\\nتُخطّي هذا السلوت واستمر الطابور.').slice(0, 3000) } }) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "7b098f5d-867d-4a80-b4e6-e29439a129ce",
+      "name": "Read Publish Rule",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        110,
+        160
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-rule"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Split Records": {
+      "main": [
+        [
+          {
+            "node": "Gemini Slot Planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Slot Planner": {
+      "main": [
+        [
+          {
+            "node": "Sanitize Time Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Produced Unscheduled": {
+      "main": [
+        [
+          {
+            "node": "Split Records",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sanitize Time Slot": {
+      "main": [
+        [
+          {
+            "node": "Write Scheduled At",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Scheduled At": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Alert Rejected Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 10:00": {
+      "main": [
+        [
+          {
+            "node": "Read Publish Rule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Publish Rule": {
+      "main": [
+        [
+          {
+            "node": "Fetch Produced Unscheduled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 10:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "lj2WmVLgyXKOtUyP",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T14:11:53.132Z",
+      "updatedAt": "2026-09-10T14:11:53.132Z"
+    }
+  ],
+  "activeVersion": null
+}

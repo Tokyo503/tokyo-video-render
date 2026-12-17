@@ -1,0 +1,306 @@
+{
+  "id": "C6K1VlfzYtvBWC93",
+  "name": "Vault — Content Digest → Obsidian",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:44:07.583Z",
+  "updatedAt": "2026-09-23T17:08:50.000Z",
+  "isArchived": true,
+  "versionId": "67ea8875-b336-4ccf-a04d-a8c5b182de57",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "60f44c59-f749-45aa-b077-3589160fcb10",
+      "name": "Weekly Sat 04:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                6
+              ],
+              "triggerAtHour": 4,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3c71d7b3-0c8c-433f-a5db-fcc52ce1283b",
+      "name": "Fetch Pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb?maxRecords=100&fields%5B%5D=Slot%20ID&fields%5B%5D=Pillar&fields%5B%5D=Platform&fields%5B%5D=Status",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "3e4c2a6b-dfd4-406f-9b3f-c8cd647eeeb6",
+      "name": "Pack Pipeline",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst res = j('Fetch Pipeline');\nconst reachable = Array.isArray(res.records);\nconst recs = reachable ? res.records : [];\n\nconst block = recs.map(r => {\n  const f = (r && r.fields) ? r.fields : {};\n  return (f['Pillar'] || '-') + ' | ' + (f['Platform'] || '-') + ' | ' + (f['Status'] || '-') + ' | ' + (f['Slot ID'] || '-');\n}).join('\\n');\n\nreturn [{ json: { reachable, count: recs.length, enough: block.length > 50, block: block || '(لا بيانات)' } }];"
+      }
+    },
+    {
+      "id": "4b72941e-1544-4a3e-a45d-0af38751d12f",
+      "name": "Write Digest",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت محلل محتوى لقناة خليجية (Gaming/Anime/Gardening). إليك كل خانات خط الإنتاج، سطر لكل خانة (الركيزة | المنصة | الحالة | المعرف).\n\nاكتب موجزاً أسبوعياً بصيغة Markdown عربية نظيفة بهذا الشكل حرفياً:\n\n## التدفق\nاذكر عدد الخانات في كل حالة (Idea / Scripted / Produced / Scheduled / Published) كقائمة.\n\n## الركائز\nعدد ونسبة كل ركيزة مقابل المستهدف (Gaming 50% / Anime 30% / Gardening 20%).\n\n## الاختناق\nجملة واحدة: أين تتكدّس الخانات؟\n\n## خطوة واحدة\nأهم فعل للأسبوع القادم، سطر واحد.\n\nاعتمد فقط على البيانات. لا مقدمة ولا خاتمة.\n\nالبيانات:\n{{ $json.block }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "id": "644be902-eedf-48f8-b797-9ac4bb164a9e",
+      "name": "Judge Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst prep = j('Pack Pipeline');\nlet text = '';\ntry { text = String(j('Write Digest').content.parts[0].text || '').trim(); } catch (e) { text = ''; }\n\nlet verdict;\nif (!prep.reachable) { verdict = 'DIGEST-UNREACHABLE'; }\nelse if (!prep.enough) { verdict = 'DIGEST-NO-DATA'; }\nelse if (text.length <= 40) { verdict = 'DIGEST-DEGRADED'; }\nelse { verdict = 'DIGEST-OK'; }\n\nconst stamp = $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm');\nconst day = $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd');\n\nconst md = '---\\ntype: content-digest\\ngenerated: ' + stamp + '\\ntags: [content, weekly, auto]\\n---\\n\\n# موجز حالة القناة — ' + day + '\\n\\n> [!warning] مولّد آلياً — لا تحرر يدوياً\\n\\n' + text + '\\n\\n---\\nالمصدر: Airtable Content Engine — ' + stamp + '\\n';\n\nreturn [{ json: {\n  verdict,\n  valid: verdict === 'DIGEST-OK',\n  slots: prep.count,\n  outputLength: text.length,\n  digest: text.slice(0, 1200),\n  path: 'vault/20-Systems/insights/' + day + '-content-digest.md',\n  contentB64: Buffer.from(md, 'utf8').toString('base64')\n} }];"
+      }
+    },
+    {
+      "id": "42dbcf11-738c-4767-9df2-024a1d352461",
+      "name": "Write t2-digest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-digest"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-digest",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slots: $json.slots, output_length: $json.outputLength, path: $json.path, note: \"لا يُكتب ملف إلى المستودع عند التدهور — لا ملف فارغ في الـvault\", digest: $json.digest }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "5f71c3d3-1bce-49a4-9061-60207d99e589",
+      "name": "Commit To Vault",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "=https://api.github.com/repos/Tokyo503/Tokyo503/contents/{{ $json.path }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: \"vault: content digest \" + $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd'), content: $json.contentB64 }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Weekly Sat 04:00": {
+      "main": [
+        [
+          {
+            "node": "Fetch Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Pack Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pack Pipeline": {
+      "main": [
+        [
+          {
+            "node": "Write Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Digest": {
+      "main": [
+        [
+          {
+            "node": "Judge Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Digest": {
+      "main": [
+        [
+          {
+            "node": "Write t2-digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-digest": {
+      "main": [
+        [
+          {
+            "node": "Commit To Vault",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "C6K1VlfzYtvBWC93",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:44:07.584Z",
+      "updatedAt": "2026-09-12T03:44:07.584Z"
+    }
+  ],
+  "activeVersion": null
+}

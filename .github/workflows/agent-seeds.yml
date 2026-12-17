@@ -1,0 +1,51 @@
+name: agent-seeds
+
+# Stage 5: seed maintenance on Actions (agents/seeds.py) — ports of the n8n old-idea recycler (hCrNSS36V1o6H3jH)
+# and seed-to-hook converter (eZ44wvXhFHeSgpq9). Wednesday + Saturday 09:05 Riyadh (after the n8n seeders and the
+# 08:50 sync), backup 11:05; a same-day repeat steps aside. Manual runs are a dry plan unless dry_run=0.
+run-name: seeds-${{ inputs.job || 'cycle' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "cycle | recycle | convert"
+        required: false
+        default: "cycle"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+      force:
+        description: "1 = run even if it already ran today"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-seeds
+  cancel-in-progress: false
+
+jobs:
+  seeds:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Recycle old ideas + convert seeds to hooks
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # round 46 #5
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          JOB: ${{ inputs.job || 'cycle' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          FORCE: ${{ inputs.force || '0' }}
+        run: python3 seeds.py

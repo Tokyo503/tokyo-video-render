@@ -1,0 +1,34 @@
+name: pages-publish
+
+# Round 44 #7: publishes site/pages/* (homepage, privacy policy, terms of service for the YouTube API compliance audit)
+# to the public GitHub Pages repo Tokyo503/Tokyo503.github.io. Manual only; dry_run=1 compares without writing.
+run-name: pages-publish${{ inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 1 = compare only (default), 0 = publish
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish the site pages
+        working-directory: agents
+        env:
+          PAGES_TOKEN: ${{ secrets.GH_MODELS_TOKEN }}
+          DRY_RUN: ${{ inputs.dry_run || '1' }}
+        run: python3 pages_publish.py

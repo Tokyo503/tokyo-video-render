@@ -1,0 +1,292 @@
+{
+  "id": "72SmZbeuBCMmaa75",
+  "name": "Ops — موجز الأداء وفحص الانحراف (يومي)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:12:35.058Z",
+  "updatedAt": "2026-10-01T07:35:50.000Z",
+  "isArchived": true,
+  "versionId": "d535d65d-2ed4-44a7-a94c-49cecb4a6a5f",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "30b2b07e-a533-4b13-a652-a6d32124d166",
+      "name": "Every 2d 05:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "0 5 */2 * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9af72148-1607-44ac-aa1a-05fec9ff00da",
+      "name": "Judge Insight And Drift",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\n// مصدر الرؤية صار مفتاح t2-analyst في ops_state، لا جدول Insights في Airtable:\n// المحلّل الأسبوعي صار يحفظ الرؤية هناك أيضاً، فلا حاجة لنداء Airtable لقراءة نصّ نملكه.\nconst row = j('Read Analyst Key');\nconst reachable = !!(row && row.state_key);\nlet text = '';\nlet analystVerdict = '';\ntry {\n  const p = JSON.parse(row.payload || '{}');\n  text = String(p.insight || '').trim();\n} catch (e) { text = ''; }\nanalystVerdict = String((row && row.verdict) || '');\n\n// عتبة 40 حرفاً كما في الأصل: أقل من ذلك يعني أن المحلّل الأسبوعي صمت.\nconst insightVerdict = !reachable ? 'INSIGHT-UNREACHABLE' : (text.length > 40 ? 'INSIGHT-OK' : 'INSIGHT-SILENT');\n\n// الانحراف يُقرأ من لقطة Slots (04:00) بدل نداء Airtable خاص.\nconst snapRow = $input.first() ? $input.first().json : null;\nlet snap = null;\ntry { snap = JSON.parse((snapRow && snapRow.payload) || 'null'); } catch (e) { snap = null; }\nconst drReach = !!(snap && Array.isArray(snap.slots));\nconst all = drReach ? snap.slots : [];\nconst ageH = (() => { if (!snap || !snap.taken_at) return null; const t = new Date(String(snap.taken_at).replace(' ', 'T') + '+03:00').getTime(); return isNaN(t) ? null : (Date.now() - t) / 3600000; })();\nconst stale = ageH === null || ageH > 30;\nconst drifted = all.filter(s => String(s.dr || '') === 'DRIFT');\nconst driftIds = drifted.map(s => String(s.s || '')).filter(v => v);\nconst driftVerdict = !drReach ? 'DRIFT-UNREACHABLE' : (stale ? 'DRIFT-SNAPSHOT-STALE' : (drifted.length > 0 ? 'DRIFT-FOUND' : 'DRIFT-CLEAR'));\n\nreturn [{ json: {\n  insightVerdict: insightVerdict,\n  analystVerdict: analystVerdict,\n  insightLength: text.length,\n  insightText: text.slice(0, 900),\n  driftVerdict: driftVerdict,\n  driftCount: drifted.length,\n  driftIds: driftIds.slice(0, 25),\n  scanned: all.length,\n  snapshotAgeHours: ageH === null ? null : Math.round(ageH * 10) / 10\n} }];"
+      }
+    },
+    {
+      "id": "da8ea64e-b6c2-4509-aaf9-121f486a2a6f",
+      "name": "Write t2-insight",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-insight"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-insight",
+            "verdict": "={{ $json.insightVerdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ length: $json.insightLength, source: 't2-analyst — المحلّل الأسبوعي، يُحدّث أسبوعياً فيتكرر النص حتى التحديث القادم', analyst_verdict: $json.analystVerdict, insight: $json.insightText }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "a3aac745-6101-4257-bcfd-eeb54664cf99",
+      "name": "Write t2-drift",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-drift"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-drift",
+            "verdict": "={{ $('Judge Insight And Drift').first().json.driftVerdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ count: $('Judge Insight And Drift').first().json.driftCount, scanned: $('Judge Insight And Drift').first().json.scanned, snapshot_age_hours: $('Judge Insight And Drift').first().json.snapshotAgeHours, source: 'slots-snapshot', note: \"انتقال حالة تجاوز عقد SMC أو سلوت شبح أنشأته أداة كتابة\", slots: $('Judge Insight And Drift').first().json.driftIds }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "5fb0c5da-c6f8-47ec-b1c1-140bf59d5f58",
+      "name": "Read Snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      }
+    },
+    {
+      "id": "e2d163b2-cee0-4645-933f-7fd3ca81d769",
+      "name": "Read Analyst Key",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-analyst"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Judge Insight And Drift": {
+      "main": [
+        [
+          {
+            "node": "Write t2-insight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-insight": {
+      "main": [
+        [
+          {
+            "node": "Write t2-drift",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Judge Insight And Drift",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 2d 05:00": {
+      "main": [
+        [
+          {
+            "node": "Read Analyst Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Analyst Key": {
+      "main": [
+        [
+          {
+            "node": "Read Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 05:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Every 2d 05:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "72SmZbeuBCMmaa75",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:12:35.062Z",
+      "updatedAt": "2026-09-12T03:12:35.062Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,151 @@
+{
+  "id": "Mlx5ULVBNV4dcP3D",
+  "name": "Ops — فحص مرشّحي موسيقى Pixabay (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T20:53:13.911Z",
+  "updatedAt": "2026-09-22T17:16:18.000Z",
+  "isArchived": true,
+  "versionId": "441f025d-372a-433b-b87c-70dd33c8c0f2",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "64216b3a-972a-40f4-bc37-94700c89108e",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6b60fd5a-0576-4797-b500-958d3c00796d",
+      "name": "المرشّحون",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c = [\n ['anime','https://mixkit.co/free-stock-music/lo-fi-beats/'],\n ['anime','https://mixkit.co/free-stock-music/mood/dreamy/'],\n ['gaming','https://mixkit.co/free-stock-music/synthwave/'],\n ['gaming','https://mixkit.co/free-stock-music/mood/epic/'],\n ['gardening','https://mixkit.co/free-stock-music/mood/peaceful/'],\n ['gardening','https://mixkit.co/free-stock-music/tag/nature/'],\n];\nreturn c.map(x => ({ json: { pillar: x[0], page: x[1] } }));"
+      }
+    },
+    {
+      "id": "768cb425-9317-4c42-9467-539a4e92e088",
+      "name": "جلب الصفحة",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.page }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "en-US,en;q=0.9"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "04d7b101-e253-4ee2-a8d4-f3048eaa90d5",
+      "name": "استخراج",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cands = $('المرشّحون').all().map(i => i.json);\nreturn $input.all().map((it, idx) => {\n  const r = it.json || {}; const html = String(r.body || r.data || '');\n  const tracks = [];\n  const re = /\\{\"@id\":\"[^\"]*\",\"@type\":\"MusicRecording\",\"name\":\"([^\"]*)\",\"genre\":\"([^\"]*)\",\"byArtist\":\"([^\"]*)\",\"duration\":\"([^\"]*)\",\"url\":\"([^\"]*)\"/g;\n  let m; while ((m = re.exec(html)) !== null) { tracks.push({ name: m[1], genre: m[2], artist: m[3], duration: m[4], url: m[5] }); }\n  return { json: { pillar: cands[idx].pillar, page: cands[idx].page, status: r.statusCode, count: tracks.length, tracks } };\n});"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "المرشّحون",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "المرشّحون": {
+      "main": [
+        [
+          {
+            "node": "جلب الصفحة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "جلب الصفحة": {
+      "main": [
+        [
+          {
+            "node": "استخراج",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Mlx5ULVBNV4dcP3D",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T20:53:13.914Z",
+      "updatedAt": "2026-09-21T20:53:13.914Z"
+    }
+  ],
+  "activeVersion": null
+}

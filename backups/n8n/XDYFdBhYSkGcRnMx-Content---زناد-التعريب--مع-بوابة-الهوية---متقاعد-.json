@@ -1,0 +1,635 @@
+{
+  "id": "XDYFdBhYSkGcRnMx",
+  "name": "Content — زناد التعريب (مع بوابة الهوية) [متقاعد]",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T19:58:42.764Z",
+  "updatedAt": "2026-10-01T07:37:11.000Z",
+  "isArchived": true,
+  "versionId": "bfeec0a7-2e1a-4e71-8d2c-0ac813ffde58",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "f2c2f057-8569-436c-b9d2-cbcf8b8cd1c9",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cd2df862-a01c-4ab2-b5dc-65648b0d668e",
+      "name": "List Oldest Approved File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files?q=%271UXG_ptaBPbwYIcXYKaqG2iwYG5774IjY%27%20in%20parents%20and%20trashed%20%3D%20false&fields=files(id%2Cname%2CmimeType)&orderBy=createdTime&pageSize=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api"
+      }
+    },
+    {
+      "id": "e016200b-22a0-442f-a4c0-4c90c3fecc93",
+      "name": "Set File Variables",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const files = ($input.first().json.files) || [];\nconst f = files[0] || null;\nif (!f) { return []; }\nreturn [{ json: {\n  fileId: f.id,\n  fileName: f.name || '',\n  fileMime: f.mimeType || '',\n  slug: f.id\n} }];"
+      }
+    },
+    {
+      "id": "0e52970b-95ce-4b78-b37f-852df969825a",
+      "name": "Is Video File?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.fileMime }}",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              },
+              "rightValue": "video"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "57c59952-8c0a-419c-830a-baa7640f7891",
+      "name": "Gemini Identity Gate",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        -80
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت بوابة هوية لقناة Tokyo (جمهور خليجي 16–35). ركائز القناة الوحيدة: ألعاب الفيديو، الأنمي، الزراعة المنزلية.\n\nاسم ملف الفيديو المصدر:\n{{ $json.fileName }}\n\nصنّفه وأجب بكلمة واحدة فقط بلا شرح ولا علامات:\nGAMING = ألعاب فيديو، أجهزة ومنصات، إيسبورتس.\nANIME = أنمي، مانجا، ثقافة أوتاكو.\nGARDENING = زراعة منزلية، نباتات.\nOUT = أي شيء آخر: تاريخ، حقائق عامة، أساطير، جرائم، سياسة، مشاهير، دين، اقتصاد، علوم، فضاء.\n\nعند أي شك أجب OUT."
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "2728b4b7-fd22-4e11-ba06-7621a1e8b92a",
+      "name": "Normalize Verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const v = $('Set File Variables').first().json;\nlet raw = '';\ntry { raw = String($input.first().json.content.parts[0].text || '').trim(); } catch (e) { raw = ''; }\nconst inGaming = raw.includes('GAMING');\nconst inAnime = raw.includes('ANIME');\nconst inGarden = raw.includes('GARDENING');\nconst isOut = raw.includes('OUT');\nconst inIdentity = inGaming || inAnime || inGarden;\nreturn [{ json: {\n  fileId: v.fileId,\n  fileName: v.fileName,\n  slug: v.slug,\n  raw: raw,\n  pillar: inGaming ? 'GAMING' : (inAnime ? 'ANIME' : (inGarden ? 'GARDENING' : raw)),\n  inIdentity: inIdentity,\n  rejected: isOut && !inIdentity,\n  garbled: !inIdentity && !isOut\n} }];"
+      }
+    },
+    {
+      "id": "2f9302ac-da72-4576-882d-709b4e2e94be",
+      "name": "Route Identity Verdict",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1320,
+        -80
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "in-identity",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.inIdentity }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "rejected",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.rejected }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "garbled",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.garbled }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "allMatchingOutputs": true
+        }
+      }
+    },
+    {
+      "id": "4838e683-997c-42ea-b940-95104274c42e",
+      "name": "Share Source Publicly",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1540,
+        -260
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "share",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.fileId }}"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "reader",
+            "type": "anyone",
+            "allowFileDiscovery": false
+          }
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "abbd2b24-6f7a-4b14-b215-f60dfdee7d7f",
+      "name": "Dispatch Arabize",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: \"arabize\", client_payload: { video_url: \"https://drive.usercontent.google.com/download?id=\" + $('Normalize Verdict').first().json.fileId + \"&export=download\", slot_id: $('Normalize Verdict').first().json.slug, pillar: $('Normalize Verdict').first().json.pillar } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "c2e7d313-3555-4b75-8e33-8aafc27c3017",
+      "name": "Dispatch Accepted (204)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -260
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statusCode }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": 204
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "da8695f1-d627-4231-be42-456ed5e79ccf",
+      "name": "Move To Processed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        -340
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Normalize Verdict').first().json.fileId }}?addParents=1TSAhK2yNZU0t6YXM1DwBcIdVCJ_dduv_&removeParents=1UXG_ptaBPbwYIcXYKaqG2iwYG5774IjY&supportsAllDrives=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api"
+      }
+    },
+    {
+      "id": "70c2fd4b-5255-4fbb-91d5-382d2bdeab66",
+      "name": "DM Dispatch Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1980,
+        -40
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=:rotating_light: *فشل dispatch — زناد التعريب* `5734184`\n\nالملف: {{ $(\"Normalize Verdict\").first().json.fileName }}\nfileId: `{{ $(\"Normalize Verdict\").first().json.fileId }}`\n\n_الملف *لم يُنقل* — باقٍ في الوارد وستُعاد محاولته في الدورة القادمة._",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "c7219a09-f043-4ff6-8ac2-f5c136e97ada"
+    },
+    {
+      "id": "708fd9b2-cb04-4426-b7ca-84ff5dd8159c",
+      "name": "Move To Out Of Identity",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        120
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.fileId }}?addParents=1TAVnaVcW97ZGSZmXQTMicgiiYaXa0eW2&removeParents=1UXG_ptaBPbwYIcXYKaqG2iwYG5774IjY&supportsAllDrives=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api"
+      }
+    },
+    {
+      "id": "b81e28b3-4283-46be-8452-ae1fd246b7d3",
+      "name": "DM Source Rejected",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1760,
+        120
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=:no_entry: *بوابة الهوية — رُفض مصدر*\n\nالملف: {{ $(\"Normalize Verdict\").first().json.fileName }}\nالتصنيف: `{{ $(\"Normalize Verdict\").first().json.raw }}`\n\nنُقل إلى مجلد «خارج الهوية» ولم يدخل خط الإنتاج ولم يستهلك رندر.",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "892e3ddf-4011-4330-add5-c4da92b98300"
+    },
+    {
+      "id": "47fcb5cd-bae8-460d-b401-aaab60f1eb45",
+      "name": "DM Garbled Verdict",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1540,
+        340
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=🚨 *بوابة الهوية — تصنيف غير مفهوم*\n\nالملف: {{ $json.fileName }}\n*المخرج الخام:* `{{ $json.raw.slice(0, 120) }}`\n\nالمصنّف لم يرجع أيًا من الأربعة المعروفة. *الملف لم يُنقل* — باقٍ في الوارد وستُعاد محاولته في الدورة القادمة.\n\nالمرجّح: نموذج `gemini-3-flash-preview` سقط أو تغيّر اسمه.",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "9d078f61-7c69-4345-895e-30d4b227f3ca"
+    },
+    {
+      "id": "39eba742-87f5-494a-be35-ea99af4201a7",
+      "name": "Sticky Note 694c050c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## أطفأته أنت عمداً — اقرأ قبل التفعيل\nهذا Content — زناد التعريب 5734184، وكان معطّلاً في Make بقرار منك لا بعطل.\nتفعيله يعيد تشغيل خط التعريب كاملاً: يشارك ملفات درايف علنياً، ويطلق dispatch على tokyo-video-render، ويحرّك الملفات بين المجلدات.\nوالأهم: الـ dispatch يستدعي GitHub Actions الذي يرد على ويبهوك التسليم — وهو حالياً مربوط بـ Make لا بـ n8n.\nنُقل بناءً على طلبك. أبقِه معطّلاً حتى تقرر أي نظام يملك خط التعريب.",
+        "color": 2
+      }
+    },
+    {
+      "id": "857e3c4a-631c-4054-b313-a7c5caeae01a",
+      "name": "Sticky Note d0a5bb77",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## تصحيح فهرسة الملف\nفي Make كان 1.body.files[1] — والمصفوفات تبدأ من ١، فهذا أول ملف.\nهنا files[0]. لو نُقل حرفياً لكان يقرأ الملف الثاني، وpageSize=1 يعني أن الثاني غير موجود أصلاً — فما كان الزناد ليعمل إطلاقاً.",
+        "color": 3
+      }
+    },
+    {
+      "id": "d96cdcc8-d4d6-4549-837a-6ef4d4d53a67",
+      "name": "Sticky Note d90f120e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## النقل بعد القبول فقط\nمنطق مقصود في Make ومحفوظ هنا: الملف لا يُنقل إلى «المعالَج» إلا إذا رجع الـ dispatch رمز 204.\nأي فشل يترك الملف في مجلد المقبول ليُعاد التقاطه بعد ست ساعات.\nneverError مفعّل حتى نقرأ رمز الحالة بدل أن تنهار العقدة.",
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "List Oldest Approved File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Oldest Approved File": {
+      "main": [
+        [
+          {
+            "node": "Set File Variables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set File Variables": {
+      "main": [
+        [
+          {
+            "node": "Is Video File?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Video File?": {
+      "main": [
+        [
+          {
+            "node": "Gemini Identity Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Identity Gate": {
+      "main": [
+        [
+          {
+            "node": "Normalize Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Verdict": {
+      "main": [
+        [
+          {
+            "node": "Route Identity Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Identity Verdict": {
+      "main": [
+        [
+          {
+            "node": "Share Source Publicly",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Move To Out Of Identity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DM Garbled Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Share Source Publicly": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Arabize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Arabize": {
+      "main": [
+        [
+          {
+            "node": "Dispatch Accepted (204)?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DM Dispatch Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch Accepted (204)?": {
+      "main": [
+        [
+          {
+            "node": "Move To Processed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move To Out Of Identity": {
+      "main": [
+        [
+          {
+            "node": "DM Source Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "XDYFdBhYSkGcRnMx",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T19:58:42.766Z",
+      "updatedAt": "2026-09-10T19:58:42.766Z"
+    }
+  ],
+  "activeVersion": null
+}

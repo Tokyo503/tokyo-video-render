@@ -1,0 +1,282 @@
+{
+  "id": "3GLVnJNzMFwJhTK6",
+  "name": "Ops — تثبيت موسيقى الخلفية في المستودع (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T20:55:52.672Z",
+  "updatedAt": "2026-09-22T17:16:15.000Z",
+  "isArchived": true,
+  "versionId": "a9927806-11b7-41de-9d7d-ed3248711846",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "0f237193-f37b-44ad-9e2a-51be821115b4",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "41d2433e-7a6b-4010-8110-7b86e8e0769a",
+      "name": "المقاطع المختارة",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// gardening.mp3 + README كُتبا في التشغيلة 656 — المتبقي الاثنان فقط (الـ 409 كان تزاحماً على نفس الفرع).\nreturn [\n { json: { pillar: 'anime', file: 'assets/music/anime.mp3', src: 'https://assets.mixkit.co/music/282/282.mp3', title: 'Sweet September', artist: 'Arulo', genre: 'Hip Hop (lo-fi)' } },\n { json: { pillar: 'gaming', file: 'assets/music/gaming.mp3', src: 'https://assets.mixkit.co/music/131/131.mp3', title: 'Sun in Your Eyes', artist: 'Alejandro Magaña (A. M.)', genre: 'Synthwave' } }\n];"
+      }
+    },
+    {
+      "id": "972da2d7-40b8-4e88-9599-a6843b2d228c",
+      "name": "تنزيل MP3",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.src }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 60000
+        }
+      }
+    },
+    {
+      "id": "6c0c1dab-99c2-4bc4-a198-8c61b216ca48",
+      "name": "إلى base64",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "operation": "binaryToPropery",
+        "binaryPropertyName": "data",
+        "destinationKey": "content",
+        "options": {}
+      }
+    },
+    {
+      "id": "9e9f1e25-3a6e-4c6a-9b79-61850f6ed248",
+      "name": "جسم الطلب",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const t = $('المقاطع المختارة').item.json;\nconst content = String($input.item.json.content || '');\nif (content.length < 100000) throw new Error('mp3 too small for ' + t.pillar + ': ' + content.length);\nreturn { json: { url: 'https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/' + t.file, body: { message: 'music: ' + t.pillar + ' bed — \"' + t.title + '\" by ' + t.artist + ' (Mixkit Free License, mixkit.co/license/#musicFree)', content: content, branch: 'main' }, bytes: Math.round(content.length * 0.75) } };"
+      }
+    },
+    {
+      "id": "5a8f5756-1433-49bb-9115-c3a812e68dc8",
+      "name": "رفع إلى GitHub",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 120000,
+          "batching": {
+            "batch": {
+              "batchInterval": 4000,
+              "batchSize": 1
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "370fe2dc-d529-4a96-9c1b-3fb5ad107e35",
+      "name": "ملف الترخيص",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const tracks = $('المقاطع المختارة').all().map(i => i.json);\nconst results = $input.all().map(i => i.json.statusCode);\nconst md = ['# Background music beds', '', 'Source: Mixkit (Envato) — Mixkit Stock Music Free License: https://mixkit.co/license/#musicFree', 'Free for commercial and non-commercial video use, no attribution required. Pinned here so renders never depend on a live download.', '', '| pillar | file | track | artist | genre | source |', '|---|---|---|---|---|---|']\n  .concat(tracks.map(t => '| ' + t.pillar + ' | ' + t.file + ' | ' + t.title + ' | ' + t.artist + ' | ' + t.genre + ' | ' + t.src + ' |'))\n  .concat(['', 'Mixed by render.sh at volume 0.09 under the loudness-normalised voice, looped to the video length, faded in/out. The dispatcher (n8n) picks the bed by pillar; an empty MUSIC still renders silent.', '']).join('\\n');\nreturn [{ json: { statuses: results, url: 'https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/assets/music/README.md', body: { message: 'music: license and provenance for the three pillar beds', content: Buffer.from(md, 'utf8').toString('base64'), branch: 'main' } } }];"
+      },
+      "executeOnce": true,
+      "disabled": true
+    },
+    {
+      "id": "9f77eec0-7ec6-4f08-ae5b-e9d90c88c382",
+      "name": "رفع README",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "المقاطع المختارة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "المقاطع المختارة": {
+      "main": [
+        [
+          {
+            "node": "تنزيل MP3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تنزيل MP3": {
+      "main": [
+        [
+          {
+            "node": "إلى base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "إلى base64": {
+      "main": [
+        [
+          {
+            "node": "جسم الطلب",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "جسم الطلب": {
+      "main": [
+        [
+          {
+            "node": "رفع إلى GitHub",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "رفع إلى GitHub": {
+      "main": [
+        [
+          {
+            "node": "ملف الترخيص",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ملف الترخيص": {
+      "main": [
+        [
+          {
+            "node": "رفع README",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "3GLVnJNzMFwJhTK6",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T20:55:52.674Z",
+      "updatedAt": "2026-09-21T20:55:52.674Z"
+    }
+  ],
+  "activeVersion": null
+}

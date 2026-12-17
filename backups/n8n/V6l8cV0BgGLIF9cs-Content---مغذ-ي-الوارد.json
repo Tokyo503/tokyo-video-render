@@ -1,0 +1,170 @@
+{
+  "id": "V6l8cV0BgGLIF9cs",
+  "name": "Content — مغذّي الوارد",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T14:13:26.173Z",
+  "updatedAt": "2026-10-01T07:36:58.000Z",
+  "isArchived": true,
+  "versionId": "10793f5b-c4a0-466d-b80e-15b45e5a64f2",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "468c8cfd-f91d-477b-890e-c7ee01e64c6c",
+      "name": "Run On Demand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ea9c5c3c-f34e-4ad9-8b80-b3925ea31ee5",
+      "name": "Hardcoded File IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ids = [\n  '1lbFt461rIlxvugbc9zhoa_LZkuku58kB',\n  '1LbDNKM3Ga18l1kpJJv5vJiOY_r51OVrI',\n  '1xEGQLpfyhfS1zn_zhvlu86b7t5DAD7Mp'\n];\nreturn ids.map(id => ({ json: { fileId: id } }));"
+      }
+    },
+    {
+      "id": "e2354621-3491-444e-9f83-d28eb050b09d",
+      "name": "Read Current Parents",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.fileId }}?fields=id%2Cname%2Cparents&supportsAllDrives=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api"
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "45b36f07-ed9f-438c-aea0-208f5d9cd227",
+      "name": "Move To Approved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -80
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.id }}?addParents=1UXG_ptaBPbwYIcXYKaqG2iwYG5774IjY&removeParents={{ ($json.parents || []).join(\",\") }}&supportsAllDrives=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "bf3c0d8c-2bfb-4ca7-928f-009a44be1531",
+      "name": "Sticky Note 852ac883",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## أداة لمرة واحدة — معرّفات مثبّتة\nهذا السيناريو في Make on-demand ومعرّفات الملفات الثلاثة مكتوبة يدوياً داخله.\nالأرجح أن الملفات نُقلت فعلاً من زمان، فتشغيله الآن سيرجع 404 لكل ملف.\nنُقل حرفياً للأرشفة. لو تبيه أداة متكررة، بدّل العقدة بقائمة مجلد كما في «منسّق المحتوى».",
+        "color": 2
+      }
+    },
+    {
+      "id": "0bd369cf-3b9d-4fcd-9011-ac5b865aa722",
+      "name": "Sticky Note 094c1a9d",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## لماذا عقدتان بدل واحدة\nوحدة النقل في Make تزيل المجلد الأصلي تلقائياً.\nDrive API لا يفعل — بدون removeParents يُضاف المجلد الجديد ويبقى القديم، فيصير الملف في مجلدين.\nلذلك تُقرأ parents أولاً ثم تُمرَّر في removeParents.",
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Run On Demand": {
+      "main": [
+        [
+          {
+            "node": "Hardcoded File IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hardcoded File IDs": {
+      "main": [
+        [
+          {
+            "node": "Read Current Parents",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Current Parents": {
+      "main": [
+        [
+          {
+            "node": "Move To Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "V6l8cV0BgGLIF9cs",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T14:13:26.175Z",
+      "updatedAt": "2026-09-10T14:13:26.175Z"
+    }
+  ],
+  "activeVersion": null
+}

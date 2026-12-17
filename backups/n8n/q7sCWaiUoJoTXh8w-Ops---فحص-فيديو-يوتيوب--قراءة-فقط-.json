@@ -1,0 +1,151 @@
+{
+  "id": "q7sCWaiUoJoTXh8w",
+  "name": "Ops — فحص فيديو يوتيوب (قراءة فقط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-25T03:43:46.843Z",
+  "updatedAt": "2026-09-25T19:27:12.332Z",
+  "isArchived": false,
+  "versionId": "33457b33-fbe9-49e3-850f-f978c0e03d20",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "9110bcab-b5d7-492a-8a29-89183d94765e",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "24841e42-9d56-4de4-9fc7-fd7f3b1139f4",
+      "name": "Target",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "v1",
+              "name": "ids",
+              "type": "string",
+              "value": "7GmLQ8l8Xm0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "085af805-9f16-47e0-997f-054145b70202",
+      "name": "Get Videos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://oauth2.googleapis.com/tokeninfo",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5be3f8ba-bca3-4c04-a7cd-066b28d8c555",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json || {};\nconst b = r.body || r;\nconst aud = String(b.aud || b.azp || b.issued_to || '');\nreturn [{ json: { http: r.statusCode, project_number: (aud.match(/^(\\d+)-/) || [])[1] || null, scope: b.scope || null, err: b.error || b.error_description || null } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Target": {
+      "main": [
+        [
+          {
+            "node": "Get Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Videos": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "q7sCWaiUoJoTXh8w",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-25T03:43:46.845Z",
+      "updatedAt": "2026-09-25T03:43:46.845Z"
+    }
+  ],
+  "activeVersion": null
+}

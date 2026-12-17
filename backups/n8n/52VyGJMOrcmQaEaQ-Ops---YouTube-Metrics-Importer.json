@@ -1,0 +1,337 @@
+{
+  "id": "52VyGJMOrcmQaEaQ",
+  "name": "Ops — YouTube Metrics Importer",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:19:03.475Z",
+  "updatedAt": "2026-10-01T07:33:42.000Z",
+  "isArchived": true,
+  "versionId": "232cb00d-dc75-4cac-9351-a8cd04860339",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "33a40269-528b-47af-93fe-8854122336a7",
+      "name": "Weekly Sat 18:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                6
+              ],
+              "triggerAtHour": 10,
+              "triggerAtMinute": 30,
+              "weeksInterval": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d70618a2-e9f1-42ff-a32c-66ae04f63590",
+      "name": "Collect Video IDs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = (v) => String(v == null ? '' : v);\n\n// المصدر صار جدول slots في n8n — لا نداء Airtable.\nlet all = [];\ntry { all = $input.all().map(i => i.json || {}).filter(r => r && t(r.slot_id).trim() !== ''); } catch (e) { all = []; }\nconst reachable = all.length > 0;\nconst recs = all.filter(r => t(r.slot_id).indexOf('probe-') !== 0 && t(r.published_url).trim() !== '' && t(r.published_url).indexOf('probe-') !== 0 && t(r.published_url).indexOf('pending-') !== 0);\n\nconst wanted = [];\nfor (const r of recs) {\n  let vid = t(r.youtube_video_id).trim();\n  if (!vid) {\n    const parts = t(r.published_url).split('/');\n    vid = t(parts[parts.length - 1]).split('?')[0].trim();\n  }\n  if (!vid) continue;\n  wanted.push({ slotId: t(r.slot_id), pillar: t(r.pillar), prevViews: r.views == null ? null : Number(r.views), vid: vid });\n}\n\n// نداء واحد ليوتيوب بخمسين معرّفاً بدل خمسين نداءً — الأصل كان يكرّر لكل سجل.\nconst idList = wanted.slice(0, 50).map(w => w.vid).join(',');\n\nreturn [{ json: { reachable: reachable, total: recs.length, wanted: wanted.slice(0, 50), idList: idList, hasWork: wanted.length > 0 } }];"
+      }
+    },
+    {
+      "id": "a8e29cfe-ca05-4ba9-aa14-48ee689a9898",
+      "name": "Fetch YouTube Stats",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/youtube/v3/videos?part=statistics&id={{ $json.idList }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "d5c2982d-2c98-42ac-853e-eec8f396aa9a",
+      "name": "Build Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst prep = j('Collect Video IDs');\nconst stats = j('Fetch YouTube Stats');\nconst items = Array.isArray(stats.items) ? stats.items : [];\n\nconst byId = {};\nfor (const it of items) {\n  if (it && it.id && it.statistics) { byId[String(it.id)] = it.statistics; }\n}\n\nconst wanted = Array.isArray(prep.wanted) ? prep.wanted : [];\nconst updates = [];\nconst snapshot = [];\nconst missing = [];\n\nfor (const w of wanted) {\n  const s = byId[w.vid];\n  if (!s) { missing.push(w.slotId || w.vid); continue; }\n  const views = s.viewCount != null ? Number(s.viewCount) : null;\n  const comments = s.commentCount != null ? Number(s.commentCount) : null;\n  const likes = s.likeCount != null ? Number(s.likeCount) : null;\n  if (views === null) { missing.push(w.slotId || w.vid); continue; }\n\n  updates.push({ slotId: w.slotId, views: views, comments: comments === null ? 0 : comments });\n\n  snapshot.push({\n    slot: w.slotId, pillar: w.pillar, views: views, likes: likes,\n    delta: (w.prevViews != null) ? (views - Number(w.prevViews)) : null\n  });\n}\n\nconst summary = {\n  reachable: prep.reachable && Array.isArray(stats.items),\n  requested: wanted.length,\n  matched: updates.length,\n  missing: missing.slice(0, 10),\n  store: 'n8n:slots',\n  snapshot: snapshot\n};\n\n// الكتابة في n8n مجانية — صف لكل سلوت بدل دفعات العشرة.\nif (updates.length === 0) { return [{ json: { payload: null, summary: summary } }]; }\nreturn updates.map((u, i) => ({ json: Object.assign({ payload: 'row' }, u, i === 0 ? { summary: summary } : {}) }));"
+      }
+    },
+    {
+      "id": "4ff1a6bd-18d0-4072-b3e0-c5b4561bd254",
+      "name": "Write t2-youtube",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-youtube"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-youtube",
+            "verdict": "={{ $('Build Updates').first().json.summary.reachable ? ($('Build Updates').first().json.summary.matched > 0 ? 'YT-METRICS-OK' : 'YT-METRICS-EMPTY') : 'YT-METRICS-UNREACHABLE' }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify($('Build Updates').first().json.summary) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "d06e345e-5858-47d8-a922-b30236d40ae0",
+      "name": "Has Updates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.payload !== null }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          }
+        }
+      }
+    },
+    {
+      "id": "28ee22f8-158b-4999-b3d2-b2c8de14187e",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a45617d4-8b08-462a-b541-3a784f714946",
+      "name": "Write Metrics To Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1340,
+        200
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "comments": "={{ $json.comments }}",
+            "slot_id": "={{ $json.slotId }}",
+            "views": "={{ $json.views }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Collect Video IDs": {
+      "main": [
+        [
+          {
+            "node": "Fetch YouTube Stats",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch YouTube Stats": {
+      "main": [
+        [
+          {
+            "node": "Build Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Updates": {
+      "main": [
+        [
+          {
+            "node": "Write t2-youtube",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Updates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Sat 18:00": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Collect Video IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Updates?": {
+      "main": [
+        [
+          {
+            "node": "Write Metrics To Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Sat 18:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "52VyGJMOrcmQaEaQ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:19:03.479Z",
+      "updatedAt": "2026-09-12T03:19:03.479Z"
+    }
+  ],
+  "activeVersion": null
+}

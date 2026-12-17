@@ -1,0 +1,351 @@
+{
+  "id": "qxV5qLbK7fBrWYyf",
+  "name": "Ops — تنظيف الإصدارات التجريبية وإطفاء نداء Make (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T02:21:02.417Z",
+  "updatedAt": "2026-09-21T02:21:30.000Z",
+  "isArchived": true,
+  "versionId": "a1ef3a6b-f2e9-4ee9-8492-c6bc2f593342",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "e6a14acf-dc05-4d9e-9d76-54d0b3968f3a",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6df5e7d9-49f2-40c4-a3af-3409b222304a",
+      "name": "Test tags",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [\"v-cap-test-karaoke-1-79\", \"v-cap-test-karaoke-2-80\"].map(tag => ({ json: { tag } }));"
+      }
+    },
+    {
+      "id": "caf017d2-a4d8-4126-8906-274d7c80d113",
+      "name": "Get release by tag",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/tags/\" + $json.tag }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 800
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "0ceb51d6-c679-429c-b63d-59919577ca1f",
+      "name": "Shape",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $input.all().map((i, k) => ({ json: { tag: $(\"Test tags\").all()[k].json.tag, found: i.json.statusCode === 200, release_id: i.json.body && i.json.body.id, assets: i.json.body && (i.json.body.assets || []).map(a => a.name) } }));"
+      }
+    },
+    {
+      "id": "85508c74-98f0-4dc5-81f2-f56cba09b3f9",
+      "name": "Delete release",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/\" + $json.release_id }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 800
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "e7ca9d0e-fccb-4850-adb3-fd8386740b44",
+      "name": "Delete tag ref",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs/tags/\" + $(\"Shape\").all()[$itemIndex].json.tag }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 800
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "ae281952-f541-40e5-996a-291c5e1dd469",
+      "name": "ENABLE_MAKE_CALLBACK=false",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/variables/ENABLE_MAKE_CALLBACK",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"name\":\"ENABLE_MAKE_CALLBACK\",\"value\":\"false\"}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "281b16d4-40ba-422c-a6d2-331aa3961d38",
+      "name": "Read variable back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/variables/ENABLE_MAKE_CALLBACK",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "248500dc-a4b7-43c7-a93e-43f4c5d8ab49",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const shape = $(\"Shape\").all().map(i => i.json);\nconst dr = $(\"Delete release\").all().map(i => i.json.statusCode);\nconst dt = $(\"Delete tag ref\").all().map(i => i.json.statusCode);\nconst sv = $(\"ENABLE_MAKE_CALLBACK=false\").first().json.statusCode;\nconst rv = $input.first().json;\nreturn [{ json: { releases: shape.map((s, k) => ({ tag: s.tag, found: s.found, assets: s.assets, delete_release: dr[k], delete_tag: dt[k] })), patch_variable: sv, variable_now: rv.body && { name: rv.body.name, value: rv.body.value } } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Test tags",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test tags": {
+      "main": [
+        [
+          {
+            "node": "Get release by tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get release by tag": {
+      "main": [
+        [
+          {
+            "node": "Shape",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape": {
+      "main": [
+        [
+          {
+            "node": "Delete release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete release": {
+      "main": [
+        [
+          {
+            "node": "Delete tag ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete tag ref": {
+      "main": [
+        [
+          {
+            "node": "ENABLE_MAKE_CALLBACK=false",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ENABLE_MAKE_CALLBACK=false": {
+      "main": [
+        [
+          {
+            "node": "Read variable back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read variable back": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "qxV5qLbK7fBrWYyf",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T02:21:02.420Z",
+      "updatedAt": "2026-09-21T02:21:02.420Z"
+    }
+  ],
+  "activeVersion": null
+}

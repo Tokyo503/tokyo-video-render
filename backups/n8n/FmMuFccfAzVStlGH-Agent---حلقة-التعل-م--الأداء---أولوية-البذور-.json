@@ -1,0 +1,353 @@
+{
+  "id": "FmMuFccfAzVStlGH",
+  "name": "Agent — حلقة التعلّم (الأداء → أولوية البذور)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T14:02:59.084Z",
+  "updatedAt": "2026-10-01T07:36:13.000Z",
+  "isArchived": true,
+  "versionId": "87701e44-fe9a-43ce-b25d-dc55fba1970a",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "2941cc34-a1d8-4fdc-965b-a980ffd3969f",
+      "name": "Monday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9cbf9fea-541f-463a-9c7b-a71297d3a3ce",
+      "name": "Gemini Learning Loop",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت محلّل أداء لقناة شورتس عربية موجّهة لجمهور خليجي 16-35. الركائز: Gaming 50%، Anime 30%، Gardening 20%.\n\nتحت هذا السطر JSON للفيديوهات المنشورة، مرتّبة تنازلياً حسب مشاهدات تيك توك. الحقول:\nslot · pillar · format · hook (مقتطع)\nvisuals = نوع المرئيات (ai مولّدة، stock لقطات، null قديم) · captions = أسلوب التعليق (karaoke-* متزامن، null قديم)\nvoice = الصوت الفعلي (edge-ar-SA-HamedNeural أو edge-ar-SA-ZariyahNeural أصوات سعودية من Edge، Fenrir/Charon/Kore أصوات Gemini، null قديم) · duration_sec = مدة الفيديو بالثواني (الهدف 18، null قديم)\ntt_views · tt_avg_watch (ثوانٍ) · tt_hold3 (0-1 احتفاظ عند الثانية 3)\nyt_views · yt_comments · yt_view_pct (بالمئة، قد تتجاوز 100) · yt_view_sec\nfb_views · fb_likes (فيسبوك بلا احتفاظ) · on_tiktok / on_facebook\nnull = لم يُسحب — ليس صفراً، لا تدخله في متوسط.\n\nقاعدة حاسمة: تيك توك ويوتيوب مصدرا احتفاظ معتمدان بالتساوي. فيسبوك وصول فقط. سمّ المنصة عند كل رقم، ولا تعمّم رقم منصة على أخرى.\n\nالعيّنة: {{ $json.nRet }} فيديو باحتفاظ (تيك توك {{ $json.nTt }}، يوتيوب {{ $json.nYtRet }})، {{ $json.nFb }} بمشاهدات فيسبوك، {{ $json.nDur }} بمدة مسجّلة، {{ $json.nEdge }} بصوت Edge، من {{ $json.total }} منشور.\nاختر مخرجاً واحداً بالعربية الخليجية، بلا مقدمات، حسب nRet:\n\n(أ) لا صفوف: سطر واحد: ما فيه منشور بعد - أبقِ 50/30/20.\n(ب) صفوف وnRet صفر: سطران: محجوب: {عدد} منشور بلا قياس / السبب المرجّح: لم تُسحب. أبقِ 50/30/20.\n(ج) nRet بين 1 و 29: لا أنماط. سطران: العيّنة تنمو: {nRet} باحتفاظ (تيك توك {nTt} · يوتيوب {nYtRet}) من 30. / أعلى ثلاثة: {معرّف} ({رقم} ومنصته) - رصد لا توصية. أبقِ 50/30/20.\n(د) nRet ≥ 30: موجز بأقل من 1000 حرف:\nيفلح: ثلاث نقاط (زاوية، صيغة خطّاف، ركيزة، مرئيات، صوت) برقم ومنصة.\nما يفلح: ثلاث نقاط.\nالاحتفاظ: سطران — تيك توك (tt_hold3، tt_avg_watch) ويوتيوب (yt_view_pct).\nالصوت: سطر واحد — هل أصوات Edge (edge-*) تختلف في الاحتفاظ عن أصوات Gemini؟ قارن داخل الركيزة نفسها، وقل «لا تكفي العيّنة» إن كان أحد الطرفين أقل من 5.\nالمدة: سطر واحد — هل الفيديوهات الأقصر (duration_sec) تحتفظ أفضل؟ اذكر المدى الأفضل بالثواني، وقل «لا تكفي العيّنة» إن كان ذوو المدة المسجّلة أقل من 10.\nالوصول: سطر واحد عن أي المنصات تجيب مشاهدات ولأي ركيزة.\nالخلطة: سطر واحد يقترح نسب الركائز مقابل 50/30/20 بسبب من الأرقام.\n\nوفي كل المخارج من (ب) إلى (د)، سطر أخير للتغطية:\nالتغطية: {{ $json.onTikTok }} في تيك توك، {{ $json.onFacebook }} في فيسبوك (منها {{ $json.nFb }} مقاسة)، {{ $json.nYtRet }} باحتفاظ يوتيوب، من {{ $json.total }} منشور.\n\nقواعد صارمة: لا تخترع رقماً. لا تقتبس الخطّاف حرفياً. لا تستنتج نمطاً من عيّنة أقل من 30.\n\nالبيانات:\n{{ JSON.stringify($json.rows) }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "995e5762-a0f9-4de0-a3d4-56457235ce12",
+      "name": "Write learn-latest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "learn-latest"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "learn-latest",
+            "verdict": "={{ $json.content.parts[0].text }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'learner v8', store: 'n8n:slots', sample: $('Build Dataset').first().json.total, retention_any: $('Build Dataset').first().json.nRet, tt_measured: $('Build Dataset').first().json.nTt, yt_measured: $('Build Dataset').first().json.nYt, yt_retention: $('Build Dataset').first().json.nYtRet, fb_measured: $('Build Dataset').first().json.nFb, threshold_rule: '30 فيديو باحتفاظ على تيك توك أو يوتيوب (الدور 15)' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "ae7b7ccc-b0ec-4c7b-ab01-ff00dcc3ac8e",
+      "name": "Sticky Note b12ca506",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## learn-latest\nهذه العقدة هي الوحيدة التي تكتب learn-latest في جدول ops_state.\nبذّار الألعاب Isp1f4sbjomFbgZe وبذّار الأنمي iedZKArPKuvi5kBE يقرآنه.\nقبل أول تشغيل ناجح هنا، البذّاران يكتبان نصاً بديلاً صريحاً بدل الحكم.",
+        "color": 5
+      }
+    },
+    {
+      "id": "90abc2dc-c4ae-4056-af8e-b5e62f71291d",
+      "name": "Sticky Note 7d9ceeaf",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## المصدر وحجم الموجّه\nالقراءة من جدول slots في n8n لا من Airtable.\nعقدة Build Dataset تسقط الأعمدة الثقيلة (script وحده آلاف الأحرف لكل سلوت) وتبقي المقاييس والخطّاف مقتطعاً.\nإرسال الصف كاملاً يغرق الموجّه بلا فائدة.",
+        "color": 4
+      }
+    },
+    {
+      "id": "b76f7384-ba34-45d5-9939-2ec2215cb082",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "fb4046b6-441e-4de5-8d12-ffad5445e4f3",
+      "name": "Build Dataset",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const t = function (v) { return String(v == null ? '' : v); };\nconst n = function (v) { return (v == null || v === '') ? null : Number(v); };\n// المصدر جدول slots في n8n. لا يُرسل الصف كاملاً إلى Gemini. دفعة التعريب مستثناة.\n// الدور 15: عتبة التعلّم = المقاس باحتفاظ على أي منصة. الدور 19: الصوت والمدة والمرئيات في العيّنة.\nconst legacy = function (id) { return /^ar-/i.test(id) || /-AR-/.test(id); };\nconst rows = $input.all().map(function (i) { return i.json || {}; }).filter(function (r) {\n  return r && t(r.slot_id).trim() !== '' && t(r.slot_id).indexOf('probe-') !== 0 && !legacy(t(r.slot_id)) && t(r.status) === 'Published';\n});\nconst data = rows.map(function (r) {\n  const hook = t(r.hook).replace(/\\s+/g, ' ').slice(0, 120);\n  return { slot: t(r.slot_id), pillar: t(r.pillar), format: t(r.format), visuals: t(r.visuals_mode) || null, captions: t(r.caption_mode) || null, voice: t(r.voice) || null, duration_sec: n(r.duration_sec), yt_views: n(r.views), yt_comments: n(r.comments), yt_view_pct: n(r.yt_avg_view_pct), yt_view_sec: n(r.yt_avg_view_sec), tt_views: n(r.tiktok_views), tt_avg_watch: n(r.tiktok_avg_watch), tt_hold3: n(r.tiktok_hold3), fb_views: n(r.fb_views), fb_likes: n(r.fb_likes), on_tiktok: t(r.tiktok_url).trim() !== '', on_facebook: t(r.fb_url).trim() !== '', hook: hook };\n});\ndata.sort(function (a, b) { const av = (a.tt_views == null ? -1 : a.tt_views); const bv = (b.tt_views == null ? -1 : b.tt_views); if (bv !== av) { return bv - av; } return (b.yt_views == null ? -1 : b.yt_views) - (a.yt_views == null ? -1 : a.yt_views); });\nconst top = data.slice(0, 50);\nconst nTt = data.filter(function (x) { return x.tt_views != null && x.tt_views > 0; }).length;\nconst nYt = data.filter(function (x) { return (x.yt_views != null && x.yt_views > 0) || (x.yt_view_pct != null && x.yt_view_pct > 0); }).length;\nconst nYtRet = data.filter(function (x) { return x.yt_view_pct != null && x.yt_view_pct > 0; }).length;\nconst nFb = data.filter(function (x) { return x.fb_views != null && x.fb_views > 0; }).length;\nconst nRet = data.filter(function (x) { return (x.tt_hold3 != null && x.tt_hold3 > 0) || (x.yt_view_pct != null && x.yt_view_pct > 0); }).length;\nconst nDur = data.filter(function (x) { return x.duration_sec != null && x.duration_sec > 0; }).length;\nconst nEdge = data.filter(function (x) { return String(x.voice || '').indexOf('edge-') === 0; }).length;\nreturn [{ json: { rows: top, total: data.length, nTt: nTt, nYt: nYt, nYtRet: nYtRet, nFb: nFb, nRet: nRet, nDur: nDur, nEdge: nEdge, onTikTok: data.filter(function (x) { return x.on_tiktok; }).length, onFacebook: data.filter(function (x) { return x.on_facebook; }).length } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "795bf19c-9c5f-43e5-b887-b8ca13400c54",
+      "name": "Email Learning Digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '🧠 حلقة التعلّم — الأسبوع (' + $('Build Dataset').first().json.total + ' منشور)', body: String($('Gemini Learning Loop').first().json.content.parts[0].text || '').slice(0, 3000) } }) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "10df937f-bdd3-4298-8266-c30516278918",
+      "name": "Obsidian Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        260
+      ],
+      "parameters": {
+        "jsCode": "// رؤية حلقة التعلّم → خزنة Obsidian: ملف ثابت يُستبدل كل إثنين + أرشيف مؤرّخ.\nconst d = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);\nlet verdict = ''; try { verdict = String($('Write learn-latest').first().json.verdict || ''); } catch (e) { verdict = ''; }\nif (!verdict) { try { verdict = String($input.first().json.verdict || ''); } catch (e) { verdict = ''; } }\nlet stats = {}; try { stats = $('Build Dataset').first().json || {}; } catch (e) { stats = {}; }\nconst content = '---\\ntype: learning-brief\\ndate: ' + d + '\\nsample: ' + (stats.total || 0) + '\\nretention_any: ' + (stats.nRet || 0) + '\\nsource: n8n FmMuFccfAzVStlGH\\ntags: [tokyo503, learning]\\n---\\n\\n# رؤية حلقة التعلّم — ' + d + '\\n\\n' + verdict + '\\n\\n---\\nالعيّنة: ' + (stats.total || 0) + ' منشور · باحتفاظ: ' + (stats.nRet || 0) + ' (تيك توك ' + (stats.nTt || 0) + '، يوتيوب ' + (stats.nYtRet || 0) + ') · العتبة 30\\n';\nreturn [{ json: { path: 'vault/90-Logs/Reports/learning-latest.md', content, message: '[n8n] learning brief ' + d } }, { json: { path: 'vault/90-Logs/Reports/' + d + '-learning-brief.md', content, message: '[n8n] learning brief archive ' + d } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "b09c2682-c009-4bcb-a3ec-6378012c96c8",
+      "name": "Write to Obsidian",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1780,
+        260
+      ],
+      "parameters": {
+        "mode": "once",
+        "options": {
+          "waitForSubWorkflow": true
+        },
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "PWF2ZN2NFt3e2DsJ"
+        },
+        "workflowInputs": {
+          "mappingMode": "passThrough",
+          "value": {}
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Gemini Learning Loop": {
+      "main": [
+        [
+          {
+            "node": "Write learn-latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monday 07:00": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Build Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Dataset": {
+      "main": [
+        [
+          {
+            "node": "Gemini Learning Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write learn-latest": {
+      "main": [
+        [
+          {
+            "node": "Email Learning Digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Obsidian Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Obsidian Payload": {
+      "main": [
+        [
+          {
+            "node": "Write to Obsidian",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Monday 07:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "FmMuFccfAzVStlGH",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T14:02:59.087Z",
+      "updatedAt": "2026-09-10T14:02:59.087Z"
+    }
+  ],
+  "activeVersion": null
+}

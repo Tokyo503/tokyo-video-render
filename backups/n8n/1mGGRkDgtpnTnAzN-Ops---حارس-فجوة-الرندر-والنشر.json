@@ -1,0 +1,178 @@
+{
+  "id": "1mGGRkDgtpnTnAzN",
+  "name": "Ops — حارس فجوة الرندر والنشر",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T17:53:22.079Z",
+  "updatedAt": "2026-10-01T07:34:23.000Z",
+  "isArchived": true,
+  "versionId": "8471d209-2f9f-4304-b2f4-5555fe328cd6",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "ee6d2d6b-8e73-4609-8842-2a874db4c5cc",
+      "name": "Daily 09:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 9 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3e442807-803e-4b3f-9299-479b2b65ee81",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "7791e96d-c982-4d90-aa17-02a91307793e",
+      "name": "Judge Gap",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// فجوة الإنتاج والنشر: الرندر 4 يومياً والنشر 4 يومياً، فالمخزون الجاهز يجب أن يبقى ثابتاً.\n// نموّه المطرد يعني أن النشر تعطّل بلا خطأ ظاهر — عطل صامت لا يرفعه أي حارس آخر.\n// 2026-09-22 (الدور 15، البند 2): المخزون يُوزن بالشكل لا بالعدد فقط:\n// الحزمة الجديدة (تشغيلة رندر ≥ 87: كاراوكي + مرئيات مولّدة + صوت ركيزة) هي ما يُقاس عليه أثر التغييرات،\n// والمتراكم القديم يُصرف واحداً يومياً في دفعة 21:00 فقط — فبطء تصريفه يؤخّر القياس.\nconst S = v => String(v == null ? '' : v).trim();\nconst ts = v => { const d = new Date(String(v || '')).getTime(); return isNaN(d) ? 0 : d; };\nconst now = Date.now(); const DAY = 86400000;\nconst rows = $input.all().map(i => i.json || {}).filter(r => S(r.slot_id) && S(r.slot_id).indexOf('probe-') !== 0);\nconst readyToPublish = rows.filter(r => ['Produced', 'Scheduled'].indexOf(S(r.status)) !== -1 && S(r.video_url) && !S(r.published_url));\nconst runOf = r => { const m = S(r.video_url).match(/\\/v-.*-(\\d+)\\//); return m ? Number(m[1]) : 0; };\nconst NEW_LOOK_MIN_RUN = 87;\nconst fresh = readyToPublish.filter(r => runOf(r) >= NEW_LOOK_MIN_RUN);\nconst legacy = readyToPublish.filter(r => runOf(r) < NEW_LOOK_MIN_RUN);\nconst published7 = rows.filter(r => S(r.published_url) && now - ts(r.published_at) < 7 * DAY);\nconst rendered7 = rows.filter(r => S(r.video_url) && now - ts(r.render_submitted_at) < 7 * DAY);\n// بمعدل دفعة واحدة يومياً للمتراكم (21:00)، كم يوماً حتى ينتهي.\nconst legacyDaysToClear = legacy.length;\nconst LIMIT = 15;\nconst verdict = readyToPublish.length > LIMIT ? 'GAP-HIGH' : 'GAP-OK';\nreturn [{ json: { verdict, backlog: readyToPublish.length, fresh: fresh.length, legacy: legacy.length, legacy_days_to_clear: legacyDaysToClear, limit: LIMIT, published_7d: published7.length, rendered_7d: rendered7.length, oldest: readyToPublish.map(r => S(r.slot_id)).sort().slice(0, 5) } }];"
+      }
+    },
+    {
+      "id": "3116a479-0edc-4288-93d0-0af0726666de",
+      "name": "Write t2-gap",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-gap"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-gap",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ backlog: $json.backlog, new_look: $json.fresh, legacy: $json.legacy, legacy_days_to_clear: $json.legacy_days_to_clear, limit: $json.limit, rendered_7d: $json.rendered_7d, published_7d: $json.published_7d, oldest: $json.oldest, note: 'GAP-HIGH = الجاهز للنشر تجاوز الحد — النشر لا يلحق الرندر أو تعطّل بلا خطأ', look_note: 'الحزمة الجديدة تُنشر نهاراً (ثلاث دفعات)، والمتراكم دفعة واحدة 21:00 — فـ legacy_days_to_clear هو عدد الأيام حتى ينتهي القديم' }) }}",
+            "needs_action": "={{ $json.verdict === 'GAP-HIGH' ? 'yes' : 'no' }}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 09:15": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Judge Gap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Judge Gap": {
+      "main": [
+        [
+          {
+            "node": "Write t2-gap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 09:15": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "1mGGRkDgtpnTnAzN",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T17:53:22.081Z",
+      "updatedAt": "2026-09-22T17:53:22.081Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,594 @@
+{
+  "id": "9GcptLjzREukK3LQ",
+  "name": "Content — ناشر الأرشيف (درايف ← يوتيوب)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T19:39:30.798Z",
+  "updatedAt": "2026-09-23T17:08:46.000Z",
+  "isArchived": true,
+  "versionId": "be2f009d-cd00-4f9b-be2d-56be1c9b0df6",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "27d10fef-23fc-4236-91e6-c643504dea7d",
+      "name": "Run On Demand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "bcd0bd52-32f7-47d5-8e83-85b62a496cba",
+      "name": "Find Archive Slot",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "apph9fDzXbIki9FPk"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblXgWRSxkVYrdMHb"
+        },
+        "filterByFormula": "AND({Status}='Scheduled', {Published URL}='', {Title (SEO)}!='', FIND('drive.usercontent', {Video URL})>0)",
+        "returnAll": false,
+        "limit": 1,
+        "sort": {
+          "property": [
+            {
+              "field": "Slot ID",
+              "direction": "asc"
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "28786e1a-b89c-4249-bdd5-bc99fcd6a0e8",
+      "name": "Parse Drive File ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Airtable node output shape is not guaranteed: accept both flattened and .fields-nested.\nfunction flat(rec) {\n  if (rec && rec.fields && typeof rec.fields === 'object' && !Array.isArray(rec.fields)) {\n    return Object.assign({ id: rec.id, createdTime: rec.createdTime }, rec.fields);\n  }\n  return rec || {};\n}\n\nconst r = flat($input.item.json);\nconst url = String(r['Video URL'] || '');\nconst afterId = url.split('id=')[1] || '';\nconst fileId = afterId.split('&')[0] || '';\nconst tags = String(r.Hashtags || '').replace(/#/g, '').trim().split(/\\s+/).filter(Boolean).join(',');\nreturn { json: {\n  recordId: r.id,\n  slotId: r['Slot ID'],\n  title: r['Title (SEO)'] || '',\n  description: [r.Caption || '', r.CTA || '', r.Hashtags || ''].join('\\n\\n'),\n  tags: tags,\n  pillar: r.Pillar || '',\n  priorVersion: r._version != null ? r._version : 0,\n  fileId: fileId,\n  hasFileId: fileId.length > 0\n} };"
+      }
+    },
+    {
+      "id": "2c49e72a-69e6-489b-aab1-cff1a6b5e2e4",
+      "name": "Get Drive File Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.fileId }}?fields=id%2Cname%2Csize%2CmimeType&supportsAllDrives=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api"
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "adf215b1-f006-4fab-8399-47cc89a8becb",
+      "name": "DM Drive Fetch Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=🔴 *ناشر الأرشيف — فشل جلب الملف من درايف*\n\n*السلوت:* `{{ $(\"Parse Drive File ID\").item.json.slotId }}`\n*معرّف الملف:* `{{ $(\"Parse Drive File ID\").item.json.fileId }}`\n\n_المرجّح: الملف حُذف، أو المعرّف مشوّه._",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "439743f0-0d7a-4a0b-90fd-a89f0d3f6612",
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "ae6774e1-d284-4196-9d64-a6d58970dbad",
+      "name": "Write publish-fail (drive)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "archive-fail-drive"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "archive-fail-drive",
+            "verdict": "FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'archive-publish', github: 'stage=drive-fetch', airtable: $('Parse Drive File ID').item.json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "7aa0b77a-f5ca-4879-974a-aac3e577671c",
+      "name": "File Over 1 MB?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        -120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ Number($json.size || 0) }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 1000000
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "9efb50a2-2a7d-40d3-8821-b4db11f8942d",
+      "name": "Download Drive File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -220
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Parse Drive File ID').item.json.fileId }}?alt=media&supportsAllDrives=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "bfeae97a-2b9e-476a-9323-0284e49b153d",
+      "name": "Upload To YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        -220
+      ],
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Parse Drive File ID').item.json.title }}",
+        "categoryId": "20",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Parse Drive File ID').item.json.description }}",
+          "tags": "={{ $('Parse Drive File ID').item.json.tags }}",
+          "privacyStatus": "public",
+          "notifySubscribers": false,
+          "selfDeclaredMadeForKids": false
+        }
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "aad0746c-33c7-4787-b986-0b32e69d5bf2",
+      "name": "Mark Slot Published",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -300
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $('Parse Drive File ID').item.json.recordId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fldX9oYIkMP8VZsUs\": $json.uploadId, \"fldPVNGkthHOjULB6\": \"https://youtu.be/\" + $json.uploadId, \"fldgTIStDeq1rxYVO\": \"Published\", \"fldGVVqG5dix7YxNE\": \"Published\", \"fld5rp9cRPH4WoVLU\": \"n8n:archive-publisher\", \"fldSmrmLLUiaGxbhu\": \"unclaimed\", \"fldFo5DtPBhjwPO37\": $now.toISO(), \"fldZh9AF8M38uhGhH\": \"n8n:archive:\" + $('Parse Drive File ID').item.json.slotId + \":\" + $now.setZone(\"Asia/Riyadh\").toFormat(\"yyyy-MM-dd\"), \"fldu34LaFcmkkDebt\": $('Parse Drive File ID').item.json.priorVersion + 1 } }) }}"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "600e8335-569b-4150-af95-cb6d96a58343",
+      "name": "DM Archive Published",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1760,
+        -300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=📼 *ناشر الأرشيف — رُفع من درايف* — `{{ $(\"Parse Drive File ID\").item.json.slotId }}`\n*{{ $(\"Parse Drive File ID\").item.json.pillar }}*\n\n*{{ $(\"Parse Drive File ID\").item.json.title }}*\nالرؤية: `public` · الحجم: {{ Math.round(Number($(\"Get Drive File Metadata\").item.json.size || 0) / 1048576) }} ميغا\n\n<https://youtu.be/{{ $(\"Upload To YouTube\").item.json.uploadId }}|رابط الفيديو>\n\n_من أرشيف التعريب — بلا مصغّرة مصمّمة._",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "6f2cc36d-0d6f-4522-b064-74bd047ba3c9",
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f834eb0e-0c0c-429e-a805-87075648ffb6",
+      "name": "DM YouTube Upload Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        1540,
+        20
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=🚨 *ناشر الأرشيف — فشل الرفع إلى يوتيوب*\n\n*السلوت:* `{{ $(\"Parse Drive File ID\").item.json.slotId }}`\n*العنوان:* {{ $(\"Parse Drive File ID\").item.json.title }}",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "9e89721e-032c-4945-9369-11f0cbd46191",
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b8449fd9-2912-4e36-bc37-ec8b29803f18",
+      "name": "Write publish-fail (upload)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        20
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "archive-fail-upload"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "archive-fail-upload",
+            "verdict": "FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'archive-publish', github: 'stage=upload', airtable: $('Parse Drive File ID').item.json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "6e716958-15d2-4114-8ae1-2e5bccc6b575",
+      "name": "Sticky Note d002601f",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## ثغرة: containsSyntheticMedia غير مدعوم\nفي Make كانت وحدة يوتيوب ترفع مع containsSyntheticMedia = true — إفصاح يوتيوب عن المحتوى المولّد بالذكاء الاصطناعي.\nعقدة يوتيوب في n8n لا تعرض هذا الخيار إطلاقاً، فالرفع من هنا يتم *بلا إفصاح*.\nهذا ليس فرقاً تجميلياً — الإفصاح مطلوب بسياسة يوتيوب لهذا النوع من المحتوى.\nحتى يُحل: أفصح يدوياً من YouTube Studio بعد كل رفع، أو أبقِ النشر في Make.",
+        "color": 2
+      }
+    },
+    {
+      "id": "c348100d-01dc-48d3-9196-b8c0c5b4eec1",
+      "name": "Sticky Note df8a0a3f",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## مخرج عقدة يوتيوب أفقر من Make\nMake كانت ترجع كائن الفيديو كاملاً بما فيه status.privacyStatus.\nعقدة n8n ترجع uploadId فقط.\nلذلك رسالة Slack تكتب `public` كنص ثابت مطابق للإعداد أعلاه، بدل قراءته من الرد.\nلو غيّرت privacyStatus في العقدة، غيّر النص في رسالة Slack أيضاً.",
+        "color": 3
+      }
+    },
+    {
+      "id": "eda42ba0-0c77-4484-90f9-d66aeedca1ec",
+      "name": "Sticky Note d55e8bff",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## فحص الحجم صار قبل التنزيل\nMake كانت تجلب الملف كاملاً ثم تفحص fileSize.\nهنا يُقرأ حجم الملف من بيانات درايف الوصفية أولاً، ولا يُنزَّل الملف إلا إن تجاوز ميغابايت.\nنفس الحماية، بلا تنزيل ملف تالف بالكامل.",
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Run On Demand": {
+      "main": [
+        [
+          {
+            "node": "Find Archive Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Archive Slot": {
+      "main": [
+        [
+          {
+            "node": "Parse Drive File ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Drive File ID": {
+      "main": [
+        [
+          {
+            "node": "Get Drive File Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Drive File Metadata": {
+      "main": [
+        [
+          {
+            "node": "File Over 1 MB?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DM Drive Fetch Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DM Drive Fetch Failed": {
+      "main": [
+        [
+          {
+            "node": "Write publish-fail (drive)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File Over 1 MB?": {
+      "main": [
+        [
+          {
+            "node": "Download Drive File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Drive File": {
+      "main": [
+        [
+          {
+            "node": "Upload To YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload To YouTube": {
+      "main": [
+        [
+          {
+            "node": "Mark Slot Published",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DM YouTube Upload Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Slot Published": {
+      "main": [
+        [
+          {
+            "node": "DM Archive Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DM YouTube Upload Failed": {
+      "main": [
+        [
+          {
+            "node": "Write publish-fail (upload)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "9GcptLjzREukK3LQ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T19:39:30.804Z",
+      "updatedAt": "2026-09-10T19:39:30.804Z"
+    }
+  ],
+  "activeVersion": null
+}

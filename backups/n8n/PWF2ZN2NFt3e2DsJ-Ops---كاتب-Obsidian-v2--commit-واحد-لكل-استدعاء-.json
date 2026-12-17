@@ -1,0 +1,851 @@
+{
+  "id": "PWF2ZN2NFt3e2DsJ",
+  "name": "Ops — كاتب Obsidian v2 (commit واحد لكل استدعاء)",
+  "active": true,
+  "activeVersionId": "f1f73da3-425d-42dd-b367-489558ac6398",
+  "createdAt": "2026-09-24T03:19:38.163Z",
+  "updatedAt": "2026-09-28T05:09:36.694Z",
+  "isArchived": false,
+  "versionId": "f1f73da3-425d-42dd-b367-489558ac6398",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "9412cfb1-064c-44f9-81a1-bd01790a36ca",
+      "name": "Called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "d7283a93-ad2a-4831-bcb7-34c766fc0775",
+      "name": "Normalize All",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// كاتب Obsidian v2: كل الملفات الواردة في استدعاء واحد تُكتب بـ commit واحد عبر Git Data API (blobs → tree → commit → ref).\nconst ALLOW = ['vault/90-Logs/Automation/', 'vault/90-Logs/Reports/', 'vault/90-Logs/Metrics/', 'vault/00-Inbox/', 'vault/40-Content/Generated/', 'vault/_system/processed/', 'vault/00-Dashboard/Tokyo503-Known-Issues.md'];\nconst files = []; const msgs = [];\nfor (const i of $input.all()) {\n  const j = i.json || {}; const path = String(j.path || '').trim();\n  if (!path || !ALLOW.some(p => path === p || path.indexOf(p) === 0)) throw new Error('مسار خارج القائمة المسموحة: ' + path);\n  if (path.indexOf('..') !== -1 || !/\\.md$/.test(path)) throw new Error('مسار غير صالح: ' + path);\n  const content = String(j.content || ''); if (content.trim().length < 20) throw new Error('محتوى فارغ: ' + path);\n  files.push({ path, content }); msgs.push(String(j.message || path));\n}\nif (!files.length) throw new Error('لا ملفات');\nconst message = files.length === 1 ? msgs[0] : ('[n8n] ' + files.length + ' files: ' + msgs.map(m => m.replace(/^\\[n8n\\]\\s*/, '')).slice(0, 5).join(' · ') + (files.length > 5 ? ' …' : ''));\nreturn [{ json: { files, message, count: files.length } }];"
+      }
+    },
+    {
+      "id": "91b83615-d41a-4e39-b53f-a668a7d9606f",
+      "name": "Get Ref",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/ref/heads/main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "fdab0801-8229-4057-a988-c59d71bb2dcb",
+      "name": "Get Base Commit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.github.com/repos/Tokyo503/Tokyo503/git/commits/' + $json.object.sha }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "4b733d42-522e-4c05-8f3e-b07a9f2bd539",
+      "name": "Split Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const f = $('Normalize All').first().json.files;\nreturn f.map(x => ({ json: { path: x.path, content: Buffer.from(x.content, 'utf8').toString('base64') } }));"
+      }
+    },
+    {
+      "id": "4a665363-60a3-4391-b16f-354ea91ac6ad",
+      "name": "Create Blob",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/blobs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ content: $json.content, encoding: \"base64\" }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "90892f3b-7545-4eb0-8246-ca1b10bf7c56",
+      "name": "Build Tree",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const files = $('Split Files').all().map(i => i.json.path);\nconst blobs = $input.all().map(i => i.json.sha);\nif (blobs.length !== files.length) throw new Error('عدد الـ blobs لا يطابق الملفات');\nreturn [{ json: { base_tree: $('Get Base Commit').first().json.tree.sha, parent: $('Get Ref').first().json.object.sha, tree: files.map((p, k) => ({ path: p, mode: '100644', type: 'blob', sha: blobs[k] })) } }];"
+      }
+    },
+    {
+      "id": "45bd7eff-3eab-4427-b427-011ffd210710",
+      "name": "Create Tree",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/trees",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ base_tree: $json.base_tree, tree: $json.tree }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "b6e23655-932d-4128-9a27-811b05d41ae5",
+      "name": "Create Commit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/commits",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: $('Normalize All').first().json.message, tree: $json.sha, parents: [$('Build Tree').first().json.parent] }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "e84cb702-1aaf-4d91-9c1d-9a1500f84bd5",
+      "name": "Update Ref",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/refs/heads/main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ sha: $json.sha, force: false }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "410e0643-f2d7-4f77-87e0-1e17b148968b",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json || {};\nconst ok = r.statusCode >= 200 && r.statusCode < 300;\nif (!ok) throw new Error('تحديث main فشل: HTTP ' + r.statusCode + ' ' + ((r.body || {}).message || ''));\nconst commit = String($('Create Commit').first().json.sha || '').slice(0, 7);\nreturn $('Split Files').all().map(i => ({ json: { ok: true, path: i.json.path, commit, status: r.statusCode } }));"
+      }
+    }
+  ],
+  "connections": {
+    "Called": {
+      "main": [
+        [
+          {
+            "node": "Normalize All",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize All": {
+      "main": [
+        [
+          {
+            "node": "Get Ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Ref": {
+      "main": [
+        [
+          {
+            "node": "Get Base Commit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Base Commit": {
+      "main": [
+        [
+          {
+            "node": "Split Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Files": {
+      "main": [
+        [
+          {
+            "node": "Create Blob",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Blob": {
+      "main": [
+        [
+          {
+            "node": "Build Tree",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Tree": {
+      "main": [
+        [
+          {
+            "node": "Create Tree",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Tree": {
+      "main": [
+        [
+          {
+            "node": "Create Commit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Commit": {
+      "main": [
+        [
+          {
+            "node": "Update Ref",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Ref": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "PWF2ZN2NFt3e2DsJ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:19:38.166Z",
+      "updatedAt": "2026-09-24T03:19:38.166Z"
+    }
+  ],
+  "activeVersion": {
+    "versionId": "f1f73da3-425d-42dd-b367-489558ac6398",
+    "workflowId": "PWF2ZN2NFt3e2DsJ",
+    "nodes": [
+      {
+        "id": "9412cfb1-064c-44f9-81a1-bd01790a36ca",
+        "name": "Called",
+        "type": "n8n-nodes-base.executeWorkflowTrigger",
+        "typeVersion": 1.1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "inputSource": "passthrough"
+        }
+      },
+      {
+        "id": "d7283a93-ad2a-4831-bcb7-34c766fc0775",
+        "name": "Normalize All",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "// كاتب Obsidian v2: كل الملفات الواردة في استدعاء واحد تُكتب بـ commit واحد عبر Git Data API (blobs → tree → commit → ref).\nconst ALLOW = ['vault/90-Logs/Automation/', 'vault/90-Logs/Reports/', 'vault/90-Logs/Metrics/', 'vault/00-Inbox/', 'vault/40-Content/Generated/', 'vault/_system/processed/', 'vault/00-Dashboard/Tokyo503-Known-Issues.md'];\nconst files = []; const msgs = [];\nfor (const i of $input.all()) {\n  const j = i.json || {}; const path = String(j.path || '').trim();\n  if (!path || !ALLOW.some(p => path === p || path.indexOf(p) === 0)) throw new Error('مسار خارج القائمة المسموحة: ' + path);\n  if (path.indexOf('..') !== -1 || !/\\.md$/.test(path)) throw new Error('مسار غير صالح: ' + path);\n  const content = String(j.content || ''); if (content.trim().length < 20) throw new Error('محتوى فارغ: ' + path);\n  files.push({ path, content }); msgs.push(String(j.message || path));\n}\nif (!files.length) throw new Error('لا ملفات');\nconst message = files.length === 1 ? msgs[0] : ('[n8n] ' + files.length + ' files: ' + msgs.map(m => m.replace(/^\\[n8n\\]\\s*/, '')).slice(0, 5).join(' · ') + (files.length > 5 ? ' …' : ''));\nreturn [{ json: { files, message, count: files.length } }];"
+        }
+      },
+      {
+        "id": "91b83615-d41a-4e39-b53f-a668a7d9606f",
+        "name": "Get Ref",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/ref/heads/main",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "githubOAuth2Api",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Accept",
+                "value": "application/vnd.github+json"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        }
+      },
+      {
+        "id": "fdab0801-8229-4057-a988-c59d71bb2dcb",
+        "name": "Get Base Commit",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "method": "GET",
+          "url": "={{ 'https://api.github.com/repos/Tokyo503/Tokyo503/git/commits/' + $json.object.sha }}",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "githubOAuth2Api",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Accept",
+                "value": "application/vnd.github+json"
+              }
+            ]
+          },
+          "options": {}
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        }
+      },
+      {
+        "id": "4b733d42-522e-4c05-8f3e-b07a9f2bd539",
+        "name": "Split Files",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          896,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const f = $('Normalize All').first().json.files;\nreturn f.map(x => ({ json: { path: x.path, content: Buffer.from(x.content, 'utf8').toString('base64') } }));"
+        }
+      },
+      {
+        "id": "4a665363-60a3-4391-b16f-354ea91ac6ad",
+        "name": "Create Blob",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1120,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/blobs",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "githubOAuth2Api",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Accept",
+                "value": "application/vnd.github+json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ content: $json.content, encoding: \"base64\" }) }}",
+          "options": {}
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        }
+      },
+      {
+        "id": "90892f3b-7545-4eb0-8246-ca1b10bf7c56",
+        "name": "Build Tree",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          1344,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const files = $('Split Files').all().map(i => i.json.path);\nconst blobs = $input.all().map(i => i.json.sha);\nif (blobs.length !== files.length) throw new Error('عدد الـ blobs لا يطابق الملفات');\nreturn [{ json: { base_tree: $('Get Base Commit').first().json.tree.sha, parent: $('Get Ref').first().json.object.sha, tree: files.map((p, k) => ({ path: p, mode: '100644', type: 'blob', sha: blobs[k] })) } }];"
+        }
+      },
+      {
+        "id": "45bd7eff-3eab-4427-b427-011ffd210710",
+        "name": "Create Tree",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1568,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/trees",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "githubOAuth2Api",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Accept",
+                "value": "application/vnd.github+json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ base_tree: $json.base_tree, tree: $json.tree }) }}",
+          "options": {}
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        }
+      },
+      {
+        "id": "b6e23655-932d-4128-9a27-811b05d41ae5",
+        "name": "Create Commit",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          1792,
+          0
+        ],
+        "parameters": {
+          "method": "POST",
+          "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/commits",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "githubOAuth2Api",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Accept",
+                "value": "application/vnd.github+json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ message: $('Normalize All').first().json.message, tree: $json.sha, parents: [$('Build Tree').first().json.parent] }) }}",
+          "options": {}
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        }
+      },
+      {
+        "id": "e84cb702-1aaf-4d91-9c1d-9a1500f84bd5",
+        "name": "Update Ref",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          2016,
+          0
+        ],
+        "parameters": {
+          "method": "PATCH",
+          "url": "https://api.github.com/repos/Tokyo503/Tokyo503/git/refs/heads/main",
+          "authentication": "predefinedCredentialType",
+          "nodeCredentialType": "githubOAuth2Api",
+          "sendHeaders": true,
+          "specifyHeaders": "keypair",
+          "headerParameters": {
+            "parameters": [
+              {
+                "name": "Accept",
+                "value": "application/vnd.github+json"
+              }
+            ]
+          },
+          "sendBody": true,
+          "contentType": "json",
+          "specifyBody": "json",
+          "jsonBody": "={{ JSON.stringify({ sha: $json.sha, force: false }) }}",
+          "options": {
+            "response": {
+              "response": {
+                "fullResponse": true,
+                "neverError": true
+              }
+            }
+          }
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        }
+      },
+      {
+        "id": "410e0643-f2d7-4f77-87e0-1e17b148968b",
+        "name": "Result",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          2240,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const r = $input.first().json || {};\nconst ok = r.statusCode >= 200 && r.statusCode < 300;\nif (!ok) throw new Error('تحديث main فشل: HTTP ' + r.statusCode + ' ' + ((r.body || {}).message || ''));\nconst commit = String($('Create Commit').first().json.sha || '').slice(0, 7);\nreturn $('Split Files').all().map(i => ({ json: { ok: true, path: i.json.path, commit, status: r.statusCode } }));"
+        }
+      }
+    ],
+    "connections": {
+      "Called": {
+        "main": [
+          [
+            {
+              "node": "Normalize All",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Normalize All": {
+        "main": [
+          [
+            {
+              "node": "Get Ref",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get Ref": {
+        "main": [
+          [
+            {
+              "node": "Get Base Commit",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Get Base Commit": {
+        "main": [
+          [
+            {
+              "node": "Split Files",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Split Files": {
+        "main": [
+          [
+            {
+              "node": "Create Blob",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Create Blob": {
+        "main": [
+          [
+            {
+              "node": "Build Tree",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Build Tree": {
+        "main": [
+          [
+            {
+              "node": "Create Tree",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Create Tree": {
+        "main": [
+          [
+            {
+              "node": "Create Commit",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Create Commit": {
+        "main": [
+          [
+            {
+              "node": "Update Ref",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Update Ref": {
+        "main": [
+          [
+            {
+              "node": "Result",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "the owner Alsubiae (via MCP)",
+    "name": "relink GitHub credential (old one deleted)",
+    "description": "Updated nodes: Get Ref, Get Base Commit, Create Blob, Create Tree, Create Commit and 1 more",
+    "autosaved": false,
+    "createdAt": "2026-09-28T05:09:36.702Z",
+    "updatedAt": "2026-09-28T05:09:36.702Z"
+  }
+}

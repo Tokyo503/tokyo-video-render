@@ -1,0 +1,292 @@
+{
+  "id": "QygqPmwgyTujLnEu",
+  "name": "Content — جالب مقاييس تيك توك → Slots",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T19:36:33.981Z",
+  "updatedAt": "2026-09-17T16:07:23.000Z",
+  "isArchived": true,
+  "versionId": "e56fa60f-c01c-49d5-be89-eaeea6bdc41f",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "e856a7ba-4f85-42e8-8ea7-77d9d708aca5",
+      "name": "Mon + Thu 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1,
+                4
+              ],
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9ee9d758-0269-4ff9-853b-a143c67fcdbd",
+      "name": "Find Slots With TikTok Post ID",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "apph9fDzXbIki9FPk"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblXgWRSxkVYrdMHb"
+        },
+        "filterByFormula": "{TikTok Post ID}!=''",
+        "returnAll": false,
+        "limit": 10,
+        "sort": {
+          "property": [
+            {
+              "field": "Slot ID",
+              "direction": "desc"
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "73e05b77-029b-467e-898c-4e8fdd9af9aa",
+      "name": "Fetch TikTok Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.upload-post.com/api/uploadposts/post-analytics?platform_post_id={{ ($json.fields ?? $json)[\"TikTok Post ID\"] }}&platform=tiktok&user=default",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "63e178aa-52d2-4932-adfe-550c0261e78a",
+      "name": "Extract Metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Airtable node output shape is not guaranteed: accept both flattened and .fields-nested.\nfunction flat(rec) {\n  if (rec && rec.fields && typeof rec.fields === 'object' && !Array.isArray(rec.fields)) {\n    return Object.assign({ id: rec.id, createdTime: rec.createdTime }, rec.fields);\n  }\n  return rec || {};\n}\n\nconst slot = flat($('Find Slots With TikTok Post ID').item.json);\nconst body = $input.item.json || {};\n\n// Upload-Post returns platforms at the root. Make's blueprint read it under .data,\n// so accept either rather than depending on one shape — a mismatch here fails silently\n// (null metrics, gate blocks the write, no error raised).\nconst root = (body.data && body.data.platforms) ? body.data : body;\nlet m = null;\ntry { m = root.platforms.tiktok.post_metrics; } catch (e) { m = null; }\n\nconst retention = (m && Array.isArray(m.retention)) ? m.retention : [];\nlet ret3 = null;\nfor (const r of retention) {\n  if (String(r.second) === '3') { ret3 = r.percentage; break; }\n}\nconst views = (m && m.views != null) ? m.views : null;\nreturn { json: {\n  recordId: slot.id,\n  slotId: slot['Slot ID'],\n  views: views,\n  avgTimeWatched: (m && m.average_time_watched != null) ? m.average_time_watched : null,\n  retention3s: ret3,\n  hasMetrics: views != null\n} };"
+      }
+    },
+    {
+      "id": "f00a3981-2321-49a5-81d7-4a23fde03cb3",
+      "name": "Metrics Returned?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasMetrics }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "2750718b-7b1c-4d7e-ab51-390cc9fcfc67",
+      "name": "Write Metrics To Slot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -80
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $json.recordId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fldQQWxAzrzTzWF5U\": $json.views, \"fldA5LaasnZFdAI8s\": $json.avgTimeWatched, \"fldC0LPyQMFeUsW1D\": $json.retention3s } }) }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "e7d82357-45e7-4d40-9dd6-6c341c19689a",
+      "name": "Sticky Note f81a3325",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## استخراج الاحتفاظ عند الثانية 3\nفي Make: get(map(retention; \"percentage\"; \"second\"; \"3\"); 1)\nأي ابحث في مصفوفة retention عن العنصر الذي second = \"3\" وخذ percentage، ثم أول نتيجة (فهرسة Make تبدأ من ١).\nعقدة Code تفعل نفس الشيء بحلقة تقف عند أول تطابق، مع مقارنة نصية لأن second قد يعود رقماً أو نصاً.\nلو لم يوجد العنصر، تُكتب null بدل قيمة خاطئة.",
+        "color": 3
+      }
+    },
+    {
+      "id": "cae92f25-d673-4193-96c1-8800a178a0c7",
+      "name": "Sticky Note 635da3a0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## هذا الـ workflow لا ينشر شيئاً\nقراءة مقاييس وكتابتها في Slots فقط — لا رفع ولا نشر.\nآمن نسبياً للتشغيل بالتوازي مع Make: أسوأ ما يحدث هو كتابة نفس الأرقام مرتين.\nIgnore في Make على الطلب والكتابة صار onError = continueRegularOutput: سجل واحد فاشل لا يوقف بقية العشرة.",
+        "color": 4
+      }
+    }
+  ],
+  "connections": {
+    "Mon + Thu 06:00": {
+      "main": [
+        [
+          {
+            "node": "Find Slots With TikTok Post ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Slots With TikTok Post ID": {
+      "main": [
+        [
+          {
+            "node": "Fetch TikTok Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch TikTok Analytics": {
+      "main": [
+        [
+          {
+            "node": "Extract Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Metrics": {
+      "main": [
+        [
+          {
+            "node": "Metrics Returned?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Metrics Returned?": {
+      "main": [
+        [
+          {
+            "node": "Write Metrics To Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Mon + Thu 06:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "QygqPmwgyTujLnEu",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T19:36:33.983Z",
+      "updatedAt": "2026-09-10T19:36:33.983Z"
+    }
+  ],
+  "activeVersion": null
+}

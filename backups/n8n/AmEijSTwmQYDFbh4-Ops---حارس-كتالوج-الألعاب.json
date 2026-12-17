@@ -1,0 +1,183 @@
+{
+  "id": "AmEijSTwmQYDFbh4",
+  "name": "Ops — حارس كتالوج الألعاب",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:28:57.528Z",
+  "updatedAt": "2026-10-01T07:34:08.000Z",
+  "isArchived": true,
+  "versionId": "1724addd-a41d-4cb7-acdc-f2454f53a872",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "030c7368-6abf-46ea-8e31-9dfe93491cbe",
+      "name": "Weekly Sat 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                6
+              ],
+              "triggerAtHour": 8,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cf9fadc0-f74d-4eb8-98c1-7214bd590c01",
+      "name": "Judge Catalogue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = function (v) { return String(v == null ? '' : v); };\n\n// المصدر جدول games في n8n — يملأه سير الاستيراد بعد تصفير حد Airtable.\nlet rows = [];\ntry { rows = $input.all().map(function (i) { return i.json || {}; }).filter(function (r) { return r && t(r.airtable_id).trim() !== ''; }); } catch (e) { rows = []; }\n\n// جدول فارغ ليس كتالوجاً خاوياً بل كتالوجاً لم يُستورد — حالتان مختلفتان تماماً وحكماهما مختلفان.\nconst imported = rows.length > 0;\n\nconst shortlisted = rows.filter(function (r) { return t(r.status) === 'Shortlisted'; });\nconst eligible = shortlisted.filter(function (r) { return Number(r.shorts_score || 0) >= 3; });\n\n// البذّار يسحب خمساً كل سبت\nconst DRAW = 5;\nconst weeksLeft = Math.floor(eligible.length / DRAW);\n\nconst names = eligible.map(function (r) { return t(r.game); });\n\n// 2026-09-22 (الفحص الشامل): الجدول غير المستورد انتظار معروف لا عطل:\n// حد Airtable مستنفد، والاستيراد ينجح تلقائياً يوم يتصفّر، وبذّار Steam يغطي الألعاب في الأثناء.\nlet verdict;\nif (!imported) { verdict = 'CATALOGUE-WAIT-OK'; }\nelse if (eligible.length === 0) { verdict = 'CATALOGUE-EMPTY'; }\nelse if (weeksLeft < 2) { verdict = 'CATALOGUE-LOW'; }\nelse { verdict = 'CATALOGUE-OK'; }\n\nreturn [{ json: {\n  verdict: verdict,\n  total: rows.length,\n  shortlisted: shortlisted.length,\n  eligible: eligible.length,\n  weeksLeft: weeksLeft,\n  names: names.slice(0, 25)\n} }];"
+      }
+    },
+    {
+      "id": "223ac990-51cc-4b75-a23b-697736ca6cd7",
+      "name": "Write t2-games",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-games"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-games",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ rows_in_table: $json.total, shortlisted: $json.shortlisted, eligible_score_3_plus: $json.eligible, weeks_of_supply: $json.weeksLeft, draw_per_week: 5, store: 'n8n:games', action: $json.verdict === 'CATALOGUE-WAIT-OK' ? 'جدول games فارغ وهذا متوقّع — الاستيراد ينجح تلقائياً يوم يتصفّر حد Airtable؛ بذّار Steam يغطي الألعاب في الأثناء' : 'أضف ألعاباً للكتالوج إن نزل المخزون تحت أسبوعين', games: $json.names, reminder: 'حقل PS Plus يدوي ولا يتحدّث تلقائياً — تحقق قبل أي فيديو يقول مجاني على Plus' }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "ccb60b5a-31a0-4917-afd0-bb5ea6c439b5",
+      "name": "Read Games Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pq1JsCQ0rOnAVBFX"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Judge Catalogue": {
+      "main": [
+        [
+          {
+            "node": "Write t2-games",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Sat 08:00": {
+      "main": [
+        [
+          {
+            "node": "Read Games Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Games Store": {
+      "main": [
+        [
+          {
+            "node": "Judge Catalogue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Sat 08:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "AmEijSTwmQYDFbh4",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:28:57.530Z",
+      "updatedAt": "2026-09-12T03:28:57.530Z"
+    }
+  ],
+  "activeVersion": null
+}

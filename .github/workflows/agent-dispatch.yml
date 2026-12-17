@@ -1,0 +1,53 @@
+name: agent-dispatch
+
+# Stage 3: render dispatcher on Actions (port of the n8n 14:15 dispatcher).
+# Live since the stage 3b cutover (2026-09-25), daily 14:15 Riyadh. No GitHub cron: on day one it fired 4.5 h late,
+# and a late second run would fire a second batch. The n8n workflow "Ops - GitHub clock" dispatches it with dry_run=0.
+# Manual runs stay a dry plan unless dry_run=0.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = plan only (default), 0 = claim + fire render"
+        required: false
+        default: "1"
+      max_picks:
+        description: "slots to fire, 1-4 (default 4)"
+        required: false
+        default: "4"
+      only_slot:
+        description: "render only this slot id (round 52: supervised re-render after a fix); empty = the daily pick"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: agent-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ${{ vars.RUNNER || (vars.SLIM_MORE == 'off' && 'ubuntu-latest' || vars.LIGHT_RUNNER || 'ubuntu-slim') }}   # 2026-12-05: on the 1-vCPU slim runner (a third of the price; the slim watch flips LIGHT_RUNNER if slim stalls) to keep Actions inside the free minutes; SLIM_MORE=off rolls back (not 0: an unset variable equals '0' in Actions' loose compare)
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Plan (and optionally fire) today's renders
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || github.event.inputs.dry_run || '1' }}
+          MAX_PICKS: ${{ github.event.inputs.max_picks || '4' }}
+          RERENDER_EXTRA: ${{ vars.RERENDER_EXTRA }}   # 2026-12-02: re-renders on top of the 4 daily picks; 0 rolls back
+          ONLY_SLOT: ${{ github.event.inputs.only_slot || '' }}
+          GAME_PROMO: ${{ vars.GAME_PROMO }}   # 2026-12-05: Oasis Falcon end card on Gaming renders; 0 rolls back
+        run: python3 dispatcher.py

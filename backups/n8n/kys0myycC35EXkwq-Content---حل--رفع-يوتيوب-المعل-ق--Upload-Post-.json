@@ -1,0 +1,539 @@
+{
+  "id": "kys0myycC35EXkwq",
+  "name": "Content — حلّ رفع يوتيوب المعلّق (Upload-Post)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T22:57:19.030Z",
+  "updatedAt": "2026-10-01T07:34:36.000Z",
+  "isArchived": true,
+  "versionId": "7863e7d6-3783-45ee-a390-2f7c23595b5c",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "d14a46fd-8d65-4ce0-a6ee-e92d9f7d7432",
+      "name": "After each publish (11:40 · 16:40 · 21:40)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        288
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "40 11,16,21 * * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9714fda6-21dd-44e3-bfea-2a7dbf2c2e45",
+      "name": "Split Pending",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        288
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المصدر صار جدول slots في n8n — نفس شرط Airtable: Published URL يبدأ بـpending-upload-post:\nconst s = (v) => String(v == null ? '' : v).trim();\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '' && s(r.published_url).indexOf('pending-upload-post:') === 0);\nif (!rows.length) { return [{ json: { empty: true } }]; }\nreturn rows.map(r => ({ json: {\n  empty: false,\n  recordId: s(r.airtable_id),\n  slotId: r.slot_id,\n  requestId: s(r.published_url).replace('pending-upload-post:', '').trim(),\n  priorVersion: Number(r.version || 0),\n  attempts: Number(r.publish_attempts || 0),\n  statusNow: s(r.status),\n  ownerNow: s(r.owner) || 'unclaimed'\n} }));"
+      }
+    },
+    {
+      "id": "cce35785-8e93-4849-875b-fe90fb3c2d0e",
+      "name": "Has Pending?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        288
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "75fbcf01-164b-4cfc-af2e-5e6c5e150a7e",
+      "name": "Upload-Post Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.upload-post.com/api/uploadposts/status?request_id={{ encodeURIComponent($json.requestId) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5b4ecbb9-99cd-4306-b7e9-c533b45df17a",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const slots = $('Split Pending').all().map(i => i.json);\nconst res = $input.all().map(i => i.json || {});\nconst out = [];\nfor (let k = 0; k < slots.length; k++) {\n  const s = slots[k];\n  const r = res[k] || {};\n  const results = Array.isArray(r.results) ? r.results : [];\n  const yt = results.find(x => String(x.platform || '').toLowerCase() === 'youtube');\n  const txt = JSON.stringify(yt || r);\n  const m1 = txt.match(/(?:youtu\\.be\\/|watch\\?v=|shorts\\/)([A-Za-z0-9_-]{11})/);\n  const m2 = txt.match(/\"(?:video_id|platform_post_id)\"\\s*:\\s*\"([A-Za-z0-9_-]{11})\"/);\n  const uploadId = m1 ? m1[1] : (m2 ? m2[1] : '');\n  let action = 'wait';\n  if (uploadId) { action = 'publish'; }\n  else if (String(r.status || '') === 'completed' && (!yt || yt.success === false)) { action = 'retry'; }\n  out.push({ json: Object.assign({}, s, { action, uploadId, upStatus: String(r.status || 'unknown'), nextAttempt: s.attempts + 1 }) });\n}\nreturn out;"
+      }
+    },
+    {
+      "id": "9d3d6685-6110-405c-a157-65c9e21529f2",
+      "name": "Write t2-yt-pending (clear)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        384
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-yt-pending"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-yt-pending",
+            "verdict": "YT-PENDING-CLEAR",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "{\"pending\":0}"
+          }
+        }
+      }
+    },
+    {
+      "id": "87c7a3ca-41e4-4500-8828-44971e4216fb",
+      "name": "Route Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1344,
+        96
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "publish",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "publish"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "retry",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "retry"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8fc8904b-7cf1-49b1-9378-040b046855d0",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        384
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const all = $input.all().map(i => i.json);\nconst pub = all.filter(x => x.action === 'publish').map(x => x.slotId);\nconst retry = all.filter(x => x.action === 'retry').map(x => ({ slot: x.slotId, attempt: x.nextAttempt }));\nconst wait = all.filter(x => x.action === 'wait').map(x => ({ slot: x.slotId, up: x.upStatus }));\nconst verdict = wait.length ? 'YT-PENDING' : 'YT-PENDING-CLEAR';\nreturn [{ json: { verdict, payload: JSON.stringify({ resolved: pub, requeued: retry, still_pending: wait, note: 'السلوت الذي يُحسم هنا نُشر على يوتيوب فقط — فرعا فيسبوك وتيك توك لا يُعاد إطلاقهما له. retry يعني أن Upload-Post أكمل بلا نجاح يوتيوب فرجع السلوت للطابور بعدّاد +1' }) } }];"
+      }
+    },
+    {
+      "id": "db677ec5-f44a-43cf-8b7b-1c2c4f599bf1",
+      "name": "Write t2-yt-pending",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        384
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-yt-pending"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-yt-pending",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "9db7030b-948f-4f08-901b-22f9b9edfd53",
+      "name": "Fetch Pending Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        288
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "3be494cb-004a-4586-852c-ed5eb228ce38",
+      "name": "Mark Slot Published",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "last_checked": "={{ $now.setZone('Asia/Riyadh').toISO() }}",
+            "owner": "unclaimed",
+            "published_at": "={{ $now.toISO() }}",
+            "published_url": "={{ 'https://youtu.be/' + $json.uploadId }}",
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Published",
+            "updated_by": "n8n:yt-pending",
+            "version": "={{ $json.priorVersion + 1 }}",
+            "youtube_video_id": "={{ $json.uploadId }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "348974e9-6092-4d1e-ad99-293f6c69e611",
+      "name": "Requeue Or Block",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        192
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "last_checked": "={{ $now.setZone('Asia/Riyadh').toISO() }}",
+            "owner": "={{ $json.nextAttempt >= 3 ? 'unclaimed' : $json.ownerNow }}",
+            "publish_attempts": "={{ $json.nextAttempt }}",
+            "published_url": "",
+            "slot_id": "={{ $json.slotId }}",
+            "status": "={{ $json.nextAttempt >= 3 ? 'Blocked' : $json.statusNow }}",
+            "updated_by": "={{ $json.nextAttempt >= 3 ? 'n8n:yt-pending:blocked-attempts' : 'n8n:yt-pending:requeue' }}",
+            "version": "={{ $json.nextAttempt >= 3 ? $json.priorVersion + 1 : $json.priorVersion }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Split Pending": {
+      "main": [
+        [
+          {
+            "node": "Has Pending?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Pending?": {
+      "main": [
+        [
+          {
+            "node": "Upload-Post Status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-yt-pending (clear)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload-Post Status": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Route Action",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Action": {
+      "main": [
+        [
+          {
+            "node": "Mark Slot Published",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Requeue Or Block",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "Write t2-yt-pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "After each publish (11:40 · 16:40 · 21:40)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Pending Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Pending Slots": {
+      "main": [
+        [
+          {
+            "node": "Split Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 11:40 + 20:40": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:After each publish (11:40 · 16:40 · 21:40)": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "kys0myycC35EXkwq",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T22:57:19.047Z",
+      "updatedAt": "2026-09-16T22:57:19.047Z"
+    }
+  ],
+  "activeVersion": null
+}

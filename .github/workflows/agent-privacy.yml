@@ -1,0 +1,40 @@
+name: agent-privacy
+
+# Round 23 #8: the GitHub privacy rule moved off n8n (Ot3D52B6Q15xnu8Q, ported from Make 5722597) — agents/privacy.py.
+# Daily 06:15 Riyadh, 12:15 as a backup for a dropped run (a repeat only re-checks and rewrites t2-ghprivacy):
+# every public repo the account owns that is not a fork is switched to private; forks are the only exception.
+# Token: GH_MODELS_TOKEN — the fine-grained PAT (All repositories, Administration read/write) the Supabase clock uses too.
+# An unreachable API, a partial view or a failed flip ends red, so GitHub's failure e-mail is the alert.
+# Manual runs are dry unless dry_run=0.
+run-name: privacy${{ (github.event_name != 'schedule' && inputs.dry_run != '0') && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 1 = print only (default), 0 = flip and write for real
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-privacy
+  cancel-in-progress: false
+
+jobs:
+  privacy:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: GitHub privacy rule
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_ADMIN_TOKEN: ${{ secrets.GH_MODELS_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 privacy.py

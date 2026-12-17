@@ -1,0 +1,495 @@
+{
+  "id": "4DgYwM4HCZBw5JZE",
+  "name": "Ops — دفعة الاقتراحات: callout + current + silence + caption_mode + تنظيف (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T02:43:29.231Z",
+  "updatedAt": "2026-09-21T14:42:51.000Z",
+  "isArchived": true,
+  "versionId": "2c15b01e-fc8f-4b08-b4c9-d74bd75cd14c",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "dcfb1b56-1f71-4323-9742-9addda4926dc",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "60044811-d5fa-4d7f-adc6-ba56a4f4bf35",
+      "name": "Fetch make_subs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/make_subs.py?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "05da10a4-ee2d-46cb-bdcf-4af98fee7358",
+      "name": "Prepare make_subs v3",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function fnv(s){let h=0x811c9dc5;const b=Buffer.from(s,\"utf8\");for(const c of b){h^=c;h=Math.imul(h,0x01000193)>>>0;}return h;}\nconst M = \"IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJCdWlsZCB0aGUgQVNTIHN1YnRpdGxlIHRyYWNrIGZvciBhIFRva3lvIDUwMyBzaG9ydC4KClVzYWdlOiBtYWtlX3N1YnMucHkgIm5hcnJhdGlvbiIgImhvb2siIGR1cmF0aW9uIG91dC5hc3MgW3dvcmRzLmpzb25dCgpFbnZpcm9ubWVudCAoYWxsIG9wdGlvbmFsKToKICBDQUxMT1VUICAgICAgICBhIHNlY29uZCBvbi1zY3JlZW4gbGluZSBzaG93biBhcm91bmQgdGhlIG1pZGRsZSBvZiB0aGUgdmlkZW8KICBDQVBUSU9OX1NUWUxFICAiZmlsbCIgKGRlZmF1bHQ6IHNwb2tlbiB3b3JkcyBzdGF5IHllbGxvdykgb3IgImN1cnJlbnQiCiAgICAgICAgICAgICAgICAgKG9ubHkgdGhlIHdvcmQgYmVpbmcgc3Bva2VuIGlzIHllbGxvdywgdGhlbiBpdCByZXR1cm5zIHRvIHdoaXRlKQoKVGhlIGhvb2sgc2l0cyB0b3AtY2VudHJlIGZvciB0aGUgb3BlbmluZyBzZWNvbmRzOyB0aGUgbmFycmF0aW9uIGlzIHNwbGl0IGludG8Kc2hvcnQgY3VlcyB0aGF0IHJlc3BlY3Qgc2VudGVuY2UgYm91bmRhcmllcy4KClR3byB0aW1pbmcgbW9kZXM6CiAgKiB3b3Jkcy5qc29uIHByZXNlbnQgKGZyb20gYWxpZ25fd29yZHMucHkpOiBldmVyeSBjdWUgc3RhcnRzIGFuZCBlbmRzIG9uIHRoZQogICAgcmVhbCBzcGVlY2ggdGltZXN0YW1wcywgYW5kIGVhY2ggd29yZCBjYXJyaWVzIGEga2FyYW9rZSB0YWcgKFxca2YpIHNvIGl0CiAgICBsaWdodHMgdXAgaW4gYnJhbmQgeWVsbG93IGV4YWN0bHkgYXMgaXQgaXMgc3Bva2VuLgogICogbm8gd29yZHMuanNvbjogdGhlIGxlZ2FjeSBiZWhhdmlvdXIg4oCUIGN1ZXMgdGltZWQgYnkgY2hhcmFjdGVyIHdlaWdodAogICAgYWNyb3NzIHRoZSB3aG9sZSBkdXJhdGlvbiwgbm8gcGVyLXdvcmQgaGlnaGxpZ2h0LgoKQXJhYmljIHNoYXBpbmcsIFJUTCBvcmRlcmluZyBhbmQga2FyYW9rZSBmaWxsIGRpcmVjdGlvbiBhcmUgaGFuZGxlZCBieSBsaWJhc3MKYXQgcmVuZGVyIHRpbWUgKHZlcmlmaWVkIHdpdGggbGliYXNzIDAuMTc6IHRoZSBmaWxsIHJ1bnMgcmlnaHQtdG8tbGVmdCBpbgpyZWFkaW5nIG9yZGVyKSwgd2hpY2ggaXMgd2h5IHRoZSBmb250IG11c3QgYmUgTm90byBTYW5zIEFyYWJpYy4KIiIiCmltcG9ydCBqc29uCmltcG9ydCBvcwppbXBvcnQgcmUKaW1wb3J0IHN5cwoKbmFycmF0aW9uID0gc3lzLmFyZ3ZbMV0KaG9vayA9IHN5cy5hcmd2WzJdCmR1cmF0aW9uID0gZmxvYXQoc3lzLmFyZ3ZbM10pCm91dF9wYXRoID0gc3lzLmFyZ3ZbNF0Kd29yZHNfcGF0aCA9IHN5cy5hcmd2WzVdIGlmIGxlbihzeXMuYXJndikgPiA1IGVsc2UgIiIKY2FsbG91dCA9ICIgIi5qb2luKChvcy5lbnZpcm9uLmdldCgiQ0FMTE9VVCIpIG9yICIiKS5zcGxpdCgpKQpjYXB0aW9uX3N0eWxlID0gKG9zLmVudmlyb24uZ2V0KCJDQVBUSU9OX1NUWUxFIikgb3IgImZpbGwiKS5zdHJpcCgpLmxvd2VyKCkKaWYgY2FwdGlvbl9zdHlsZSBub3QgaW4gKCJmaWxsIiwgImN1cnJlbnQiKToKICAgIGNhcHRpb25fc3R5bGUgPSAiZmlsbCIKCk1BWF9XT1JEUyA9IDQKTUlOX0NVRSA9IDAuODUKSE9PS19TRUNPTkRTID0gNC42CkNVRV9IT0xEID0gMC4xOCAgICAgICAgICAjIGtlZXAgYSBrYXJhb2tlIGN1ZSB2aXNpYmxlIGJyaWVmbHkgYWZ0ZXIgaXRzIGxhc3Qgd29yZApDQUxMT1VUX0FUID0gMC40MiAgICAgICAgIyBmcmFjdGlvbiBvZiB0aGUgdmlkZW8gd2hlcmUgdGhlIG1pZC12aWRlbyBjYWxsb3V0IGFwcGVhcnMKQ0FMTE9VVF9NSU5fRFVSQVRJT04gPSAxMi4wCllFTExPVyA9ICImSDAwRDRGRiYiCldISVRFID0gIiZIRkZGRkZGJiIKU0VOVEVOQ0VfQlJFQUsgPSByZS5jb21waWxlKHIiKD88PVtcLlwhXD9cdTA2MUZcdTA2MEPYjF0pXHMrIikKRU5EU19TRU5URU5DRSA9IHJlLmNvbXBpbGUociJbXC5cIVw/XHUwNjFGXHUwNjBD2IxdJCIpCgoKZGVmIHRzKHNlY29uZHMpOgogICAgc2Vjb25kcyA9IG1heChzZWNvbmRzLCAwKQogICAgaCA9IGludChzZWNvbmRzIC8vIDM2MDApCiAgICBtID0gaW50KChzZWNvbmRzICUgMzYwMCkgLy8gNjApCiAgICBzID0gc2Vjb25kcyAlIDYwCiAgICByZXR1cm4gZiJ7aH06e206MDJkfTp7czowNS4yZn0iCgoKZGVmIGJ1aWxkX2N1ZXModGV4dCk6CiAgICBjdWVzID0gW10KICAgIGZvciBzZW50ZW5jZSBpbiBTRU5URU5DRV9CUkVBSy5zcGxpdCh0ZXh0KToKICAgICAgICB3b3JkcyA9IFt3IGZvciB3IGluIHNlbnRlbmNlLnNwbGl0KCkgaWYgd10KICAgICAgICBmb3IgaSBpbiByYW5nZSgwLCBsZW4od29yZHMpLCBNQVhfV09SRFMpOgogICAgICAgICAgICBjaHVuayA9IHdvcmRzW2k6aSArIE1BWF9XT1JEU10KICAgICAgICAgICAgaWYgY2h1bms6CiAgICAgICAgICAgICAgICBjdWVzLmFwcGVuZCgiICIuam9pbihjaHVuaykpCiAgICAjIEZvbGQgYSBzdHJhbmRlZCBvbmUtd29yZCB0YWlsIGJhY2sgaW50byB0aGUgcHJldmlvdXMgY3VlLgogICAgaWYgbGVuKGN1ZXMpID4gMSBhbmQgbGVuKGN1ZXNbLTFdLnNwbGl0KCkpID09IDE6CiAgICAgICAgY3Vlc1stMl0gPSBmIntjdWVzWy0yXX0ge2N1ZXNbLTFdfSIKICAgICAgICBjdWVzLnBvcCgpCiAgICByZXR1cm4gY3VlcwoKCmRlZiBncm91cF90aW1lZF93b3Jkcyh3b3Jkcyk6CiAgICAiIiJDaHVuayB0aW1lZCB3b3JkcyBpbnRvIGN1ZXMgb2YgPD0gTUFYX1dPUkRTLCBicmVha2luZyBhdCBzZW50ZW5jZSBlbmRzLiIiIgogICAgY3VlcywgY3VycmVudCA9IFtdLCBbXQogICAgZm9yIHcgaW4gd29yZHM6CiAgICAgICAgY3VycmVudC5hcHBlbmQodykKICAgICAgICBpZiBsZW4oY3VycmVudCkgPj0gTUFYX1dPUkRTIG9yIEVORFNfU0VOVEVOQ0Uuc2VhcmNoKHdbIndvcmQiXSk6CiAgICAgICAgICAgIGN1ZXMuYXBwZW5kKGN1cnJlbnQpCiAgICAgICAgICAgIGN1cnJlbnQgPSBbXQogICAgaWYgY3VycmVudDoKICAgICAgICBjdWVzLmFwcGVuZChjdXJyZW50KQogICAgaWYgbGVuKGN1ZXMpID4gMSBhbmQgbGVuKGN1ZXNbLTFdKSA9PSAxOgogICAgICAgIGN1ZXNbLTJdLmV4dGVuZChjdWVzWy0xXSkKICAgICAgICBjdWVzLnBvcCgpCiAgICByZXR1cm4gY3VlcwoKCkhFQURFUiA9ICIiIltTY3JpcHQgSW5mb10KU2NyaXB0VHlwZTogdjQuMDArClBsYXlSZXNYOiAxMDgwClBsYXlSZXNZOiAxOTIwCldyYXBTdHlsZTogMApTY2FsZWRCb3JkZXJBbmRTaGFkb3c6IHllcwpZQ2JDciBNYXRyaXg6IFRWLjcwOQoKW1Y0KyBTdHlsZXNdCkZvcm1hdDogTmFtZSwgRm9udG5hbWUsIEZvbnRzaXplLCBQcmltYXJ5Q29sb3VyLCBTZWNvbmRhcnlDb2xvdXIsIE91dGxpbmVDb2xvdXIsIEJhY2tDb2xvdXIsIEJvbGQsIEl0YWxpYywgVW5kZXJsaW5lLCBTdHJpa2VPdXQsIFNjYWxlWCwgU2NhbGVZLCBTcGFjaW5nLCBBbmdsZSwgQm9yZGVyU3R5bGUsIE91dGxpbmUsIFNoYWRvdywgQWxpZ25tZW50LCBNYXJnaW5MLCBNYXJnaW5SLCBNYXJnaW5WLCBFbmNvZGluZwpTdHlsZTogU3ViLE5vdG8gU2FucyBBcmFiaWMsNzAsJkgwMEZGRkZGRiwmSDAwMDAwMEZGLCZIMDAwMDAwMDAsJkg3ODAwMDAwMCwtMSwwLDAsMCwxMDAsMTAwLDAsMCwxLDUsMywyLDgwLDgwLDQzMCwxClN0eWxlOiBLYXJhLE5vdG8gU2FucyBBcmFiaWMsNzQsJkgwMDAwRDRGRiwmSDAwRkZGRkZGLCZIMDAwMDAwMDAsJkg3ODAwMDAwMCwtMSwwLDAsMCwxMDAsMTAwLDAsMCwxLDUsMywyLDgwLDgwLDQzMCwxClN0eWxlOiBLYXJhQ3VyLE5vdG8gU2FucyBBcmFiaWMsNzQsJkgwMEZGRkZGRiwmSDAwRkZGRkZGLCZIMDAwMDAwMDAsJkg3ODAwMDAwMCwtMSwwLDAsMCwxMDAsMTAwLDAsMCwxLDUsMywyLDgwLDgwLDQzMCwxClN0eWxlOiBIb29rLE5vdG8gU2FucyBBcmFiaWMsODQsJkgwMDAwRDRGRiwmSDAwMDAwMEZGLCZIMDAwMDAwMDAsJkg3ODAwMDAwMCwtMSwwLDAsMCwxMDAsMTAwLDAsMCwxLDYsNCw4LDgwLDgwLDI0MCwxCgpbRXZlbnRzXQpGb3JtYXQ6IExheWVyLCBTdGFydCwgRW5kLCBTdHlsZSwgTmFtZSwgTWFyZ2luTCwgTWFyZ2luUiwgTWFyZ2luViwgRWZmZWN0LCBUZXh0CiIiIgoKbGluZXMgPSBbSEVBREVSXQoKaG9va19jbGVhbiA9ICIgIi5qb2luKGhvb2suc3BsaXQoKSkKaWYgaG9va19jbGVhbjoKICAgIGhvb2tfZW5kID0gbWluKEhPT0tfU0VDT05EUywgZHVyYXRpb24pCiAgICBsaW5lcy5hcHBlbmQoCiAgICAgICAgZiJEaWFsb2d1ZTogMCx7dHMoMCl9LHt0cyhob29rX2VuZCl9LEhvb2ssLDAsMCwwLCwiCiAgICAgICAgZiJ7e1xcZmFkKDIyMCwyNjApfX17aG9va19jbGVhbn1cbiIKICAgICkKCiMgTWlkLXZpZGVvIGNhbGxvdXQgKHRoZSBzbG90J3Mgb25zY3JlZW5fdGV4dCk6IGEgc2Vjb25kIGF0dGVudGlvbiBob29rIHdoZXJlCiMgcmV0ZW50aW9uIHVzdWFsbHkgZGlwcy4gT25seSB3aGVuIHRoZSB2aWRlbyBpcyBsb25nIGVub3VnaCB0byBjbGVhciB0aGUgb3BlbmluZyBob29rLgppZiBjYWxsb3V0IGFuZCBkdXJhdGlvbiA+PSBDQUxMT1VUX01JTl9EVVJBVElPTjoKICAgIGNfc3RhcnQgPSByb3VuZChkdXJhdGlvbiAqIENBTExPVVRfQVQsIDIpCiAgICBjX2VuZCA9IG1pbihjX3N0YXJ0ICsgbWF4KDIuMiwgbWluKDMuMiwgZHVyYXRpb24gKiAwLjE0KSksIGR1cmF0aW9uIC0gMC41KQogICAgaWYgY19lbmQgPiBjX3N0YXJ0OgogICAgICAgIGxpbmVzLmFwcGVuZCgKICAgICAgICAgICAgZiJEaWFsb2d1ZTogMCx7dHMoY19zdGFydCl9LHt0cyhjX2VuZCl9LEhvb2ssLDAsMCwwLCwiCiAgICAgICAgICAgIGYie3tcXGZhZCgyMDAsMjQwKX19e2NhbGxvdXR9XG4iCiAgICAgICAgKQoKUE9QID0gIntcXGZhZCg5MCw5MClcXGZzY3g5MlxcZnNjeTkyXFx0KDAsMTQwLFxcZnNjeDEwMFxcZnNjeTEwMCl9IgoKdGltZWQgPSBOb25lCmlmIHdvcmRzX3BhdGggYW5kIG9zLnBhdGguaXNmaWxlKHdvcmRzX3BhdGgpOgogICAgdHJ5OgogICAgICAgIHdpdGggb3Blbih3b3Jkc19wYXRoLCBlbmNvZGluZz0idXRmLTgiKSBhcyBmaDoKICAgICAgICAgICAgdGltZWQgPSBqc29uLmxvYWQoZmgpCiAgICAgICAgb2sgPSAoCiAgICAgICAgICAgIGlzaW5zdGFuY2UodGltZWQsIGxpc3QpIGFuZCB0aW1lZAogICAgICAgICAgICBhbmQgYWxsKGlzaW5zdGFuY2Uody5nZXQoIndvcmQiKSwgc3RyKSBhbmQgd1sid29yZCJdLnN0cmlwKCkKICAgICAgICAgICAgICAgICAgICBhbmQgZmxvYXQod1siZW5kIl0pID49IGZsb2F0KHdbInN0YXJ0Il0pID49IDAgZm9yIHcgaW4gdGltZWQpCiAgICAgICAgKQogICAgICAgIGlmIG5vdCBvazoKICAgICAgICAgICAgcHJpbnQoIndvcmRzLmpzb24gbWFsZm9ybWVkOyBmYWxsaW5nIGJhY2sgdG8gd2VpZ2h0ZWQgdGltaW5nIikKICAgICAgICAgICAgdGltZWQgPSBOb25lCiAgICBleGNlcHQgRXhjZXB0aW9uIGFzIGV4YzogICMgbm9xYTogQkxFMDAxIC0gYW55IHByb2JsZW0gbWVhbnMgZmFsbGJhY2sKICAgICAgICBwcmludChmIndvcmRzLmpzb24gdW5yZWFkYWJsZSAoe3R5cGUoZXhjKS5fX25hbWVfX30pOyBmYWxsaW5nIGJhY2siKQogICAgICAgIHRpbWVkID0gTm9uZQoKaWYgdGltZWQ6CiAgICBjdWVzID0gZ3JvdXBfdGltZWRfd29yZHModGltZWQpCiAgICBmb3IgaWR4LCBjdWUgaW4gZW51bWVyYXRlKGN1ZXMpOgogICAgICAgIHN0YXJ0ID0gZmxvYXQoY3VlWzBdWyJzdGFydCJdKQogICAgICAgIGxhc3RfZW5kID0gZmxvYXQoY3VlWy0xXVsiZW5kIl0pCiAgICAgICAgbmV4dF9zdGFydCA9IGZsb2F0KGN1ZXNbaWR4ICsgMV1bMF1bInN0YXJ0Il0pIGlmIGlkeCArIDEgPCBsZW4oY3VlcykgZWxzZSBkdXJhdGlvbgogICAgICAgIGVuZCA9IG1pbihtYXgobGFzdF9lbmQgKyBDVUVfSE9MRCwgc3RhcnQgKyAwLjMpLCBuZXh0X3N0YXJ0LCBkdXJhdGlvbikKICAgICAgICBpZiBlbmQgPD0gc3RhcnQ6CiAgICAgICAgICAgIGNvbnRpbnVlCiAgICAgICAgaWYgY2FwdGlvbl9zdHlsZSA9PSAiY3VycmVudCI6CiAgICAgICAgICAgICMgT25lIGV2ZW50IHBlciB3b3JkOiB0aGUgZnVsbCBjdWUgdGV4dCBpcyBkcmF3biBlYWNoIHRpbWUgKHNvIG5vdGhpbmcKICAgICAgICAgICAgIyBzaGlmdHMpLCB3aXRoIG9ubHkgdGhlIHNwb2tlbiB3b3JkIGNvbG91cmVkLiBUaGUgcG9wIHBsYXlzIG9uY2UgcGVyIGN1ZS4KICAgICAgICAgICAgZm9yIGssIHcgaW4gZW51bWVyYXRlKGN1ZSk6CiAgICAgICAgICAgICAgICB3X3N0YXJ0ID0gc3RhcnQgaWYgayA9PSAwIGVsc2UgbWF4KGZsb2F0KHdbInN0YXJ0Il0pLCBzdGFydCkKICAgICAgICAgICAgICAgIHdfZW5kID0gZW5kIGlmIGsgKyAxID49IGxlbihjdWUpIGVsc2UgbWF4KGZsb2F0KGN1ZVtrICsgMV1bInN0YXJ0Il0pLCB3X3N0YXJ0ICsgMC4wOCkKICAgICAgICAgICAgICAgIGlmIHdfZW5kIDw9IHdfc3RhcnQ6CiAgICAgICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgICAgIHdvcmRzX291dCA9IFtdCiAgICAgICAgICAgICAgICBmb3Igaiwgb3RoZXIgaW4gZW51bWVyYXRlKGN1ZSk6CiAgICAgICAgICAgICAgICAgICAgaWYgaiA9PSBrOgogICAgICAgICAgICAgICAgICAgICAgICB3b3Jkc19vdXQuYXBwZW5kKGYie3tcXGN7WUVMTE9XfX19e290aGVyWyd3b3JkJ119e3tcXGN7V0hJVEV9fX0iKQogICAgICAgICAgICAgICAgICAgIGVsc2U6CiAgICAgICAgICAgICAgICAgICAgICAgIHdvcmRzX291dC5hcHBlbmQob3RoZXJbIndvcmQiXSkKICAgICAgICAgICAgICAgIGZ4ID0gUE9QIGlmIGsgPT0gMCBlbHNlICJ7XFxmYWQoMCw5MCl9IiBpZiBrICsgMSA+PSBsZW4oY3VlKSBlbHNlICIiCiAgICAgICAgICAgICAgICBsaW5lcy5hcHBlbmQoCiAgICAgICAgICAgICAgICAgICAgZiJEaWFsb2d1ZTogMCx7dHMod19zdGFydCl9LHt0cyh3X2VuZCl9LEthcmFDdXIsLDAsMCwwLCx7Znh9eycgJy5qb2luKHdvcmRzX291dCl9XG4iCiAgICAgICAgICAgICAgICApCiAgICAgICAgZWxzZToKICAgICAgICAgICAgcGFydHMgPSBbXQogICAgICAgICAgICBmb3IgaywgdyBpbiBlbnVtZXJhdGUoY3VlKToKICAgICAgICAgICAgICAgIHdfc3RhcnQgPSBmbG9hdCh3WyJzdGFydCJdKQogICAgICAgICAgICAgICAgIyBFYWNoIGthcmFva2Ugc3BhbiBydW5zIHVudGlsIHRoZSBuZXh0IHdvcmQgYmVnaW5zLCBzbyB0aGUgZmlsbCBpcyBjb250aW51b3VzLgogICAgICAgICAgICAgICAgd19uZXh0ID0gZmxvYXQoY3VlW2sgKyAxXVsic3RhcnQiXSkgaWYgayArIDEgPCBsZW4oY3VlKSBlbHNlIGZsb2F0KHdbImVuZCJdKQogICAgICAgICAgICAgICAgY2VudGlzID0gbWF4KGludChyb3VuZCgod19uZXh0IC0gd19zdGFydCkgKiAxMDApKSwgOCkKICAgICAgICAgICAgICAgIHBhcnRzLmFwcGVuZChmInt7XFxrZntjZW50aXN9fX17d1snd29yZCddfSIpCiAgICAgICAgICAgIGxpbmVzLmFwcGVuZCgKICAgICAgICAgICAgICAgIGYiRGlhbG9ndWU6IDAse3RzKHN0YXJ0KX0se3RzKGVuZCl9LEthcmEsLDAsMCwwLCx7UE9QfXsnICcuam9pbihwYXJ0cyl9XG4iCiAgICAgICAgICAgICkKICAgIG1vZGUgPSBmImthcmFva2Ute2NhcHRpb25fc3R5bGV9ICh7bGVuKHRpbWVkKX0gdGltZWQgd29yZHMpIgplbHNlOgogICAgY3VlcyA9IGJ1aWxkX2N1ZXMoIiAiLmpvaW4obmFycmF0aW9uLnNwbGl0KCkpKQogICAgaWYgbm90IGN1ZXM6CiAgICAgICAgY3VlcyA9IFsiICIuam9pbihuYXJyYXRpb24uc3BsaXQoKSkgb3IgIi4uLiJdCgogICAgd2VpZ2h0cyA9IFttYXgobGVuKGMpLCAxKSBmb3IgYyBpbiBjdWVzXQogICAgdG90YWxfd2VpZ2h0ID0gc3VtKHdlaWdodHMpCgogICAgIyBHaXZlIGV2ZXJ5IGN1ZSBhdCBsZWFzdCBNSU5fQ1VFIHNlY29uZHMgd2hlbiB0aGUgYXVkaW8gYWxsb3dzIGl0LgogICAgc3BhbnMgPSBbZHVyYXRpb24gKiAodyAvIHRvdGFsX3dlaWdodCkgZm9yIHcgaW4gd2VpZ2h0c10KICAgIGlmIGR1cmF0aW9uID49IE1JTl9DVUUgKiBsZW4oY3Vlcyk6CiAgICAgICAgZGVmaWNpdCA9IHN1bShNSU5fQ1VFIC0gcyBmb3IgcyBpbiBzcGFucyBpZiBzIDwgTUlOX0NVRSkKICAgICAgICBzdXJwbHVzX3RvdGFsID0gc3VtKHMgLSBNSU5fQ1VFIGZvciBzIGluIHNwYW5zIGlmIHMgPiBNSU5fQ1VFKQogICAgICAgIGlmIGRlZmljaXQgPiAwIGFuZCBzdXJwbHVzX3RvdGFsID4gMDoKICAgICAgICAgICAgc3BhbnMgPSBbCiAgICAgICAgICAgICAgICBNSU5fQ1VFIGlmIHMgPCBNSU5fQ1VFCiAgICAgICAgICAgICAgICBlbHNlIHMgLSAocyAtIE1JTl9DVUUpICogKGRlZmljaXQgLyBzdXJwbHVzX3RvdGFsKQogICAgICAgICAgICAgICAgZm9yIHMgaW4gc3BhbnMKICAgICAgICAgICAgXQoKICAgIGN1cnNvciA9IDAuMAogICAgZm9yIGN1ZSwgc3BhbiBpbiB6aXAoY3Vlcywgc3BhbnMpOgogICAgICAgIHN0YXJ0ID0gY3Vyc29yCiAgICAgICAgZW5kID0gbWluKGN1cnNvciArIHNwYW4sIGR1cmF0aW9uKQogICAgICAgIGlmIGVuZCA8PSBzdGFydDoKICAgICAgICAgICAgY29udGludWUKICAgICAgICBsaW5lcy5hcHBlbmQoZiJEaWFsb2d1ZTogMCx7dHMoc3RhcnQpfSx7dHMoZW5kKX0sU3ViLCwwLDAsMCwse1BPUH17Y3VlfVxuIikKICAgICAgICBjdXJzb3IgPSBlbmQKICAgIG1vZGUgPSAid2VpZ2h0ZWQiCgp3aXRoIG9wZW4ob3V0X3BhdGgsICJ3IiwgZW5jb2Rpbmc9InV0Zi04IikgYXMgZmg6CiAgICBmaC53cml0ZWxpbmVzKGxpbmVzKQoKcHJpbnQoZiJ3cm90ZSB7bGVuKGN1ZXMpfSBzdWJ0aXRsZSBjdWVzIGFjcm9zcyB7ZHVyYXRpb246LjJmfXMgW3ttb2RlfV0iICsgKCIgKyBjYWxsb3V0IiBpZiBjYWxsb3V0IGFuZCBkdXJhdGlvbiA+PSBDQUxMT1VUX01JTl9EVVJBVElPTiBlbHNlICIiKSkK\";\nif (M.length !== 11728 || fnv(M) !== 1663063722) throw new Error(\"make_subs.py v3 transcription corrupted: len=\" + M.length + \" fnv=\" + fnv(M));\nconst b = $input.first().json;\nreturn [{ json: { body: { message: \"make_subs v3: mid-video CALLOUT line and CAPTION_STYLE=current (only the spoken word is yellow); fill stays the default\", content: M, branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "e529f104-29c0-419a-aeea-14ce3534881d",
+      "name": "Put make_subs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/make_subs.py",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "759fd987-91ae-4fbf-9ec2-1a18536b867e",
+      "name": "Fetch render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "b6937ca1-9795-4e5e-adae-a4eaad06181e",
+      "name": "Patch render.sh",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json; let text = d(b.content);\nconst pairs = [\n [\"IyBPcHRpb25hbDogTVVTSUMsIFRUU19WT0lDRSwgR0VNSU5JX1RUU19NT0RFTCwgR0VNSU5JX1RUU19WT0lDRSwgSU1HMS4uSU1HMwo=\", \"IyBPcHRpb25hbDogTVVTSUMsIFRUU19WT0lDRSwgR0VNSU5JX1RUU19NT0RFTCwgR0VNSU5JX1RUU19WT0lDRSwgSU1HMS4uSU1HMwojIENhcHRpb25zOiBDQUxMT1VUIChtaWQtdmlkZW8gbGluZSksIENBUFRJT05fU1RZTEU9ZmlsbHxjdXJyZW50LCBDQVBUSU9OX0FMSUdOPW9mZiwgQUxJR05fTU9ERUwK\"],\n [\"Vk9JQ0VfRFVSPSQoZmZwcm9iZSAtdiBlcnJvciAtc2hvd19lbnRyaWVzIGZvcm1hdD1kdXJhdGlvbiAtb2YgZGVmYXVsdD1ub3ByaW50X3dyYXBwZXJzPTE6bm9rZXk9MSB2b2ljZS5tcDMpCg==\", \"ZWNobyAiOjpncm91cDo6VHJpbSBzaWxlbmNlIGFyb3VuZCB0aGUgdm9pY2UiCiMgRGVhZCBhaXIgYmVmb3JlIHRoZSBmaXJzdCB3b3JkIGNvc3RzIHRoZSBtb3N0IHZhbHVhYmxlIHNlY29uZHMgb2YgYSBzaG9ydC4KIyBMZWFkaW5nIHNpbGVuY2UgaXMgY3V0IHRvIDUwIG1zLCB0cmFpbGluZyB0byAyNTAgbXM7IGEgZmFpbGVkIHRyaW0ga2VlcHMgdGhlIG9yaWdpbmFsLgpSQVdfVk9JQ0VfRFVSPSQoZmZwcm9iZSAtdiBlcnJvciAtc2hvd19lbnRyaWVzIGZvcm1hdD1kdXJhdGlvbiAtb2YgZGVmYXVsdD1ub3ByaW50X3dyYXBwZXJzPTE6bm9rZXk9MSB2b2ljZS5tcDMpCmlmIGZmbXBlZyAteSAtaGlkZV9iYW5uZXIgLWxvZ2xldmVsIGVycm9yIC1pIHZvaWNlLm1wMyBcCiAgICAgLWFmICJzaWxlbmNlcmVtb3ZlPXN0YXJ0X3BlcmlvZHM9MTpzdGFydF90aHJlc2hvbGQ9LTQ1ZEI6c3RhcnRfc2lsZW5jZT0wLjA1LGFyZXZlcnNlLHNpbGVuY2VyZW1vdmU9c3RhcnRfcGVyaW9kcz0xOnN0YXJ0X3RocmVzaG9sZD0tNDVkQjpzdGFydF9zaWxlbmNlPTAuMjUsYXJldmVyc2UiIFwKICAgICAtYzphIGxpYm1wM2xhbWUgLWI6YSAxOTJrIHZvaWNlX3RyaW0ubXAzICYmIFsgLXMgdm9pY2VfdHJpbS5tcDMgXTsgdGhlbgogIG12IHZvaWNlX3RyaW0ubXAzIHZvaWNlLm1wMwogIGVjaG8gInNpbGVuY2UgdHJpbW1lZDogJHtSQVdfVk9JQ0VfRFVSfXMgLT4gJChmZnByb2JlIC12IGVycm9yIC1zaG93X2VudHJpZXMgZm9ybWF0PWR1cmF0aW9uIC1vZiBkZWZhdWx0PW5vcHJpbnRfd3JhcHBlcnM9MTpub2tleT0xIHZvaWNlLm1wMylzIgplbHNlCiAgZWNobyAic2lsZW5jZSB0cmltIHNraXBwZWQ7IGtlZXBpbmcgdGhlIG9yaWdpbmFsIHZvaWNlIHRyYWNrIgpmaQplY2hvICI6OmVuZGdyb3VwOjoiCgpWT0lDRV9EVVI9JChmZnByb2JlIC12IGVycm9yIC1zaG93X2VudHJpZXMgZm9ybWF0PWR1cmF0aW9uIC1vZiBkZWZhdWx0PW5vcHJpbnRfd3JhcHBlcnM9MTpub2tleT0xIHZvaWNlLm1wMykK\"],\n [\"cHl0aG9uMyAiJEdJVEhVQl9XT1JLU1BBQ0UvbWFrZV9zdWJzLnB5IiAiJE5BUlJBVElPTiIgIiRIT09LIiAiJERVUiIgc3Vicy5hc3MgJFdPUkRTX0ZJTEUKZWNobyAic3VidGl0bGUgdHJhY2sgcmVhZHk6ICQod2MgLWMgPCBzdWJzLmFzcykgYnl0ZXMiCg==\", \"cHl0aG9uMyAiJEdJVEhVQl9XT1JLU1BBQ0UvbWFrZV9zdWJzLnB5IiAiJE5BUlJBVElPTiIgIiRIT09LIiAiJERVUiIgc3Vicy5hc3MgJFdPUkRTX0ZJTEUKZWNobyAic3VidGl0bGUgdHJhY2sgcmVhZHk6ICQod2MgLWMgPCBzdWJzLmFzcykgYnl0ZXMiCkNBUFRJT05fTU9ERT0id2VpZ2h0ZWQiClsgLW4gIiRXT1JEU19GSUxFIiBdICYmIENBUFRJT05fTU9ERT0ia2FyYW9rZS0ke0NBUFRJT05fU1RZTEU6LWZpbGx9IgplY2hvICJjYXB0aW9uX21vZGU9JHtDQVBUSU9OX01PREV9IgpbIC1uICIke0dJVEhVQl9PVVRQVVQ6LX0iIF0gJiYgZWNobyAiY2FwdGlvbl9tb2RlPSR7Q0FQVElPTl9NT0RFfSIgPj4gIiRHSVRIVUJfT1VUUFVUIgo=\"]\n];\nfor (const [o, n] of pairs) { const O = d(o); if (text.split(O).length !== 2) throw new Error(\"render.sh anchor not found exactly once: \" + O.slice(0, 50)); text = text.replace(O, d(n)); }\nreturn [{ json: { body: { message: \"render v4.2: trim leading/trailing silence from the voice track before alignment; export caption_mode to the job\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "3a9f60ba-a79b-458f-a03f-1b7a00b0031c",
+      "name": "Put render.sh",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/render.sh",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "6208652e-111d-44f5-8f29-dde31ae9d7d2",
+      "name": "Fetch render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8a7fcc59-a857-438c-a0dd-124c6b857188",
+      "name": "Patch render.yml",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = s => Buffer.from(s, \"base64\").toString(\"utf8\");\nconst b = $input.first().json; let text = d(b.content);\nconst pairs = [\n [\"ICAgICAgbXVzaWM6CiAgICAgICAgZGVzY3JpcHRpb246IE9wdGlvbmFsIGJhY2tncm91bmQgbXVzaWMgVVJMCiAgICAgICAgcmVxdWlyZWQ6IGZhbHNlCg==\", \"ICAgICAgbXVzaWM6CiAgICAgICAgZGVzY3JpcHRpb246IE9wdGlvbmFsIGJhY2tncm91bmQgbXVzaWMgVVJMCiAgICAgICAgcmVxdWlyZWQ6IGZhbHNlCiAgICAgIGNhbGxvdXQ6CiAgICAgICAgZGVzY3JpcHRpb246IE9wdGlvbmFsIG1pZC12aWRlbyBvbi1zY3JlZW4gbGluZQogICAgICAgIHJlcXVpcmVkOiBmYWxzZQo=\"],\n [\"a2V5cyA9IFsiaG9vayIsICJuYXJyYXRpb24iLCAicXVlcnkiLCAidmlkMSIsICJ2aWQyIiwgInZpZDMiLCAiaW1nMSIsICJpbWcyIiwgImltZzMiLCAic2xvdF9pZCIsICJyZWNvcmRfaWQiLCAibXVzaWMiXQo=\", \"a2V5cyA9IFsiaG9vayIsICJuYXJyYXRpb24iLCAicXVlcnkiLCAidmlkMSIsICJ2aWQyIiwgInZpZDMiLCAiaW1nMSIsICJpbWcyIiwgImltZzMiLCAic2xvdF9pZCIsICJyZWNvcmRfaWQiLCAibXVzaWMiLCAiY2FsbG91dCJdCg==\"],\n [\"ICAgICAgLSBuYW1lOiBSZW5kZXIKICAgICAgICBlbnY6Cg==\", \"ICAgICAgLSBuYW1lOiBSZW5kZXIKICAgICAgICBpZDogcmVuZGVyCiAgICAgICAgZW52Ogo=\"],\n [\"ICAgICAgICAgIEFMSUdOX01PREVMOiAke3sgdmFycy5BTElHTl9NT0RFTCB9fQogICAgICAgIHJ1bjogfAogICAgICAgICAgY2htb2QgK3ggcmVuZGVyLnNoCg==\", \"ICAgICAgICAgIEFMSUdOX01PREVMOiAke3sgdmFycy5BTElHTl9NT0RFTCB9fQogICAgICAgICAgQ0FQVElPTl9TVFlMRTogJHt7IHZhcnMuQ0FQVElPTl9TVFlMRSB9fQogICAgICAgIHJ1bjogfAogICAgICAgICAgY2htb2QgK3ggcmVuZGVyLnNoCg==\"],\n [\"ICAgICAgcmVwb3NpdG9yeV9wcml2YXRlOiAke3sgc3RlcHMudmFycy5vdXRwdXRzLnJlcG9zaXRvcnlfcHJpdmF0ZSB9fQogICAgc3RlcHM6Cg==\", \"ICAgICAgcmVwb3NpdG9yeV9wcml2YXRlOiAke3sgc3RlcHMudmFycy5vdXRwdXRzLnJlcG9zaXRvcnlfcHJpdmF0ZSB9fQogICAgICBjYXB0aW9uX21vZGU6ICR7eyBzdGVwcy5yZW5kZXIub3V0cHV0cy5jYXB0aW9uX21vZGUgfX0KICAgIHN0ZXBzOgo=\"],\n [\"ICAgICAgUkVQT19QUklWQVRFOiAke3sgbmVlZHMucmVuZGVyLm91dHB1dHMucmVwb3NpdG9yeV9wcml2YXRlIH19CiAgICBzdGVwczoK\", \"ICAgICAgUkVQT19QUklWQVRFOiAke3sgbmVlZHMucmVuZGVyLm91dHB1dHMucmVwb3NpdG9yeV9wcml2YXRlIH19CiAgICAgIENBUFRJT05fTU9ERTogJHt7IG5lZWRzLnJlbmRlci5vdXRwdXRzLmNhcHRpb25fbW9kZSB9fQogICAgc3RlcHM6Cg==\"],\n [\"ICAgICAgICAgICAgICAgIC0tbm90ZXMgIkF1dG9tYXRlZCByZW5kZXIgZm9yICRTQUZFX1NMT1QiIDI+IGdoX2Vyci50eHQgfHwgdHJ1ZQo=\", \"ICAgICAgICAgICAgICAgIC0tbm90ZXMgIkF1dG9tYXRlZCByZW5kZXIgZm9yICRTQUZFX1NMT1QgKGNhcHRpb25zOiAke0NBUFRJT05fTU9ERTotdW5rbm93bn0pIiAyPiBnaF9lcnIudHh0IHx8IHRydWUK\"],\n [\"ICAgICAgICAgICAgLS1hcmcgcnVuX3VybCAiJFJVTl9VUkwiIFwKICAgICAgICAgICAgJ3tvazp0cnVlLGV2ZW50X2lkOiRldmVudF9pZCx2aWRlb191cmw6JHZpZGVvX3VybCx0aHVtYl91cmw6JHRodW1iX3VybCxzbG90X2lkOiRzbG90X2lkLHJlY29yZF9pZDokcmVjb3JkX2lkLGR1cmF0aW9uOiRkdXJhdGlvbixzaXplX21iOiRzaXplX21iLHJ1bl91cmw6JHJ1bl91cmx9JyBcCiAgICAgICAgICAgID4gbjhuLXN1Y2Nlc3MuanNvbgo=\", \"ICAgICAgICAgICAgLS1hcmcgcnVuX3VybCAiJFJVTl9VUkwiIFwKICAgICAgICAgICAgLS1hcmcgY2FwdGlvbl9tb2RlICIke0NBUFRJT05fTU9ERTotdW5rbm93bn0iIFwKICAgICAgICAgICAgJ3tvazp0cnVlLGV2ZW50X2lkOiRldmVudF9pZCx2aWRlb191cmw6JHZpZGVvX3VybCx0aHVtYl91cmw6JHRodW1iX3VybCxzbG90X2lkOiRzbG90X2lkLHJlY29yZF9pZDokcmVjb3JkX2lkLGR1cmF0aW9uOiRkdXJhdGlvbixzaXplX21iOiRzaXplX21iLHJ1bl91cmw6JHJ1bl91cmwsY2FwdGlvbl9tb2RlOiRjYXB0aW9uX21vZGV9JyBcCiAgICAgICAgICAgID4gbjhuLXN1Y2Nlc3MuanNvbgo=\"]\n];\nfor (const [o, n] of pairs) { const O = d(o); if (text.split(O).length !== 2) throw new Error(\"render.yml anchor not found exactly once: \" + O.slice(0, 50)); text = text.replace(O, d(n)); }\nreturn [{ json: { body: { message: \"render.yml: callout input, CAPTION_STYLE var, caption_mode job output surfaced in release notes and the n8n callback\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "ac15421a-052a-4eee-9a61-d098fb641ba5",
+      "name": "Put render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "c7485428-e87b-48bc-af97-e2ba8f9e9df0",
+      "name": "Leftover files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [\n [\"skill%20ponytail%20enable\", \"4d95f865b9c695ebc497ff52f9f9b8a7d70dc4e3\"],\n [\"_ar_probe.txt\", \"b5754e20373fdaa5331ef6e4623dbae636225e3b\"],\n [\"_test_tiny.txt\", \"95d09f2b10159347eece71399a7e2e907ea3df4f\"],\n [\"tts_edge.py\", \"904fc905fc3a466912f78d4eb7477c9e5e095f85\"],\n [\"requirements-edge-tts.txt\", \"7ac1daa18a97b5574777eeae31454d366aa52543\"]\n].map(([p, sha]) => ({ json: { path: p, body: { message: \"cleanup: remove leftover probe/test files and the unused Edge-TTS path (\" + decodeURIComponent(p) + \")\", sha, branch: \"main\" } } }));"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "03483e14-c178-4a9d-9a42-6f678e93aa7a",
+      "name": "Delete file",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/\" + $json.path }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 800
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "4f6892e9-877f-4501-9746-15bd4f2fd34f",
+      "name": "Wait 80s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2688,
+        0
+      ],
+      "parameters": {
+        "amount": 80,
+        "unit": "seconds"
+      },
+      "executeOnce": true,
+      "webhookId": "f88a5159-a5a6-4d19-b233-3677e5d9a3af"
+    },
+    {
+      "id": "ff65192e-ac18-4980-9513-b66e8201c957",
+      "name": "Workflow Security run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2912,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/workflow-security.yml/runs?branch=main&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "6e1a5922-56b2-4952-bd05-9a2f74c8282e",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3136,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const c = n => { const j = $(n).first().json; return j.commit && j.commit.sha; };\nconst dels = $(\"Delete file\").all().map(i => i.json.statusCode);\nconst s = (($input.first().json.workflow_runs) || [])[0] || {};\nreturn [{ json: { make_subs: c(\"Put make_subs\"), render_sh: c(\"Put render.sh\"), render_yml: c(\"Put render.yml\"), deletes: dels, security: { status: s.status, conclusion: s.conclusion, head_sha: s.head_sha, html_url: s.html_url } } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fetch make_subs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch make_subs": {
+      "main": [
+        [
+          {
+            "node": "Prepare make_subs v3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare make_subs v3": {
+      "main": [
+        [
+          {
+            "node": "Put make_subs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put make_subs": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Patch render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch render.sh": {
+      "main": [
+        [
+          {
+            "node": "Put render.sh",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put render.sh": {
+      "main": [
+        [
+          {
+            "node": "Fetch render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch render.yml": {
+      "main": [
+        [
+          {
+            "node": "Patch render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch render.yml": {
+      "main": [
+        [
+          {
+            "node": "Put render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put render.yml": {
+      "main": [
+        [
+          {
+            "node": "Leftover files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leftover files": {
+      "main": [
+        [
+          {
+            "node": "Delete file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete file": {
+      "main": [
+        [
+          {
+            "node": "Wait 80s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 80s": {
+      "main": [
+        [
+          {
+            "node": "Workflow Security run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Security run": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "4DgYwM4HCZBw5JZE",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T02:43:29.234Z",
+      "updatedAt": "2026-09-21T02:43:29.234Z"
+    }
+  ],
+  "activeVersion": null
+}

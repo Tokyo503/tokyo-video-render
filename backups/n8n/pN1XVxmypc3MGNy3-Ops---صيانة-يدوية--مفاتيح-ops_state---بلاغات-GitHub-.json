@@ -1,0 +1,224 @@
+{
+  "id": "pN1XVxmypc3MGNy3",
+  "name": "Ops — صيانة يدوية (مفاتيح ops_state + بلاغات GitHub)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-20T20:29:24.415Z",
+  "updatedAt": "2026-09-27T00:37:51.372Z",
+  "isArchived": false,
+  "versionId": "dc636c99-fbb5-418a-95b0-04d9a6ddd93a",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "98b7cd76-cb62-4f5c-a034-03f118c8e01b",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "adb00da0-8ce4-4b78-bd71-369504dd419d",
+      "name": "Keys To Delete",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// عدّل القائمة ثم شغّل. كل مفتاح هنا يُحذف من ops_state.\n// 2026-09-27 (فحص شامل): مفاتيح سير مطفأة لا يكتبها أحد بعد الآن:\n//   t2-ytquota (حارس حصة YouTube API أُطفئ)، t2-mirror و t2-textbackfill و t2-games-import (سير Airtable المحذوفة).\nconst keys = ['t2-ytquota', 't2-mirror', 't2-textbackfill', 't2-games-import'];\nreturn keys.map(function (k) { return { json: { state_key: k } }; });"
+      }
+    },
+    {
+      "id": "2deaade8-15db-4f97-8994-682c8e89d6ef",
+      "name": "Delete Key",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.state_key }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bace5d88-c695-4358-8adf-d5f5915f403f",
+      "name": "Issues To Close",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// عدّل القائمة ثم شغّل. كل بلاغ هنا يُعلَّق عليه ثم يُغلق. فارغة = لا شيء.\nconst issues = [];\nreturn issues.map(function (i) { return { json: i }; });"
+      }
+    },
+    {
+      "id": "d1f63e9c-e73b-4562-bd7a-640c33e94ae5",
+      "name": "Comment On Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/issues/\" + $json.number + \"/comments\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ body: $json.comment }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "b812141a-b4a5-41c5-a2ff-1e6bdf843e4c",
+      "name": "Close Issue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/issues/\" + $('Issues To Close').item.json.number }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "{\"state\":\"closed\",\"state_reason\":\"completed\"}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "dab5be33-8837-4257-9784-34963ede03f8",
+      "name": "ملاحظة",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "content": "## أداة صيانة يدوية\nفرعان مستقلان من نفس الزناد:\n1. حذف مفاتيح من ops_state (لمفاتيح المسابير اليتيمة التي يبلّغ عنها حارس المفاتيح إلى الأبد).\n2. التعليق على بلاغات GitHub ثم إغلاقها (كتم التكرار في حارس الأخطاء يمنع بلاغاً جديداً ما دام القديم مفتوحاً — فالإغلاق بعد الإصلاح ضروري).\nعدّل القائمتين في عقدتَي Code ثم شغّل. لا يُنشر ولا يُجدول.",
+        "color": 5,
+        "width": 420,
+        "height": 220
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Keys To Delete",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Issues To Close",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keys To Delete": {
+      "main": [
+        [
+          {
+            "node": "Delete Key",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Issues To Close": {
+      "main": [
+        [
+          {
+            "node": "Comment On Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Comment On Issue": {
+      "main": [
+        [
+          {
+            "node": "Close Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "pN1XVxmypc3MGNy3",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-20T20:29:24.418Z",
+      "updatedAt": "2026-09-20T20:29:24.418Z"
+    }
+  ],
+  "activeVersion": null
+}

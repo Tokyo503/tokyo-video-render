@@ -1,0 +1,361 @@
+{
+  "id": "bC8lBPlacVNoqKwh",
+  "name": "Content — AI Video Render (send → json2video) [متقاعد]",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T20:03:07.367Z",
+  "updatedAt": "2026-10-01T07:37:01.000Z",
+  "isArchived": true,
+  "versionId": "65a81c84-cc7a-4d04-ac07-1ddffa05b3b5",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "2de2488c-29bf-4cc4-975e-dbe33dc1352e",
+      "name": "Run On Demand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "dd60d385-d9e2-4104-bdae-e4596f041338",
+      "name": "Find Unrendered Slot",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "record",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "mode": "id",
+          "value": "apph9fDzXbIki9FPk"
+        },
+        "table": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tblXgWRSxkVYrdMHb"
+        },
+        "filterByFormula": "AND({Video URL}='', {Render ID}='', LEN({Script})>100, LEN({Hook})>15, OR({Status}='Approved', {Status}='Produced'))",
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "13001f7c-928d-49f8-bbcb-0e96eff97bc9",
+      "name": "Gemini Narration",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت كاتب تعليق صوتي احترافي. حوّل السيناريو إلى نص تعليق صوتي عربي واحد متصل يُنطق بصوت عالٍ.\nالشروط الإلزامية:\n- من 40 إلى 55 كلمة بالضبط\n- نص سردي متصل بدون أي تنسيق\n- ممنوع تماماً: النجوم والشرطات والعناوين وعلامات الاقتباس والأقواس والرموز التعبيرية\n- ممنوع ذكر المشاهد أو الوصف الإخراجي\n- لهجة خليجية بيضاء مفهومة للجميع\n- أخرج النص فقط بدون أي مقدمة\n\nالخطّاف: {{ $json.Hook }}\n\nالسيناريو:\n{{ $json.Script }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1a3a6945-a832-490b-8972-116a8e2dbca1",
+      "name": "Prepare Movie Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const slot = $('Find Unrendered Slot').first().json;\nlet narration = '';\ntry { narration = String($input.first().json.content.parts[0].text || '').trim(); } catch (e) { narration = ''; }\nconst clean = s => String(s || '').replace(/[\\r\\n\"]+/g, ' ');\nreturn [{ json: {\n  recordId: slot.id,\n  slotId: slot['Slot ID'],\n  hookClean: clean(slot.Hook),\n  narrationClean: clean(narration),\n  narrationLen: narration.length\n} }];"
+      }
+    },
+    {
+      "id": "90501189-cb7f-4391-8f99-8cdc0a29d8ed",
+      "name": "Narration Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.narrationLen }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 60
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "fe36e6d3-b782-4d83-ade3-96ebea2ae974",
+      "name": "Submit To json2video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.json2video.com/v2/movies",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": ""
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ resolution: \"custom\", width: 1080, height: 1920, quality: \"high\", scenes: [{ \"background-color\": \"#0E1428\", duration: -1, elements: [{ type: \"text\", style: \"003\", text: $json.hookClean, settings: { color: \"#FFFFFF\", \"font-size\": \"7vw\", \"font-family\": \"Cairo\", \"font-weight\": \"900\", \"text-align\": \"center\", \"vertical-position\": \"center\" }, start: 0, duration: 5 }, { type: \"voice\", model: \"azure\", voice: \"ar-SA-HamedNeural\", text: $json.narrationClean }] }] }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b08e7733-62db-462a-a58e-302b8dd01567",
+      "name": "Accepted By json2video?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.data?.project ?? \"\" }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "592173f4-a767-49e4-9949-f2d7f458d70c",
+      "name": "Save Render ID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -160
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb/{{ $('Prepare Movie Payload').first().json.recordId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fld1xhhVDQGgVXgdU\": $json.data.project, \"fldTrqz7ZvmOOA0kp\": $now.toISO() } }) }}"
+      }
+    },
+    {
+      "id": "7c83c5b4-3497-4f65-a7bc-c80e22a820c7",
+      "name": "Sticky Note 02eadaeb",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## مسار ميت — json2video مُلغى نهائياً\nهذا Content — AI Video Render (send) 5962945، معطّل في Make مع ملاحظتك: «مسار json2video مُلغى نهائيًا، والجدولة حُوّلت إلى on-demand حتى لا يشتغل تلقائيًا لو فُعّل بالغلط».\nحافظت على المشغّل اليدوي لنفس السبب — لا مشغّل زمني هنا.\nمفتاح x-api-key فارغ كما تركته، فالطلب سيُرفض حتى لو شُغّل.",
+        "color": 2
+      }
+    },
+    {
+      "id": "698e3fb6-44a0-41c1-971d-99830ab2b931",
+      "name": "Sticky Note f64f8622",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## تحذير: يتزاحم مع الرندر الحيّ\nهذا هو الخطر الحقيقي في هذا الـ workflow، أكبر من كونه ميتاً.\nصيغة البحث هنا تلتقط نفس السجلات التي يلتقطها الرندر الحيّ 5651043: Video URL فارغ، Render ID فارغ، Script > 100، Hook > 15، الحالة Approved أو Produced.\nلو شُغّل هذا ونجح، يكتب Render ID من نوع json2video في سجل ينتظره مسار GitHub — والرندر الحيّ يستثني ما ليس gh- فيتجاهله، فيعلق السلوت بلا رندر ولا فيديو.\nولاحظ أنه لا يحجز السجل بقفل تفاؤلي إطلاقاً، بخلاف 5651043.",
+        "color": 5
+      }
+    },
+    {
+      "id": "63acf636-1647-4e9f-8457-f83701867350",
+      "name": "Sticky Note 48d0a9f3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## الصوت والخط محفوظان كما هما\nالصوت: ar-SA-HamedNeural عبر azure. الخط: Cairo بوزن 900.\nالخلفية #0E1428 والمقاس 1080×1920.\nبُني الجسم عبر JSON.stringify بدل نص خام، فالهروب صحيح تلقائياً — في Make كان النص محشوراً يدوياً داخل JSON مع regex لتنظيف الاقتباسات.",
+        "color": 3
+      }
+    }
+  ],
+  "connections": {
+    "Run On Demand": {
+      "main": [
+        [
+          {
+            "node": "Find Unrendered Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Unrendered Slot": {
+      "main": [
+        [
+          {
+            "node": "Gemini Narration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Narration": {
+      "main": [
+        [
+          {
+            "node": "Prepare Movie Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Movie Payload": {
+      "main": [
+        [
+          {
+            "node": "Narration Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Narration Valid?": {
+      "main": [
+        [
+          {
+            "node": "Submit To json2video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit To json2video": {
+      "main": [
+        [
+          {
+            "node": "Accepted By json2video?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted By json2video?": {
+      "main": [
+        [
+          {
+            "node": "Save Render ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "bC8lBPlacVNoqKwh",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T20:03:07.369Z",
+      "updatedAt": "2026-09-10T20:03:07.369Z"
+    }
+  ],
+  "activeVersion": null
+}

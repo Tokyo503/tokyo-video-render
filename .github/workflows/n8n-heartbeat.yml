@@ -1,0 +1,77 @@
+name: clock heartbeat
+
+# مراقب خارجي لساعة Supabase: يشتغل من جدولة GitHub نفسها. لو وقفت الساعة (pg_cron -> GitHub) أو انطفأ موعد فيها
+# أو رفض GitHub إطلاقاتها، تفشل هذه الوظيفة ويوصل إيميل فشل من GitHub.
+# round 36 #1: n8n انشال من الأسطول (اشتراكه انلغى 2026-10-06) وانشالت فروعه من هنا. اسم الملف بقي n8n-heartbeat.yml
+# لأن agents/weekly.py و supabase-clock.yml يشيرون إليه.
+
+on:
+  schedule:
+    - cron: '7 */12 * * *'   # round 36 #2: every 12 h (was 6 h) to save Actions minutes
+  workflow_dispatch:
+
+permissions: {}   # zizmor excessive-permissions: this job only calls Supabase, it never uses GITHUB_TOKEN
+
+jobs:
+  check:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    steps:
+      - name: فحص ساعة Supabase
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}   # round 34: the clock check reads through the service key
+          SUPA_REF: ghornzlhvqnzbijagvwy
+          CLOCK_MAX_HOURS: '3'
+          CLOCK_BAD_WINDOW_HOURS: '2'
+        run: |
+          set -uo pipefail
+          problems=()
+
+          # The Supabase clock (pg_cron -> GitHub dispatch) fires publish, render, writer and guards since 2026-10-01.
+          # It must be live, every t503-* job active, its last fire under CLOCK_MAX_HOURS old (round 36: no gap in its
+          # schedule is longer than ~2 h) and no fire GitHub refused in the last CLOCK_BAD_WINDOW_HOURS unless a retry succeeded.
+          if [ -z "${SUPABASE_SERVICE_KEY:-}" ]; then
+            problems+=("السرّ SUPABASE_SERVICE_KEY غير موجود — تعذّر فحص ساعة Supabase.")
+          else
+            # round 34: through the service key (RPC public.clock_health, service_role only, same numbers as before) - the
+            # personal access token this used (management API) answered 401 on 2026-10-06
+            sr=$(curl -sS -m 30 -w $'\n%{http_code}' -X POST \
+              -H "apikey: ${SUPABASE_SERVICE_KEY}" -H "Authorization: Bearer ${SUPABASE_SERVICE_KEY}" -H 'Content-Type: application/json' \
+              -H 'User-Agent: tokyo503-clock-heartbeat' \
+              --data "{\"bad_window_hours\": ${CLOCK_BAD_WINDOW_HOURS}}" \
+              "https://${SUPA_REF}.supabase.co/rest/v1/rpc/clock_health") || sr=''
+            sc=$(printf '%s' "$sr" | tail -n1)
+            sb=$(printf '%s' "$sr" | sed '$d')
+            case "$sc" in
+              2??) ;;
+              *) sb='' ; problems+=("تعذّرت قراءة ساعة Supabase (رمز ${sc:-بلا رد}).") ;;
+            esac
+            [ -n "$sb" ] && sb="[${sb}]"   # round 34: the RPC answers one object; the checks below read .[0]
+            if [ -n "$sb" ]; then
+              if ! printf '%s' "$sb" | jq -e 'type == "array" and length == 1' >/dev/null 2>&1; then
+                problems+=("رد ساعة Supabase غير مفهوم: $(printf '%s' "$sb" | head -c 120)")
+              else
+                live=$(printf '%s' "$sb" | jq -r '.[0].live // ""')
+                on=$(printf '%s' "$sb" | jq -r '.[0].jobs_on // 0')
+                off=$(printf '%s' "$sb" | jq -r '.[0].jobs_off // 0')
+                lm=$(printf '%s' "$sb" | jq -r '.[0].last_min // -1')
+                bad=$(printf '%s' "$sb" | jq -r '.[0].bad // 0')
+                echo "Supabase clock: live=${live} jobs on=${on} off=${off}, last fire ${lm} min ago, refused fires=${bad}"
+                [ "$live" = "1" ] || problems+=("ساعة Supabase ليست في وضع الإطلاق (live=${live:-?}) — النشر والرندر والحرّاس لا تنطلق.")
+                [ "$on" -gt 0 ] || problems+=("ساعة Supabase بلا مواعيد مفعّلة — النشر والرندر والحرّاس متوقفة.")
+                [ "$off" -eq 0 ] || problems+=("ساعة Supabase فيها ${off} موعد مُطفأ.")
+                if [ "$lm" -lt 0 ] || [ "$lm" -gt $(( CLOCK_MAX_HOURS * 60 )) ]; then
+                  problems+=("ساعة Supabase آخر إطلاق لها قبل ${lm} دقيقة — النشر والرندر والحرّاس متوقفة.")
+                fi
+                [ "$bad" -eq 0 ] || problems+=("ساعة Supabase: ${bad} إطلاق رفضه GitHub خلال آخر ${CLOCK_BAD_WINDOW_HOURS} ساعة بلا إعادة ناجحة — وكيل لم يعمل.")
+              fi
+            fi
+          fi
+
+          if [ ${#problems[@]} -gt 0 ]; then
+            echo '--- خلل ---'
+            for p in "${problems[@]}"; do echo "• $p"; done
+            for p in "${problems[@]}"; do echo "::error::$p"; done
+            exit 1
+          fi
+
+          echo 'ساعة Supabase سليمة: تنبض وكل مواعيدها مفعّلة.'

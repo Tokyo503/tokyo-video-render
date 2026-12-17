@@ -1,0 +1,194 @@
+{
+  "id": "GQZs7ltj313RnXxY",
+  "name": "Ops — تشخيص رفض يوتيوب (قراءة فقط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T22:16:49.890Z",
+  "updatedAt": "2026-09-16T22:26:57.000Z",
+  "isArchived": true,
+  "versionId": "161d65c6-ffac-4441-916c-0094e8cc21d9",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "0d7f4680-ca4e-4aa0-a3d6-f351e1427578",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "659c3682-6d46-4dcf-83d7-78f8541a18f3",
+      "name": "Channel Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/youtube/v3/channels?part=status,contentDetails,snippet,statistics&mine=true",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": false
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "d7e4f8d5-db0a-420c-8020-bf8c1da7f33a",
+      "name": "Recent Uploads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://www.googleapis.com/youtube/v3/playlistItems?part=snippet,status,contentDetails&maxResults=15&playlistId=' + (($json.items && $json.items[0]) ? $json.items[0].contentDetails.relatedPlaylists.uploads : 'none') }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "ac8ee865-04a1-4e90-8b2e-6dce2ba4667f",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ch = $('Channel Status').first().json;\nconst up = $('Recent Uploads').first().json;\nconst c = (ch.items && ch.items[0]) || {};\nconst items = (up.items || []).map(i => ({ title: i.snippet && i.snippet.title, publishedAt: i.contentDetails && i.contentDetails.videoPublishedAt, addedAt: i.snippet && i.snippet.publishedAt, privacy: i.status && i.status.privacyStatus }));\nreturn [{ json: { channelError: ch.error || null, title: c.snippet && c.snippet.title, status: c.status || null, stats: c.statistics || null, uploadsError: up.error || null, recent: items } }];"
+      }
+    },
+    {
+      "id": "769d1edd-4dce-4a77-8df7-1ed64543603b",
+      "name": "Upload-Post Profiles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        200
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "url": "https://api.upload-post.com/api/uploadposts/users"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Channel Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Channel Status": {
+      "main": [
+        [
+          {
+            "node": "Recent Uploads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recent Uploads": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "Upload-Post Profiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "GQZs7ltj313RnXxY",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T22:16:49.892Z",
+      "updatedAt": "2026-09-16T22:16:49.892Z"
+    }
+  ],
+  "activeVersion": null
+}

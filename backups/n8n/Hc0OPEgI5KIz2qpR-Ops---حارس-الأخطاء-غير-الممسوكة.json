@@ -1,0 +1,545 @@
+{
+  "id": "Hc0OPEgI5KIz2qpR",
+  "name": "Ops — حارس الأخطاء غير الممسوكة",
+  "active": true,
+  "activeVersionId": "9925aa42-5a5f-4173-ab5a-3f0cb777fd46",
+  "createdAt": "2026-09-11T00:35:12.921Z",
+  "updatedAt": "2026-09-28T05:09:01.787Z",
+  "isArchived": false,
+  "versionId": "9925aa42-5a5f-4173-ab5a-3f0cb777fd46",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "9f43dc40-594a-4b6d-b0d0-c6d0863bf576",
+      "name": "On Any Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "dee1fba2-96fc-445d-bb85-0a01dd5fcf17",
+      "name": "Shape Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const e = $input.first().json || {};\nconst ex = e.execution || {};\nconst wf = e.workflow || {};\nconst err = ex.error || {};\nconst msg = String(err.message || 'بلا رسالة');\nconst node = String(ex.lastNodeExecuted || 'غير معروف');\nconst name = String(wf.name || 'غير معروف');\n\nconst publishers = ['نشر متعدد', 'ناشر الأرشيف', 'زناد التعريب'];\nlet severity = 'عادي';\nfor (const p of publishers) { if (name.indexOf(p) !== -1) { severity = 'حرج'; } }\nif (name.indexOf('[متقاعد]') !== -1) { severity = 'متقاعد'; }\n\nlet hint = '';\nif (msg.indexOf('401') !== -1 || msg.indexOf('403') !== -1 || msg.toLowerCase().indexOf('unauthor') !== -1) {\n  hint = 'المرجّح: اعتماد منتهٍ أو صلاحيات ناقصة.';\n} else if (msg.indexOf('429') !== -1) {\n  hint = 'المرجّح: تجاوز حد المعدّل — أعد المحاولة لاحقاً.';\n} else if (msg.indexOf('404') !== -1) {\n  hint = 'المرجّح: مورد محذوف أو معرّف خاطئ.';\n} else if (msg.toLowerCase().indexOf('timeout') !== -1 || msg.toLowerCase().indexOf('econnreset') !== -1) {\n  hint = 'المرجّح: عطل شبكة مؤقت.';\n} else if (msg.indexOf('UNKNOWN_FIELD_NAME') !== -1 || msg.indexOf('INVALID_') !== -1) {\n  hint = 'المرجّح: اسم أو معرّف حقل Airtable لا يطابق المخطط.';\n}\n\nreturn [{ json: {\n  workflowName: name,\n  workflowId: String(wf.id || ''),\n  nodeName: node,\n  message: msg.slice(0, 400),\n  executionId: String(ex.id || ''),\n  executionUrl: String(ex.url || ''),\n  severity: severity,\n  hint: hint,\n  isRetired: name.indexOf('[متقاعد]') !== -1\n} }];"
+      }
+    },
+    {
+      "id": "8db7e25f-baff-457d-8cbd-a6d47e10e280",
+      "name": "DM Uncaught Error",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "={{ $json.severity === \"حرج\" ? \"🚨 *انهيار في مسار نشر*\" : ($json.severity === \"متقاعد\" ? \"⚪ *انهيار في workflow متقاعد*\" : \"🔴 *انهيار غير ممسوك*\") }}\n\n*الـ workflow:* {{ $json.workflowName }}\n*العقدة التي سقطت:* `{{ $json.nodeName }}`\n\n```{{ $json.message }}```\n{{ $json.hint ? (\"\\n_\" + $json.hint + \"_\\n\") : \"\" }}\n{{ $json.executionUrl ? (\"<\" + $json.executionUrl + \"|افتح سجل التنفيذ>\") : (\"رقم التنفيذ: `\" + $json.executionId + \"`\") }}\n\n{{ $json.severity === \"حرج\" ? \"_هذا مسار ينشر فعلياً. تحقق من حالة السلوت في Airtable قبل إعادة التشغيل — قد يكون نصف النشر تمّ._\" : ($json.isRetired ? \"_workflow متقاعد. لو لم تشغّله يدوياً، فالأرجح أنه فُعّل بالخطأ._\" : \"_هذا خطأ لم يمسكه أي مسار معالجة داخل الـ workflow نفسه._\") }}",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "webhookId": "1825da01-abd9-406f-a29a-865bdae00770",
+      "onError": "continueRegularOutput",
+      "disabled": true
+    },
+    {
+      "id": "ff168c8a-b325-4f4f-8c7a-2ea28618285a",
+      "name": "Sticky Note f47e0613",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## كيف يُربط\nهذا الـ workflow لا يعمل بجدولة — يستدعيه n8n تلقائياً عند انهيار أي workflow مربوط به.\nالربط لكل workflow على حدة: Settings ← Error Workflow ← اختر هذا.\nبدون الربط لا يشتغل إطلاقاً.\nاتركه *غير مفعّل* — مشغّل الخطأ يعمل بلا تفعيل.",
+        "color": 5
+      }
+    },
+    {
+      "id": "bb3d959f-d060-433d-83f7-53826e9ac079",
+      "name": "Sticky Note a380b133",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## ما الذي يغطيه فعلاً\nيمسك الانهيارات التي *لم* يمسكها مسار معالجة داخل الـ workflow.\nلا يمسك: onError = continueRegularOutput (الخطأ مبتلَع عمداً)، ولا neverError على عقد HTTP.\nأي أن الفشل المتوقع يبقى يُعالَج محلياً كما صُمّم، وهذا الحارس للمفاجآت فقط.\nمقابل تقريبي لـ DLQ في Make، لا بديل كامل: لا يعيد تشغيل ولا يحتفظ بالحزمة.",
+        "color": 3
+      }
+    },
+    {
+      "id": "eb1aedc5-d12b-4a2b-ad66-401516abb0b4",
+      "name": "Issue Uncaught Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "title",
+              "value": "=🔴 انهيار غير ممسوك — {{ $json.workflowName }}"
+            },
+            {
+              "name": "body",
+              "value": "=**الخطورة:** {{ $json.severity }}\n**العقدة التي سقطت:** `{{ $json.nodeName }}`\n\n```\n{{ $json.message }}\n```\n\n{{ $json.hint }}\n\nرقم التنفيذ: {{ $json.executionId }}\n{{ $json.executionUrl }}\n\nصدر آلياً من حارس الأخطاء في n8n. قناة احتياطية لأن اعتماد سلاك منتهٍ الصلاحية."
+            }
+          ]
+        },
+        "contentType": "json",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "keypair",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "f947b987-6139-4232-a6d7-520e28187f7e",
+      "name": "Check Open Issues",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues?state=open&per_page=100"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f54ab359-d61c-4fbb-bb28-08701a1b980d",
+      "name": "Dedupe Issue",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        200
+      ],
+      "parameters": {
+        "jsCode": "const s = $('Shape Error').first().json;\nconst title = '🔴 انهيار غير ممسوك — ' + s.workflowName;\nconst open = $input.all().map(i => i.json || {}).filter(x => typeof x.title === 'string');\nif (open.some(x => x.title === title)) { return []; }\nreturn [{ json: s }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "9e9b5c2f-18ad-4fc0-b73a-f69f51c064ea",
+      "name": "Email Via Actions",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        400
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '🔴 انهيار — ' + $json.workflowName, body: ('الخطورة: ' + $json.severity + '\\nالعقدة: ' + $json.nodeName + '\\n\\n' + $json.message + '\\n\\n' + ($json.hint || '') + '\\n' + ($json.executionUrl || ('رقم التنفيذ ' + $json.executionId))).slice(0, 3000) } }) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "On Any Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Shape Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Shape Error": {
+      "main": [
+        [
+          {
+            "node": "DM Uncaught Error",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check Open Issues",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Open Issues": {
+      "main": [
+        [
+          {
+            "node": "Dedupe Issue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedupe Issue": {
+      "main": [
+        [
+          {
+            "node": "Issue Uncaught Error",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email Via Actions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Hc0OPEgI5KIz2qpR",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-11T00:35:12.923Z",
+      "updatedAt": "2026-09-11T00:35:12.923Z"
+    }
+  ],
+  "activeVersion": {
+    "versionId": "9925aa42-5a5f-4173-ab5a-3f0cb777fd46",
+    "workflowId": "Hc0OPEgI5KIz2qpR",
+    "nodes": [
+      {
+        "id": "9f43dc40-594a-4b6d-b0d0-c6d0863bf576",
+        "name": "On Any Workflow Error",
+        "type": "n8n-nodes-base.errorTrigger",
+        "typeVersion": 1,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {}
+      },
+      {
+        "id": "dee1fba2-96fc-445d-bb85-0a01dd5fcf17",
+        "name": "Shape Error",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          220,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "const e = $input.first().json || {};\nconst ex = e.execution || {};\nconst wf = e.workflow || {};\nconst err = ex.error || {};\nconst msg = String(err.message || 'بلا رسالة');\nconst node = String(ex.lastNodeExecuted || 'غير معروف');\nconst name = String(wf.name || 'غير معروف');\n\nconst publishers = ['نشر متعدد', 'ناشر الأرشيف', 'زناد التعريب'];\nlet severity = 'عادي';\nfor (const p of publishers) { if (name.indexOf(p) !== -1) { severity = 'حرج'; } }\nif (name.indexOf('[متقاعد]') !== -1) { severity = 'متقاعد'; }\n\nlet hint = '';\nif (msg.indexOf('401') !== -1 || msg.indexOf('403') !== -1 || msg.toLowerCase().indexOf('unauthor') !== -1) {\n  hint = 'المرجّح: اعتماد منتهٍ أو صلاحيات ناقصة.';\n} else if (msg.indexOf('429') !== -1) {\n  hint = 'المرجّح: تجاوز حد المعدّل — أعد المحاولة لاحقاً.';\n} else if (msg.indexOf('404') !== -1) {\n  hint = 'المرجّح: مورد محذوف أو معرّف خاطئ.';\n} else if (msg.toLowerCase().indexOf('timeout') !== -1 || msg.toLowerCase().indexOf('econnreset') !== -1) {\n  hint = 'المرجّح: عطل شبكة مؤقت.';\n} else if (msg.indexOf('UNKNOWN_FIELD_NAME') !== -1 || msg.indexOf('INVALID_') !== -1) {\n  hint = 'المرجّح: اسم أو معرّف حقل Airtable لا يطابق المخطط.';\n}\n\nreturn [{ json: {\n  workflowName: name,\n  workflowId: String(wf.id || ''),\n  nodeName: node,\n  message: msg.slice(0, 400),\n  executionId: String(ex.id || ''),\n  executionUrl: String(ex.url || ''),\n  severity: severity,\n  hint: hint,\n  isRetired: name.indexOf('[متقاعد]') !== -1\n} }];"
+        }
+      },
+      {
+        "id": "8db7e25f-baff-457d-8cbd-a6d47e10e280",
+        "name": "DM Uncaught Error",
+        "type": "n8n-nodes-base.slack",
+        "typeVersion": 2.7,
+        "position": [
+          440,
+          0
+        ],
+        "parameters": {
+          "resource": "message",
+          "operation": "post",
+          "select": "user",
+          "user": {
+            "__rl": true,
+            "mode": "id",
+            "value": "U0BFB80C2FL"
+          },
+          "messageType": "text",
+          "text": "={{ $json.severity === \"حرج\" ? \"🚨 *انهيار في مسار نشر*\" : ($json.severity === \"متقاعد\" ? \"⚪ *انهيار في workflow متقاعد*\" : \"🔴 *انهيار غير ممسوك*\") }}\n\n*الـ workflow:* {{ $json.workflowName }}\n*العقدة التي سقطت:* `{{ $json.nodeName }}`\n\n```{{ $json.message }}```\n{{ $json.hint ? (\"\\n_\" + $json.hint + \"_\\n\") : \"\" }}\n{{ $json.executionUrl ? (\"<\" + $json.executionUrl + \"|افتح سجل التنفيذ>\") : (\"رقم التنفيذ: `\" + $json.executionId + \"`\") }}\n\n{{ $json.severity === \"حرج\" ? \"_هذا مسار ينشر فعلياً. تحقق من حالة السلوت في Airtable قبل إعادة التشغيل — قد يكون نصف النشر تمّ._\" : ($json.isRetired ? \"_workflow متقاعد. لو لم تشغّله يدوياً، فالأرجح أنه فُعّل بالخطأ._\" : \"_هذا خطأ لم يمسكه أي مسار معالجة داخل الـ workflow نفسه._\") }}",
+          "otherOptions": {
+            "mrkdwn": true,
+            "includeLinkToWorkflow": false
+          }
+        },
+        "credentials": {
+          "slackApi": {
+            "id": "coYmKkqOVbiGk7A7",
+            "name": "Slack account"
+          }
+        },
+        "webhookId": "1825da01-abd9-406f-a29a-865bdae00770",
+        "onError": "continueRegularOutput",
+        "disabled": true
+      },
+      {
+        "id": "ff168c8a-b325-4f4f-8c7a-2ea28618285a",
+        "name": "Sticky Note f47e0613",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          100,
+          300
+        ],
+        "parameters": {
+          "content": "## كيف يُربط\nهذا الـ workflow لا يعمل بجدولة — يستدعيه n8n تلقائياً عند انهيار أي workflow مربوط به.\nالربط لكل workflow على حدة: Settings ← Error Workflow ← اختر هذا.\nبدون الربط لا يشتغل إطلاقاً.\nاتركه *غير مفعّل* — مشغّل الخطأ يعمل بلا تفعيل.",
+          "color": 5
+        }
+      },
+      {
+        "id": "bb3d959f-d060-433d-83f7-53826e9ac079",
+        "name": "Sticky Note a380b133",
+        "type": "n8n-nodes-base.stickyNote",
+        "typeVersion": 1,
+        "position": [
+          100,
+          560
+        ],
+        "parameters": {
+          "content": "## ما الذي يغطيه فعلاً\nيمسك الانهيارات التي *لم* يمسكها مسار معالجة داخل الـ workflow.\nلا يمسك: onError = continueRegularOutput (الخطأ مبتلَع عمداً)، ولا neverError على عقد HTTP.\nأي أن الفشل المتوقع يبقى يُعالَج محلياً كما صُمّم، وهذا الحارس للمفاجآت فقط.\nمقابل تقريبي لـ DLQ في Make، لا بديل كامل: لا يعيد تشغيل ولا يحتفظ بالحزمة.",
+          "color": 3
+        }
+      },
+      {
+        "id": "eb1aedc5-d12b-4a2b-ad66-401516abb0b4",
+        "name": "Issue Uncaught Error",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          880,
+          200
+        ],
+        "parameters": {
+          "authentication": "predefinedCredentialType",
+          "bodyParameters": {
+            "parameters": [
+              {
+                "name": "title",
+                "value": "=🔴 انهيار غير ممسوك — {{ $json.workflowName }}"
+              },
+              {
+                "name": "body",
+                "value": "=**الخطورة:** {{ $json.severity }}\n**العقدة التي سقطت:** `{{ $json.nodeName }}`\n\n```\n{{ $json.message }}\n```\n\n{{ $json.hint }}\n\nرقم التنفيذ: {{ $json.executionId }}\n{{ $json.executionUrl }}\n\nصدر آلياً من حارس الأخطاء في n8n. قناة احتياطية لأن اعتماد سلاك منتهٍ الصلاحية."
+              }
+            ]
+          },
+          "contentType": "json",
+          "method": "POST",
+          "nodeCredentialType": "githubOAuth2Api",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "keypair",
+          "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues"
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        }
+      },
+      {
+        "id": "f947b987-6139-4232-a6d7-520e28187f7e",
+        "name": "Check Open Issues",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          440,
+          200
+        ],
+        "parameters": {
+          "authentication": "predefinedCredentialType",
+          "method": "GET",
+          "nodeCredentialType": "githubOAuth2Api",
+          "options": {},
+          "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/issues?state=open&per_page=100"
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        },
+        "onError": "continueRegularOutput",
+        "alwaysOutputData": true
+      },
+      {
+        "id": "f54ab359-d61c-4fbb-bb28-08701a1b980d",
+        "name": "Dedupe Issue",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          660,
+          200
+        ],
+        "parameters": {
+          "jsCode": "const s = $('Shape Error').first().json;\nconst title = '🔴 انهيار غير ممسوك — ' + s.workflowName;\nconst open = $input.all().map(i => i.json || {}).filter(x => typeof x.title === 'string');\nif (open.some(x => x.title === title)) { return []; }\nreturn [{ json: s }];",
+          "mode": "runOnceForAllItems"
+        }
+      },
+      {
+        "id": "9e9b5c2f-18ad-4fc0-b73a-f69f51c064ea",
+        "name": "Email Via Actions",
+        "type": "n8n-nodes-base.httpRequest",
+        "typeVersion": 4.2,
+        "position": [
+          880,
+          400
+        ],
+        "parameters": {
+          "authentication": "predefinedCredentialType",
+          "contentType": "json",
+          "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '🔴 انهيار — ' + $json.workflowName, body: ('الخطورة: ' + $json.severity + '\\nالعقدة: ' + $json.nodeName + '\\n\\n' + $json.message + '\\n\\n' + ($json.hint || '') + '\\n' + ($json.executionUrl || ('رقم التنفيذ ' + $json.executionId))).slice(0, 3000) } }) }}",
+          "method": "POST",
+          "nodeCredentialType": "githubOAuth2Api",
+          "options": {},
+          "sendBody": true,
+          "specifyBody": "json",
+          "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+        },
+        "credentials": {
+          "githubOAuth2Api": {
+            "id": "jrd0b6newWr1yBhZ",
+            "name": "GitHub account"
+          }
+        },
+        "onError": "continueRegularOutput"
+      }
+    ],
+    "connections": {
+      "On Any Workflow Error": {
+        "main": [
+          [
+            {
+              "node": "Shape Error",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Shape Error": {
+        "main": [
+          [
+            {
+              "node": "DM Uncaught Error",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Check Open Issues",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Check Open Issues": {
+        "main": [
+          [
+            {
+              "node": "Dedupe Issue",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Dedupe Issue": {
+        "main": [
+          [
+            {
+              "node": "Issue Uncaught Error",
+              "type": "main",
+              "index": 0
+            },
+            {
+              "node": "Email Via Actions",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "the owner Alsubiae (via MCP)",
+    "name": "relink GitHub credential (old one deleted); Slack DM stays disabled",
+    "description": "Updated nodes: Issue Uncaught Error, Check Open Issues, Email Via Actions",
+    "autosaved": false,
+    "createdAt": "2026-09-28T05:09:01.787Z",
+    "updatedAt": "2026-09-28T05:09:01.787Z"
+  }
+}

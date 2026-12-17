@@ -1,0 +1,44 @@
+name: agent-vault
+
+# Stage 5 (Obsidian on Actions): port of the n8n Obsidian inbox (aB18prdLUT2GW2m6, every 2h)
+# and video notes (H5ivikx5l6y4adWW, daily 23:30 + Sunday refresh). Writes to the vault repo
+# Tokyo503/tokyo503-vault (formerly Tokyo503/Tokyo503) with the deploy key VAULT_DEPLOY_KEY, allowlisted paths only.
+# Late or dropped cron runs are harmless here: every job is idempotent and the next run catches up.
+# Scheduled runs write for real; manual runs are a dry plan unless dry_run=0.
+run-name: vault-${{ github.event_name == 'schedule' && ((github.event.schedule == '35 20 * * *' && 'notes') || (github.event.schedule == '5 1 * * 0' && 'refresh') || 'inbox') || inputs.job || 'all' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "inbox | notes | refresh | all"
+        required: false
+        default: "all"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-vault
+  cancel-in-progress: false
+
+jobs:
+  vault:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Obsidian vault agent
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          VAULT_DEPLOY_KEY: ${{ secrets.VAULT_DEPLOY_KEY }}
+          JOB: ${{ github.event_name == 'schedule' && ((github.event.schedule == '35 20 * * *' && 'notes') || (github.event.schedule == '5 1 * * 0' && 'refresh') || 'inbox') || inputs.job || 'all' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 vault_agents.py

@@ -1,0 +1,48 @@
+name: agent-content
+
+# Stage 5: publish-text fixers + planner on Actions (agents/content.py) — ports of the n8n
+#   textfill  «إكمال بيانات النشر الناقصة» (NOYfOOPn0kPQNqF4) — daily 02:40 Riyadh, after the writer chain
+#   planner   «مخطّط النشر» (lj2WmVLgyXKOtUyP) — daily 10:00 Riyadh, schedules up to 4 Produced slots for tomorrow
+#   optimizer «Publish Optimizer» (1y1m9b4a5cLSc66j) — daily 13:00 Riyadh
+# Writes bump version with updated_by gh:<job> so the n8n sync pulls them. Manual runs are a dry plan unless dry_run=0.
+run-name: content-${{ github.event_name == 'schedule' && ((github.event.schedule == '40 23 * * *' && 'textfill') || (github.event.schedule == '0 7 * * *' && 'planner') || 'optimizer') || inputs.job || 'all' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "all | textfill | planner | optimizer"
+        required: false
+        default: "all"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-content
+  cancel-in-progress: false
+
+jobs:
+  content:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fill missing publish text / publish planner / SEO optimizer
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # round 46 #5
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          JOB: ${{ github.event_name == 'schedule' && ((github.event.schedule == '40 23 * * *' && 'textfill') || (github.event.schedule == '0 7 * * *' && 'planner') || 'optimizer') || inputs.job || 'all' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 content.py

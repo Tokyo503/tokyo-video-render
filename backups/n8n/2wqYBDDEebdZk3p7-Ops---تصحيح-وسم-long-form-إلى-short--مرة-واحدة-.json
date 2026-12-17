@@ -1,0 +1,140 @@
+{
+  "id": "2wqYBDDEebdZk3p7",
+  "name": "Ops — تصحيح وسم long-form إلى short (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T17:13:51.338Z",
+  "updatedAt": "2026-09-22T17:16:42.000Z",
+  "isArchived": true,
+  "versionId": "6260464f-c8c8-4302-a27f-87c546245b10",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "3b64088b-8ae6-49cd-b952-aba009154116",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "99265b5d-a475-4f8a-ae27-fb3c8a8fd3e3",
+      "name": "Long-form Rows",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "format",
+              "condition": "eq",
+              "keyValue": "long-form"
+            }
+          ]
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "f362964d-ef36-48d4-bfbc-a8346f8d4eea",
+      "name": "Set Format Short",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "format": "short",
+            "dirty": true
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Long-form Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Long-form Rows": {
+      "main": [
+        [
+          {
+            "node": "Set Format Short",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "2wqYBDDEebdZk3p7",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T17:13:51.341Z",
+      "updatedAt": "2026-09-22T17:13:51.341Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,248 @@
+name: addons-test
+
+# Round 99 (2026-11-01, «كلها»): one-off tests of three GitHub finds - publishes nothing, changes nothing in the
+# pipeline. Each job sets up its library in its own virtualenv, so a failed install never touches the others or the
+# render's pinned requirements. Results go to ops_state t2-addons-<test> and a push; media to the voice-test bucket.
+# Round 108 (2026-11-05): + habibi - Habibi-TTS Saudi (SAU) voice A/B with a Whisper clarity score and the current LUFS.
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "all | align | depth | silma | habibi | supertonic | stfallback | transcribe | freetts | freeimg (supertonic, stfallback, transcribe, freetts and freeimg run only on their own)"
+        required: false
+        default: "all"
+      fal:
+        description: "freeimg only: 1 = also draw the paid fal baseline (~0.05$)"
+        required: false
+        default: "0"
+
+permissions:
+  contents: read   # reads the rendered videos (release assets) with gh
+
+concurrency:
+  group: addons-test
+  cancel-in-progress: false
+
+jobs:
+  align:
+    if: ${{ inputs.test == 'all' || inputs.test == 'align' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages -r requirements-render.txt
+          python3 -m venv /tmp/ctc
+          /tmp/ctc/bin/pip install --quiet --disable-pip-version-check "torch==2.11.*" "torchaudio==2.11.*" --index-url https://download.pytorch.org/whl/cpu
+          # round 99 fix: the PyPI build (1.0.2) has no Python API - install the repo itself; torch kept on a matching CPU pair
+          /tmp/ctc/bin/pip install --quiet --disable-pip-version-check "git+https://github.com/MahmoudAshraf97/ctc-forced-aligner.git" "torch==2.11.*" "torchaudio==2.11.*" --extra-index-url https://download.pytorch.org/whl/cpu
+          /tmp/ctc/bin/pip freeze | grep -iE "ctc|torch" || true
+      - name: Aligner A/B (addons_test.py align)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: "0"
+        run: python3 addons_test.py align
+
+  depth:
+    if: ${{ inputs.test == 'all' || inputs.test == 'depth' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg xvfb libgl1 libgl1-mesa-dri libegl1 libglx-mesa0 >/dev/null
+          python3 -m venv /tmp/df
+          /tmp/df/bin/pip install --quiet --disable-pip-version-check torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          /tmp/df/bin/pip install --quiet --disable-pip-version-check depthflow
+          /tmp/df/bin/pip freeze | grep -iE "depthflow|shaderflow|torch" || true
+      - name: DepthFlow test (addons_test.py depth)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: "0"
+        run: python3 addons_test.py depth
+
+  silma:
+    if: ${{ inputs.test == 'all' || inputs.test == 'silma' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          # round 100 #1b: silma-tts pulled a second (CUDA) torch and filled the disk - free space, keep torch pinned to CPU
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+          python3 -m venv /tmp/silma
+          # round 100 #1: torch 2.15 + torchaudio 2.11 did not match, so transformers' pipeline failed to import - pin a matching pair
+          /tmp/silma/bin/pip install --quiet --disable-pip-version-check "torch==2.11.*" "torchaudio==2.11.*" --index-url https://download.pytorch.org/whl/cpu
+          /tmp/silma/bin/pip install --quiet --no-cache-dir --disable-pip-version-check silma-tts "torch==2.11.*" "torchaudio==2.11.*" --extra-index-url https://download.pytorch.org/whl/cpu
+          /tmp/silma/bin/pip freeze | grep -iE "silma|torch|pynini" || true
+          /tmp/silma/bin/python -c "import torchaudio, transformers; from transformers import pipeline; print('imports ok', transformers.__version__)" || true
+      - name: SILMA voice test (addons_test.py silma)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: "0"
+        run: python3 addons_test.py silma
+
+  habibi:
+    if: ${{ inputs.test == 'all' || inputs.test == 'habibi' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+          # faster-whisper (render's pinned requirements) scores both voices in the main interpreter
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages -r requirements-render.txt
+          # habibi-tts needs torch<2.9, and torch 2.8 has no wheel for the runner's newer Python (run 6 failed at
+          # "no matching distribution for torch==2.8.*"): build the venv on Python 3.12 with uv (a pip package, no new
+          # action). torchaudio must be the matching CPU build or f5_tts fails to import.
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages uv
+          python3 -m uv venv --quiet --python 3.12 /tmp/habibi
+          python3 -m uv pip install --quiet --python /tmp/habibi/bin/python "torch==2.8.*" "torchaudio==2.8.*" --index-url https://download.pytorch.org/whl/cpu
+          python3 -m uv pip install --quiet --python /tmp/habibi/bin/python habibi-tts "torch==2.8.*" "torchaudio==2.8.*" \
+            --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+          python3 -m uv pip freeze --python /tmp/habibi/bin/python | grep -iE "habibi|f5-tts|torch" || true
+          /tmp/habibi/bin/python -c "import f5_tts, habibi_tts, torchaudio; print('imports ok')" || true
+      - name: Habibi Saudi voice test (addons_test.py habibi)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: "0"
+        run: python3 addons_test.py habibi
+
+  supertonic:
+    # 2026-12-05 (the owner: «كلها»): Supertonic 3 (MIT code, OpenRAIL-M model) as a free, offline Arabic voice fallback.
+    # ONNX on the CPU, model from the archived Hugging Face snapshot (pinned revision). Changes nothing in the render.
+    if: ${{ inputs.test == 'supertonic' || inputs.test == 'stfallback' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages -r requirements-render.txt
+          # the render's own install (agents/supertonic_setup.sh: SDK + model pinned to the archive's own commits)
+          bash agents/supertonic_setup.sh
+          ls /tmp/st-assets | head -20
+      - name: Supertonic voice test (addons_test.py supertonic)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}
+          GH_TOKEN: ${{ github.token }}
+          SUPERTONIC_DIR: /tmp/st-assets
+          TEST: ${{ inputs.test }}   # only supertonic or stfallback reach this job (see if:)
+          DRY_RUN: "0"
+        run: python3 addons_test.py "$TEST"
+
+  transcribe:
+    # round 118 #2 (2026-11-06, approved by the owner): Gemini 3.5 Transcribe and 3.5 Flash-Lite against the render's
+    # Whisper small on the last 10 narrations, with the heard-back check's own score. Changes nothing in the render.
+    if: ${{ inputs.test == 'transcribe' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages -r requirements-render.txt
+      - name: Hearing models test (addons_test.py transcribe)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          DRY_RUN: "0"
+        run: python3 addons_test.py transcribe
+
+  freetts:
+    # 2026-11-26 (the owner: «1», find a free render voice): the render's Gemini TTS model, voice and direction on the
+    # no-billing key, 6 narrations, scored with the heard-back score next to the published voice. Changes nothing in the render.
+    if: ${{ inputs.test == 'freetts' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages -r requirements-render.txt
+      - name: Free render voice test (addons_test.py freetts)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL }}
+          DRY_RUN: "0"
+        run: python3 addons_test.py freetts
+
+  freeimg:
+    # 2026-11-27 (everything free): the render's own scene prompts for 3 recent narrations drawn by FLUX.2 [klein] 4B on
+    # Cloudflare's free tier, by Gemini's image models on the no-billing key, and by the current fal FLUX [schnell], side by
+    # side on one contact sheet per narration. Changes nothing in the render. fal costs about 0.05$ for the whole test.
+    if: ${{ inputs.test == 'freeimg' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages -r requirements-render.txt
+      - name: Free stills test (addons_test.py freeimg)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          FREEIMG_FAL: ${{ inputs.fal || '0' }}   # the paid fal baseline only when asked (first run 2026-11-27 had it)
+          DRY_RUN: "0"
+        run: python3 addons_test.py freeimg

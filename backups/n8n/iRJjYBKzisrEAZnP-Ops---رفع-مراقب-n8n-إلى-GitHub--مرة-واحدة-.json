@@ -1,0 +1,102 @@
+{
+  "id": "iRJjYBKzisrEAZnP",
+  "name": "Ops — رفع مراقب n8n إلى GitHub (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T02:11:16.940Z",
+  "updatedAt": "2026-09-17T16:07:18.000Z",
+  "isArchived": true,
+  "versionId": "2bbc28dd-7e22-437c-b9bd-f6159440ab72",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "2c75659e-ade4-47a4-8920-67a51de9ed83",
+      "name": "Run Once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a5f26cab-399a-4e4a-8c50-3047d1e7d06c",
+      "name": "Commit n8n-heartbeat.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/n8n-heartbeat.yml/runs?per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendHeaders": false,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.raw"
+            }
+          ]
+        },
+        "jsonBody": "{\"ref\":\"main\"}",
+        "sendBody": false,
+        "specifyBody": "json"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Run Once": {
+      "main": [
+        [
+          {
+            "node": "Commit n8n-heartbeat.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "iRJjYBKzisrEAZnP",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T02:11:16.942Z",
+      "updatedAt": "2026-09-12T02:11:16.942Z"
+    }
+  ],
+  "activeVersion": null
+}

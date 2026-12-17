@@ -1,0 +1,146 @@
+{
+  "id": "699nqnpkblTBxrz0",
+  "name": "Ops — تعديل سلوت يدوي (حالة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T16:35:02.749Z",
+  "updatedAt": "2026-09-23T16:35:02.749Z",
+  "isArchived": false,
+  "versionId": "f1c76fa9-04a0-45d5-b598-78b453622853",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "7f305460-e8dc-4792-a880-b3f3a2aca9d0",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b17b5ba9-01e5-4278-a89c-65224c62a14d",
+      "name": "Slot Edit",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "slot_id",
+              "value": "2026-09-23-0751-TT-202957",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "status",
+              "value": "Blocked",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "reason",
+              "value": "أنمي أطفال (Precure) — خارج جمهور القناة",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "d30e5032-e809-46ea-ada1-7afeae413053",
+      "name": "Update Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "status": "={{ $json.status }}",
+            "updated_by": "={{ 'n8n:manual-edit — ' + $json.reason }}",
+            "dirty": true
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Slot Edit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slot Edit": {
+      "main": [
+        [
+          {
+            "node": "Update Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "699nqnpkblTBxrz0",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T16:35:02.751Z",
+      "updatedAt": "2026-09-23T16:35:02.751Z"
+    }
+  ],
+  "activeVersion": null
+}

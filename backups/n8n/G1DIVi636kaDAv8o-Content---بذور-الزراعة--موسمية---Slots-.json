@@ -1,0 +1,262 @@
+{
+  "id": "G1DIVi636kaDAv8o",
+  "name": "Content — بذور الزراعة (موسمية → Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T23:45:51.737Z",
+  "updatedAt": "2026-10-01T07:34:49.000Z",
+  "isArchived": true,
+  "versionId": "5f35c1c0-1415-4504-8b1d-2f2340659dea",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "1abc2792-88f9-4938-91b7-8d67f1fb976d",
+      "name": "Saturday 07:20",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "20 7 * * 6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "50dd9d4f-a2e0-45de-9629-5492a014a036",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "c8942cb5-a930-4c76-b00a-48b7b2df92b0",
+      "name": "Build Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// 2026-09-23: بذّار الزراعة — المحور (20%) كان بلا مصدر أفكار، وكل أفكاره من يوليو محجوبة بقاعدة الستين يوماً.\n// لا API خارجي: Gemini يقترح من سياق الشهر ومناخ الخليج، ويُعطى كل ما تناولته القناة في الزراعة كي لا يكرر.\nconst t = (v) => String(v == null ? '' : v);\nconst rows = $input.all().map(i => i.json || {});\nconst now = new Date();\nconst months = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];\nconst riyadh = new Date(now.getTime() + 3 * 3600000);\nconst month = months[riyadh.getUTCMonth()];\nconst next = months[(riyadh.getUTCMonth() + 1) % 12];\nconst garden = rows.filter(r => t(r.pillar) === 'Gardening');\nconst covered = garden\n  .map(r => (t(r.hook).split('\\n')[0] + ' ' + t(r.production_brief).split('\\n')[0]).replace(/\\s+/g, ' ').trim().slice(0, 160))\n  .filter(Boolean)\n  .slice(0, 60)\n  .map(s => '- ' + s)\n  .join('\\n');\nconst pending = garden.filter(r => t(r.status) === 'Idea' && t(r.hook).indexOf('بذرة آلية — تحتاج مراجعة') !== -1).length;\nreturn [{ json: { month, next, covered, pending, total: garden.length } }];"
+      }
+    },
+    {
+      "id": "73b1c77d-6300-4613-91a4-d583713060d2",
+      "name": "Gemini Garden Ideas",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "options": {
+          "temperature": 0.9
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت محرر أفكار لمحور الزراعة المنزلية في قناة Tokyo — فيديوهات قصيرة باللهجة الخليجية لجمهور ١٦-٣٥ في السعودية والخليج، يعيش أغلبه في شقق وبيوت ببلكونة أو حوش صغير.\n\nالشهر الحالي: {{ $json.month }} (والشهر القادم: {{ $json.next }}). المناخ: حر وجاف أغلب السنة، رطوبة عالية على السواحل، شتاء معتدل قصير.\n\nهذه مواضيع تناولتها القناة في الزراعة من قبل — ممنوع تكرار نفس النبتة بنفس الزاوية:\n{{ $json.covered }}\n\nاقترح 4 أفكار جديدة لفيديوهات قصيرة. شروط كل فكرة:\n- نبتة أو ممارسة محددة باسمها، تناسب هذا الشهر تحديداً في الخليج (موسم زراعة، أو مشكلة موسمية، أو تحضير للشهر القادم).\n- زاوية عملية بنتيجة ملموسة: رقم أو سعر أو مدة أو خطأ شائع — لا نصائح عامة.\n- تنفع في بلكونة أو شباك أو حوش صغير، بتكلفة بسيطة.\n- لا تكرر النعناع إلا بزاوية جديدة كلياً، ونوّع بين الخضار والأعشاب ونباتات الزينة الداخلية.\n- لا ادعاءات طبية.\n\nأخرج JSON فقط بلا أي نص آخر وبلا علامات كود:\n[{\"plant\":\"اسم النبتة\",\"angle\":\"الزاوية في جملة واحدة\",\"why_now\":\"لماذا هذا الشهر\"}]"
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "963f7a28-cdc1-4028-866a-e170da65b6c1",
+      "name": "Build Seeds",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ctx = $('Build Context').first().json;\nconst t = (v) => String(v == null ? '' : v);\nlet ideas = [];\ntry {\n  const txt = t($input.first().json.content.parts[0].text);\n  const m = txt.match(/\\[[\\s\\S]*\\]/);\n  ideas = JSON.parse(m[0]);\n} catch (e) { ideas = []; }\nideas = (Array.isArray(ideas) ? ideas : []).filter(x => x && t(x.plant).trim() && t(x.angle).trim()).slice(0, 4);\n// فشل صامت ممنوع: صفر أفكار = خطأ، فيُطلق سير الأخطاء ويصل التنبيه.\nif (!ideas.length) { throw new Error('بذّار الزراعة: Gemini لم يُرجع أفكاراً صالحة'); }\nconst stamp = $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd-HHmm');\nconst cycle = $now.setZone('Asia/Riyadh').toFormat('yyyy-MM');\nreturn ideas.map((x, i) => ({ json: {\n  slotId: stamp + '-TT-G' + (i + 1),\n  cycle: cycle,\n  memo: '[بذرة آلية — تحتاج مراجعة] زراعة: ' + t(x.plant).trim() + ' — الزاوية: ' + t(x.angle).trim() + ' — لماذا الآن: ' + t(x.why_now).trim() + '\\n\\nملاحظة: فكرة موسمية مولّدة لشهر ' + ctx.month + ' — اكتب الخطّاف من النتيجة العملية لا من الوصف.'\n} }));"
+      }
+    },
+    {
+      "id": "eb04b82e-2e22-4db2-a520-770b8a3832b0",
+      "name": "Create Slot in n8n store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slotId }}",
+            "hook": "={{ $json.memo }}",
+            "month": "={{ $json.cycle }}",
+            "status": "Idea",
+            "pillar": "Gardening",
+            "platform": "TikTok",
+            "format": "short",
+            "owner": "unclaimed",
+            "dirty": true,
+            "needs_text_backfill": false,
+            "updated_by": "n8n:garden-seeder",
+            "version": 1
+          }
+        }
+      },
+      "disabled": false
+    }
+  ],
+  "connections": {
+    "Saturday 07:20": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Build Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Context": {
+      "main": [
+        [
+          {
+            "node": "Gemini Garden Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Garden Ideas": {
+      "main": [
+        [
+          {
+            "node": "Build Seeds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Seeds": {
+      "main": [
+        [
+          {
+            "node": "Create Slot in n8n store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Saturday 07:20": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "G1DIVi636kaDAv8o",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T23:45:51.740Z",
+      "updatedAt": "2026-09-22T23:45:51.740Z"
+    }
+  ],
+  "activeVersion": null
+}

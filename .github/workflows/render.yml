@@ -1,0 +1,656 @@
+name: render
+
+on:
+  repository_dispatch:
+    types: [render]
+  workflow_dispatch:
+    inputs:
+      hook:
+        description: On-screen hook line
+        required: true
+      narration:
+        description: Voice-over script
+        required: true
+      query:
+        description: Stock-footage search query
+        required: false
+      vid1:
+        description: Explicit clip URL 1
+        required: false
+      vid2:
+        description: Explicit clip URL 2
+        required: false
+      vid3:
+        description: Explicit clip URL 3
+        required: false
+      img1:
+        description: Fallback image 1
+        required: false
+      img2:
+        description: Fallback image 2
+        required: false
+      img3:
+        description: Fallback image 3
+        required: false
+      slot_id:
+        description: Airtable slot id
+        required: true
+      record_id:
+        description: Airtable record id
+        required: false
+      music:
+        description: Optional background music URL
+        required: false
+      callout:
+        description: Optional mid-video on-screen line
+        required: false
+      visuals:
+        description: Set to ai for generated stills instead of stock footage
+        required: false
+      caption_style:
+        description: fill (default) or current; overrides the CAPTION_STYLE variable
+        required: false
+      voice:
+        description: Gemini TTS voice name for this render (overrides GEMINI_TTS_VOICE)
+        required: false
+      motion:
+        description: hook animates the first generated still on fal.ai; empty keeps stills
+        required: false
+      tts_model:
+        description: Gemini TTS model for this render only (round 83 live probe of the 3.8 fallback); empty keeps the default
+        required: false
+      tts_style:
+        description: Delivery style for a Gemini 3.8 TTS read, this render only (round 83 pace probe); empty keeps the default
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    permissions:
+      contents: read
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 35   # round 101: room for the SILMA fallback voice (~12 min) and the DepthFlow arm (round 99 #2)
+    env:
+      ALLOW_PRIVATE_RELEASE_URLS: ${{ vars.ALLOW_PRIVATE_RELEASE_URLS }}
+    outputs:
+      safe_slot: ${{ steps.vars.outputs.slot }}
+      safe_record: ${{ steps.vars.outputs.record }}
+      duration: ${{ steps.metadata.outputs.duration }}
+      size_mb: ${{ steps.metadata.outputs.size_mb }}
+      repository_private: ${{ steps.vars.outputs.repository_private }}
+      caption_mode: ${{ steps.render.outputs.caption_mode }}
+      visuals_mode: ${{ steps.render.outputs.visuals_mode }}
+      voice_mode: ${{ steps.render.outputs.voice_mode }}
+      duration_sec: ${{ steps.render.outputs.duration_sec }}
+      motion_mode: ${{ steps.render.outputs.motion_mode }}
+      tts_model: ${{ steps.render.outputs.tts_model }}   # round 86 #3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve inputs
+        id: vars
+        run: |
+          python3 - "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH" "$GITHUB_ENV" "$GITHUB_OUTPUT" <<'PY'
+          import json, re, sys, uuid
+          from pathlib import Path
+
+          event_name, event_path, env_path, output_path = sys.argv[1:5]
+          event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+          if event_name == "repository_dispatch":
+              payload = event.get("client_payload") or {}
+          else:
+              payload = event.get("inputs") or {}
+
+          keys = ["hook", "narration", "query", "vid1", "vid2", "vid3", "img1", "img2", "img3", "slot_id", "record_id", "music", "callout", "visuals", "caption_style", "voice", "motion", "tts_model", "tts_style"]
+          values = {key.upper(): str(payload.get(key) or "") for key in keys}
+          if not values["NARRATION"] or not values["SLOT_ID"]:
+              raise SystemExit("narration and slot_id are required")
+
+          safe_slot = re.sub(r"[^A-Za-z0-9_-]+", "-", values["SLOT_ID"]).strip("-") or "render"
+          safe_record = re.sub(r"[^A-Za-z0-9_-]+", "", values["RECORD_ID"])
+          values["SAFE_SLOT"] = safe_slot[:120]
+          values["SAFE_RECORD"] = safe_record[:120]
+
+          def write_env(name: str, value: str) -> None:
+              marker = f"EOF_{uuid.uuid4().hex}"
+              with open(env_path, "a", encoding="utf-8") as fh:
+                  fh.write(f"{name}<<{marker}\n{value}\n{marker}\n")
+
+          for name, value in values.items():
+              write_env(name, value)
+
+          with open(output_path, "a", encoding="utf-8") as fh:
+              fh.write(f"slot={values['SAFE_SLOT']}\n")
+              fh.write(f"record={values['SAFE_RECORD']}\n")
+          PY
+
+          REPO_PRIVATE=$(jq -r '.repository.private // false' "$GITHUB_EVENT_PATH")
+          echo "repository_private=${REPO_PRIVATE}" >> "$GITHUB_OUTPUT"
+          ALLOW_PRIVATE="${ALLOW_PRIVATE_RELEASE_URLS:-false}"
+          if [ "$REPO_PRIVATE" = "true" ] && [ "$ALLOW_PRIVATE" != "true" ]; then
+            echo "Private repository public-release guard failed."
+            exit 1
+          fi
+
+      - name: Install FFmpeg and Arabic fonts
+        timeout-minutes: 14   # round 111: a hung apt mirror used to burn the whole 35-min job (run 42124060207)
+        run: |
+          # round 111: each attempt is capped at 4 min with apt's own network timeouts; up to 3 attempts
+          APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=60"
+          ok=0
+          for attempt in 1 2 3; do
+            if timeout 240 sudo apt-get $APT_OPTS update > /tmp/apt.log 2>&1 && \
+               timeout 240 sudo apt-get $APT_OPTS install -y -qq ffmpeg fonts-noto-core >> /tmp/apt.log 2>&1; then
+              ok=1; break
+            fi
+            # round 113: run 42208964063 timed out on all 3 attempts with nothing logged; show where apt stopped
+            echo "apt attempt $attempt failed or timed out - last apt output:"; tail -n 12 /tmp/apt.log; sleep 10
+            # round 112: run 42128330962 hung on all 3 attempts (Azure apt mirror outage, 2026-11-05 ~23:00 UTC).
+            # From the 2nd attempt use Ubuntu's own mirror and drop the runner's extra third-party lists, so one
+            # unreachable repository can no longer stall 'apt-get update'. Same official Ubuntu packages.
+            if [ "$attempt" = "1" ]; then
+              sudo sed -i 's#://azure\.archive\.ubuntu\.com#://archive.ubuntu.com#g' \
+                /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list 2>/dev/null || true
+              for f in /etc/apt/sources.list.d/*; do
+                case "$(basename "$f")" in ubuntu.sources) ;; *) sudo mv "$f" "$f.disabled" 2>/dev/null || true ;; esac
+              done
+              echo "apt: switched to archive.ubuntu.com and disabled third-party lists"
+            fi
+          done
+          [ "$ok" = "1" ] || { echo "::error::FFmpeg/fonts install failed after 3 attempts (apt mirror)"; exit 1; }
+          fc-cache -f > /dev/null
+          fc-list | grep -i "noto sans arabic" | head -3
+
+      - name: Install caption aligner
+        if: vars.CAPTION_ALIGN != 'off'
+        continue-on-error: true
+        run: |
+          # av 19.0.0 (2026-09-29) removed av.open(metadata_errors=) which faster-whisper 1.2.1 still passes;
+          # on 2026-09-30 every alignment crashed and all renders fell back to weighted captions. Keep av below 19.
+          # round 22 #2: every version is pinned in requirements-render.txt; deps-canary.yml tries newer releases monthly first.
+          python3 -m pip install --quiet --disable-pip-version-check --break-system-packages -r requirements-render.txt
+          python3 -c "import faster_whisper; print('faster-whisper', faster_whisper.__version__)"
+
+      # 2026-10-18: the whisper model is no longer kept in the Actions cache. GitHub mailed that the account's 0.5 GB of
+      # Actions storage was used up; the 424 MB whisper-small cache was nearly all of it, and the same pool carries the
+      # render-output artifact the publish job needs. faster-whisper now downloads the model from Hugging Face on each
+      # render (about 10-20 s on a GitHub runner); if that fails the captions fall back to estimated timing as before.
+
+      - name: Render
+        id: render
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_TTS_KEY: ${{ secrets.GOOGLE_TTS_KEY }}
+          SUPERTONIC_FALLBACK: ${{ vars.SUPERTONIC_FALLBACK || '1' }}   # 2026-12-05: free offline voice before SILMA; 0 rolls back
+          SUPERTONIC_VOICE: ${{ vars.SUPERTONIC_VOICE }}
+          PIXABAY_KEY: ${{ secrets.PIXABAY_KEY }}
+          CAPTION_ALIGN: ${{ vars.CAPTION_ALIGN }}
+          ALIGN_MODEL: ${{ vars.ALIGN_MODEL }}
+          CAPTION_STYLE: ${{ env.CAPTION_STYLE || vars.CAPTION_STYLE || 'current' }}   # round 82 #1: current for every render (the caption test is closed; render.sh alone would default to fill)
+          VISUALS_MODEL: ${{ vars.VISUALS_MODEL }}
+          FAL_KEY: ${{ secrets.FAL_KEY }}
+          # 2026-11-27 (everything free): the stills are drawn first by Gemini's image model on the no-billing key, then by
+          # FLUX.2 [klein] 4B on Cloudflare's free tier if its two (optional) secrets exist; fal FLUX, then Gemini on the
+          # paid key, draw any still they refuse. On by default; repository variable FREE_VISUALS=0 rolls back to fal first.
+          FREE_VISUALS: ${{ vars.FREE_VISUALS || '1' }}
+          CF_ACCOUNT_ID: ${{ (vars.FREE_VISUALS || '1') != '0' && secrets.CF_ACCOUNT_ID || '' }}
+          CF_AI_TOKEN: ${{ (vars.FREE_VISUALS || '1') != '0' && secrets.CF_AI_TOKEN || '' }}
+          CF_IMAGE_MODEL: ${{ vars.CF_IMAGE_MODEL }}
+          MOTION_RESOLUTION: ${{ vars.MOTION_RESOLUTION }}
+          MOTION_MODEL: ${{ vars.MOTION_MODEL }}
+          # 2026-11-28: an unset variable is null, and Actions compares null != '0' as 0 != 0 (false), so the
+          # secrets above and below never reached the render; default the variable to '1' before comparing.
+          # 2026-11-26: the no-billing key, for the voice (FREE_TTS) and, since 2026-11-27, the stills and their prompts (FREE_VISUALS)
+          GEMINI_FREE_API_KEY: ${{ ((vars.FREE_TTS || '1') != '0' || (vars.FREE_VISUALS || '1') != '0') && secrets.GEMINI_FREE_API_KEY || '' }}
+          # 2026-11-27 (the owner: «زينها انت», switch it on): on by default - the voice reads on the no-billing key, the paid key
+          # only if it refuses. Repository variable FREE_TTS=0 rolls back to the paid key.
+          FREE_TTS: ${{ vars.FREE_TTS || '1' }}
+          GEMINI_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL }}   # round 83: repo-wide TTS model switch; empty = the render.sh default
+          RENDER_LUFS: ${{ vars.RENDER_LUFS }}   # round 109 #1: empty = -14 (platform target); -16 rolls back
+          HEARD_MIN: ${{ vars.HEARD_MIN }}       # round 109 #2: empty/0 = report heard_pct only; e.g. 60 rejects a garbled voice
+          VOICE_RECHECK: ${{ vars.VOICE_RECHECK }}   # round 119 #1: 1 = hear the voice back before the pictures; a take below HEARD_MIN gets one more take in another voice
+          PUNCH_CUTS: ${{ vars.PUNCH_CUTS }}     # round 109 #3: 1 = punch-in cut every 1.4 s inside each still (off by default)
+          CAPTION_BOX: ${{ vars.CAPTION_BOX }}   # round 109 #4: 1 = captions on a dark box (off by default)
+          CAPTION_SHAPING: ${{ vars.CAPTION_SHAPING }}   # round 113: complex (default) fixes the lam-alef box; simple rolls back
+        run: |
+          chmod +x render.sh
+          ./render.sh
+
+      - name: Record Gemini usage of this render
+        # round 47 #2: what this render asked of Gemini (scene prompts, image fallback, voice takes) at list prices goes to
+        # ops-state usage/gemini/<Riyadh day>/render-<run>.json; agents/spend.py counts it instead of a fixed guess per render.
+        # Prices assumed: text 0.50/3.00, TTS 0.50 in / 10.00 audio out, image 0.30 in / 30.00 out (USD per 1M tokens).
+        if: always()
+        continue-on-error: true
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+        run: |
+          python3 - <<'PY'
+          import json, os, time, urllib.request
+          p = os.path.join(os.environ.get("GITHUB_WORKSPACE") or ".", "gemini_usage.jsonl")
+          if not os.path.exists(p):
+              print("no Gemini usage logged by this render")
+              raise SystemExit(0)
+          def price(kind, model):
+              if kind == "tts":
+                  return 0.50, 10.0
+              if "image" in model:
+                  return 0.30, 30.0
+              return 0.50, 3.00
+          tot = {"calls": 0, "in": 0, "out": 0, "usd": 0.0, "by_kind": {}}
+          for line in open(p, encoding="utf-8"):
+              try:
+                  r = json.loads(line)
+              except ValueError:
+                  continue
+              i, o = int(r.get("in") or 0), int(r.get("out") or 0)
+              pi, po = (0.0, 0.0) if r.get("free") else price(str(r.get("kind") or ""), str(r.get("model") or ""))   # 2026-11-26: FREE_TTS takes cost 0
+              usd = (i * pi + o * po) / 1e6
+              tot["calls"] += 1; tot["in"] += i; tot["out"] += o; tot["usd"] = round(tot["usd"] + usd, 6)
+              k = tot["by_kind"].setdefault(str(r.get("kind") or "?"), {"calls": 0, "usd": 0.0})
+              k["calls"] += 1; k["usd"] = round(k["usd"] + usd, 6)
+          day = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 3 * 3600))
+          run = "%s-%s" % (os.environ.get("GITHUB_RUN_ID", "local"), os.environ.get("GITHUB_RUN_ATTEMPT", "1"))
+          key = os.environ.get("SUPABASE_SERVICE_KEY", "")
+          body = json.dumps(dict(tot, workflow="render", agent="render", run=run, day=day, priced=True)).encode("utf-8")
+          req = urllib.request.Request("https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/ops-state/usage/gemini/%s/render-%s.json"
+                                       % (day, run), data=body, method="POST",
+                                       headers={"Authorization": "Bearer " + key, "apikey": key,
+                                                "Content-Type": "application/json", "x-upsert": "true"})
+          urllib.request.urlopen(req, timeout=30).read()
+          print("render Gemini usage: %d calls, %.4f USD %s" % (tot["calls"], tot["usd"], json.dumps(tot["by_kind"])))
+          PY
+
+      - name: Validate render output
+        id: metadata
+        run: |
+          [ -s out.mp4 ] || { echo "render output is missing"; exit 1; }
+          [ -s thumb.jpg ] || { echo "render thumbnail is missing"; exit 1; }
+          DURATION=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 out.mp4)
+          SIZE_MB=$(python3 -c "import os;print(round(os.path.getsize('out.mp4')/1048576,2))")
+          {
+            echo "duration=$(printf '%.1f' "$DURATION")"
+            echo "size_mb=$SIZE_MB"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Transfer reviewed render output
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: render-output-${{ github.run_id }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            out.mp4
+            thumb.jpg
+
+  publish:
+    needs: render
+    permissions:
+      contents: write
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    env:
+      SAFE_SLOT: ${{ needs.render.outputs.safe_slot }}
+      SAFE_RECORD: ${{ needs.render.outputs.safe_record }}
+      DURATION: ${{ needs.render.outputs.duration }}
+      SIZE_MB: ${{ needs.render.outputs.size_mb }}
+      REPO_PRIVATE: ${{ needs.render.outputs.repository_private }}
+      CAPTION_MODE: ${{ needs.render.outputs.caption_mode }}
+      VISUALS_MODE: ${{ needs.render.outputs.visuals_mode }}
+      VOICE_MODE: ${{ needs.render.outputs.voice_mode }}
+      DURATION_SEC: ${{ needs.render.outputs.duration_sec }}
+      MOTION_MODE: ${{ needs.render.outputs.motion_mode }}
+      TTS_MODEL_USED: ${{ needs.render.outputs.tts_model }}   # round 86 #3
+    steps:
+      - name: Download reviewed render output
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: render-output-${{ github.run_id }}
+          path: render-output
+
+      - name: Publish video
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for artifact_file in render-output/out.mp4 render-output/thumb.jpg; do
+            if [ ! -f "$artifact_file" ] || [ -L "$artifact_file" ] || [ ! -s "$artifact_file" ]; then
+              echo "render output artifact is missing or unsafe"
+              exit 1
+            fi
+          done
+
+          TAG="v-${SAFE_SLOT}-${GITHUB_RUN_NUMBER}"
+          NAME_MP4="${SAFE_SLOT}.mp4"
+          NAME_JPG="${SAFE_SLOT}.jpg"
+          mv render-output/out.mp4 "$NAME_MP4"
+          mv render-output/thumb.jpg "$NAME_JPG"
+          VIDEO_BYTES=$(stat -c '%s' "$NAME_MP4")
+          THUMB_BYTES=$(stat -c '%s' "$NAME_JPG")
+          VIDEO_DIGEST="sha256:$(sha256sum "$NAME_MP4" | awk '{print $1}')"
+          THUMB_DIGEST="sha256:$(sha256sum "$NAME_JPG" | awk '{print $1}')"
+
+          published=0
+          for attempt in 1 2 3; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$NAME_MP4" "$NAME_JPG" \
+                --clobber 2> gh_err.txt || true
+            else
+              gh release create "$TAG" "$NAME_MP4" "$NAME_JPG" \
+                --title "$TAG" \
+                --notes "Automated render for $SAFE_SLOT (captions: ${CAPTION_MODE:-unknown}, visuals: ${VISUALS_MODE:-unknown}, voice: ${VOICE_MODE:-unknown})" 2> gh_err.txt || true
+            fi
+
+            verified=false
+            if gh api \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2026-03-10' \
+              "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
+              > release-check.json 2>/dev/null; then
+              verified=$(jq -r \
+                --arg video "$NAME_MP4" \
+                --arg thumb "$NAME_JPG" \
+                --arg video_digest "$VIDEO_DIGEST" \
+                --arg thumb_digest "$THUMB_DIGEST" \
+                --argjson video_size "$VIDEO_BYTES" \
+                --argjson thumb_size "$THUMB_BYTES" \
+                '(.assets | type == "array") and
+                 (.assets | length == 2) and
+                 any(.assets[];
+                   .name == $video and .state == "uploaded" and .size == $video_size and
+                   .digest == $video_digest) and
+                 any(.assets[];
+                   .name == $thumb and .state == "uploaded" and .size == $thumb_size and
+                   .digest == $thumb_digest)' \
+                release-check.json 2>/dev/null || echo false)
+            fi
+            if [ "$verified" = "true" ]; then
+              echo "release assets verified by name, state, size, and SHA-256 digest"
+              published=1
+              break
+            fi
+            echo "attempt $attempt incomplete; release assets did not match"
+            sleep $((attempt * 10))
+          done
+
+          if [ "$published" != "1" ]; then
+            echo "publishing failed after 3 attempts"
+            echo "--- gh stderr ---"
+            cat gh_err.txt || true
+            exit 1
+          fi
+
+          gh release edit "$TAG" --draft=false >/dev/null 2>&1 || true
+          BASE="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/$TAG"
+          VIDEO_URL="$BASE/$NAME_MP4"
+          THUMB_URL="$BASE/$NAME_JPG"
+
+          if [ "$REPO_PRIVATE" != "true" ]; then
+            reachable=0
+            for i in 1 2 3 4 5 6; do
+              code=$(curl -sS --proto '=https' --tlsv1.2 \
+                --connect-timeout 10 --max-time 30 \
+                -o /dev/null -w '%{http_code}' -I "$VIDEO_URL")
+              case "$code" in
+                200|302) reachable=1; break ;;
+              esac
+              echo "url check $i returned $code"
+              sleep 10
+            done
+            if [ "$reachable" != "1" ]; then
+              echo "published asset is not publicly reachable"
+              exit 1
+            fi
+          else
+            echo "private repo allowed; skipping public URL reachability check"
+          fi
+
+          {
+            echo "video_url=$VIDEO_URL"
+            echo "thumb_url=$THUMB_URL"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Record result in Supabase
+        if: success()
+        continue-on-error: true
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          VIDEO_URL: ${{ steps.publish.outputs.video_url }}
+        run: |
+          python3 - <<'PY'
+          # Stage 3b: a render claimed by the GitHub dispatcher (owner gh:render) records its own result in Supabase.
+          # Only GitHub-claimed renders are recorded; the n8n dispatcher and callback are retired (stage 5). A Scheduled/Published slot is never moved back.
+          import datetime as dt, json, os, sys, time, urllib.parse, urllib.request
+          key, slot, video = os.environ.get("SUPABASE_SERVICE_KEY", ""), os.environ.get("SAFE_SLOT", ""), os.environ.get("VIDEO_URL", "")
+          if not key or not slot or not video:
+              print("supabase: missing key, slot or video url; skipped")
+              sys.exit(0)
+          url = "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slots?slot_id=eq." + urllib.parse.quote(slot, safe="")
+
+          def call(method, suffix="", body=None):
+              data = None if body is None else json.dumps(body).encode("utf-8")
+              req = urllib.request.Request(url + suffix, data=data, method=method, headers={
+                  "apikey": key, "Authorization": "Bearer " + key,
+                  "Content-Type": "application/json", "Prefer": "return=representation"})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  text = resp.read().decode("utf-8")
+              return json.loads(text) if text.strip() else []
+
+          # the n8n two-way sync runs at :50 (read, then upsert ~3 s later); never write inside that gap
+          # round 24 #1 stage 1: the actual voice and duration also go straight into slots (columns added 10-01).
+          # If that PATCH is refused for any reason, the result is recorded exactly as before, without them.
+          def _meta_cols():
+              v = os.environ.get('VOICE_MODE') or ''
+              if v.startswith('edge:'):
+                  v = 'edge-' + v[5:]
+              elif v.startswith('gemini:') or v.startswith('google:'):
+                  v = v.split(':', 1)[1]
+              out = {'voice': v} if v else {}
+              try:
+                  d = round(float(os.environ.get('DURATION_SEC') or ''), 1)
+                  if 0 < d < 600:
+                      out['duration_sec'] = d
+              except ValueError:
+                  pass
+              return out
+
+          _plain_call = call
+
+          def call(method, suffix='', body=None):
+              if method == 'PATCH' and isinstance(body, dict) and body.get('status') == 'Produced':
+                  try:
+                      return _plain_call(method, suffix, dict(body, **_meta_cols()))
+                  except Exception as e:  # noqa: BLE001 - never lose the result over the two extra columns
+                      print('supabase: voice/duration not written (%s) - recording the result without them' % str(e)[:120])
+              return _plain_call(method, suffix, body)
+
+          while 48 <= dt.datetime.now(dt.timezone.utc).minute <= 53:
+              time.sleep(15)
+          for attempt in (1, 2, 3):
+              rows = call("GET", "&select=status,version,owner,updated_by")
+              if not rows:
+                  print("supabase: slot %s is not in Supabase; nothing recorded" % slot)
+                  break
+              row = rows[0]
+              if row.get("owner") != "gh:render" or not str(row.get("updated_by") or "").startswith("gh:render"):
+                  print("supabase: not a GitHub claim (owner=%s); the n8n callback records it" % row.get("owner"))
+                  break
+              if row.get("status") in ("Scheduled", "Published"):
+                  print("supabase: slot is already %s; result not written" % row.get("status"))
+                  break
+              version = int(row.get("version") or 0)
+              body = {"status": "Produced", "video_url": video,
+                      "caption_mode": os.environ.get("CAPTION_MODE") or "unknown",
+                      "visuals_mode": os.environ.get("VISUALS_MODE") or "unknown",
+                      "lease_until": None, "owner": "unclaimed",
+                      "updated_by": "gh:render:result", "version": version + 1}
+              if call("PATCH", "&version=eq.%d" % version, body):
+                  print("supabase: %s -> Produced (v%d)" % (slot, version + 1))
+                  # stage 5: the actual voice and the measured duration have no slots column in Supabase; they go to
+                  # slot_history (changed_by gh:render:result) so the analysers and the sync can read them without the n8n callback
+                  meta = {"voice": os.environ.get("VOICE_MODE") or "", "duration_sec": os.environ.get("DURATION_SEC") or "",
+                          "caption_mode": os.environ.get("CAPTION_MODE") or "", "visuals_mode": os.environ.get("VISUALS_MODE") or "",
+                          "video_url": video, "run": os.environ.get("GITHUB_RUN_ID") or "",
+                          "motion_mode": os.environ.get("MOTION_MODE") or "",
+                          "tts_model": os.environ.get("TTS_MODEL_USED") or ""}   # round 86 #3
+                  try:
+                      hreq = urllib.request.Request("https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slot_history", method="POST",
+                          data=json.dumps([{"slot_id": slot, "status": "Produced", "changed_by": "gh:render:result",
+                                            "note": json.dumps(meta, ensure_ascii=False)}]).encode("utf-8"),
+                          headers={"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json", "Prefer": "return=minimal"})
+                      urllib.request.urlopen(hreq, timeout=30).read()
+                      print("supabase: render meta recorded (voice=%s, duration=%ss)" % (meta["voice"], meta["duration_sec"]))
+                  except Exception as e:  # noqa: BLE001 — the result is already recorded; the meta is best effort
+                      print("supabase: render meta not recorded: %s" % str(e)[:200])
+                  break
+              print("supabase: version moved during the write (attempt %d); retrying" % attempt)
+              time.sleep(3)
+          PY
+
+      - name: Record status keys in the ops-state bucket
+        if: success()
+        continue-on-error: true
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          # Stage 5: the keys the n8n render callback used to write (t2-rendercb, t2-captions, t2-captions-fail,
+          # t2-visuals-fail) go straight to the ops-state bucket (from-gh/<key>.json); the n8n sync pulls them into ops_state.
+          import datetime as dt, json, os, urllib.request
+          sk, slot, run = os.environ.get("SUPABASE_SERVICE_KEY", ""), os.environ.get("SAFE_SLOT", ""), os.environ.get("RUN_URL", "")
+          cap, vis = os.environ.get("CAPTION_MODE") or "unknown", os.environ.get("VISUALS_MODE") or "unknown"
+
+          def put_key(name, verdict, payload):
+              body = {"state_key": name, "verdict": verdict, "needs_action": "no", "writer": "gh:render",
+                      "checked_at": dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).strftime("%Y-%m-%d %H:%M"),
+                      "payload": json.dumps(payload, ensure_ascii=False)}
+              req = urllib.request.Request("https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/ops-state/from-gh/" + name + ".json",
+                  method="POST", data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+                  headers={"apikey": sk, "Authorization": "Bearer " + sk, "Content-Type": "application/json",
+                           "x-upsert": "true", "cache-control": "max-age=0"})
+              try:
+                  urllib.request.urlopen(req, timeout=30).read()
+                  print("ops-state: %s = %s" % (name, verdict))
+              except Exception as e:  # noqa: BLE001 — a missing key is reported by the guards; it never fails the render
+                  print("ops-state: %s not written: %s" % (name, str(e)[:200]))
+
+          if not sk or not slot:
+              print("ops-state: missing key or slot; skipped")
+          else:
+              karaoke = cap.startswith("karaoke")
+              put_key("t2-rendercb", "RENDER-CB-OK", {"slot": slot, "run": run,
+                      "note": "آخر رندر وصل ناجحاً — يمسح RENDER-CB-FAIL السابق حتى لا يبقى إنذاراً دائماً في قارئ الحرّاس"})
+              put_key("t2-captions", "CAPTIONS-OK" if karaoke else "CAPTIONS-FAIL", {"slot": slot, "mode": cap, "run": run,
+                      "note": "آخر رندر خرج بتعليقات كاراوكي مُحاذاة — يمسح CAPTIONS-FAIL السابق" if karaoke else
+                              "المحاذاة سقطت للتوقيت التقديري في هذا الرندر — الفيديو سليم لكن بلا كاراوكي. لو تكرر فالعلّة في whisper أو HF Hub أو في نص التعليق (راجع سطر whisper[...] في سجل الرندر)"})
+              if not karaoke:
+                  put_key("t2-captions-fail", "CAPTIONS-FAIL", {"slot": slot, "mode": cap, "run": run,
+                          "note": "حدث لا حالة: يُكتب فقط عند سقوط المحاذاة ولا يمسحه رندر ناجح لاحق — قارئ الحرّاس يحسبه خلال 24 ساعة ثم يتجاهله. الفيديو سليم لكن بلا كاراوكي; راجع سطر whisper[...] في سجل الرندر"})
+              if vis == "stock-fallback":
+                  put_key("t2-visuals-fail", "VISUALS-FAIL", {"slot": slot, "mode": vis, "run": run,
+                          "note": "حدث لا حالة: رندر أنمي/ألعاب طلب مرئيات مولّدة وسقط للستوك — الفيديو سليم لكن بلقطات عامة. راجع مجموعة Generate AI visuals في سجل الرندر (حصة Gemini، رفض أمان، نموذج متقاعد). لا يُمسح بنجاح لاحق؛ القارئ يحسبه 24 ساعة ثم يتجاهله"})
+          PY
+
+      - name: Prune old releases
+        if: success() && vars.ENABLE_RELEASE_PRUNE == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "ENABLE_RELEASE_PRUNE=true; deleting releases beyond latest 30."
+          gh release list --limit 200 --json tagName,createdAt \
+            | jq -r 'sort_by(.createdAt) | reverse | .[30:] | .[].tagName' \
+            | while read -r old; do
+                [ -n "$old" ] && gh release delete "$old" --yes --cleanup-tag || true
+              done
+
+  release-on-failure:
+    needs: [render, publish]
+    if: ${{ always() && (needs.render.result != 'success' || needs.publish.result != 'success') }}
+    permissions: {}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    env:
+      SAFE_SLOT: ${{ needs.render.outputs.safe_slot || 'unknown' }}
+      SAFE_RECORD: ${{ needs.render.outputs.safe_record }}
+      RENDER_RESULT: ${{ needs.render.result }}
+      PUBLISH_RESULT: ${{ needs.publish.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Release GitHub claim in Supabase
+        continue-on-error: true
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+        run: |
+          python3 - <<'PY'
+          # Stage 3b: a failed render that the GitHub dispatcher claimed frees its Supabase claim so the slot is retried.
+          import datetime as dt, json, os, sys, time, urllib.parse, urllib.request
+          key, slot = os.environ.get("SUPABASE_SERVICE_KEY", ""), os.environ.get("SAFE_SLOT", "")
+          if not key or not slot or slot == "unknown":
+              print("supabase: missing key or slot; skipped")
+              sys.exit(0)
+          url = "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slots?slot_id=eq." + urllib.parse.quote(slot, safe="")
+
+          def call(method, suffix="", body=None):
+              data = None if body is None else json.dumps(body).encode("utf-8")
+              req = urllib.request.Request(url + suffix, data=data, method=method, headers={
+                  "apikey": key, "Authorization": "Bearer " + key,
+                  "Content-Type": "application/json", "Prefer": "return=representation"})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  text = resp.read().decode("utf-8")
+              return json.loads(text) if text.strip() else []
+
+          while 48 <= dt.datetime.now(dt.timezone.utc).minute <= 53:
+              time.sleep(15)
+          for attempt in (1, 2, 3):
+              rows = call("GET", "&select=status,version,owner,updated_by,video_url")
+              if not rows:
+                  print("supabase: slot %s is not in Supabase; nothing to release" % slot)
+                  break
+              row = rows[0]
+              if row.get("owner") != "gh:render" or not str(row.get("updated_by") or "").startswith("gh:render"):
+                  print("supabase: not a GitHub claim (owner=%s); the n8n callback handles it" % row.get("owner"))
+                  break
+              if row.get("status") in ("Produced", "Scheduled", "Published") or row.get("video_url"):
+                  print("supabase: slot already has a video; claim left as is")
+                  break
+              version = int(row.get("version") or 0)
+              past = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)).isoformat()
+              body = {"render_id": "", "lease_until": past, "owner": "unclaimed",
+                      "updated_by": "gh:render:failed", "version": version + 1}
+              if call("PATCH", "&version=eq.%d" % version, body):
+                  print("supabase: claim released for %s (v%d); retried on the next dispatch" % (slot, version + 1))
+                  # stage 5: the failure key the n8n callback used to write, now straight into the ops-state bucket
+                  try:
+                      fail = {"state_key": "t2-rendercb", "verdict": "RENDER-CB-FAIL", "needs_action": "no", "writer": "gh:render",
+                              "checked_at": dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).strftime("%Y-%m-%d %H:%M"),
+                              "payload": json.dumps({"slot": slot, "run": os.environ.get("RUN_URL", ""),
+                                                     "build": "render_%s_publish_%s" % (os.environ.get("RENDER_RESULT", ""), os.environ.get("PUBLISH_RESULT", "")),
+                                                     "prior_status": row.get("status"),
+                                                     "note": "الحجز حُرّر والسلوت عاد للطابور — إن تكرر الفشل فالعلّة في السكربت أو في render.yml لا في الطابور. يُمسح تلقائياً بأول رندر ناجح (RENDER-CB-OK)"},
+                                                    ensure_ascii=False)}
+                      kreq = urllib.request.Request("https://ghornzlhvqnzbijagvwy.supabase.co/storage/v1/object/ops-state/from-gh/t2-rendercb.json",
+                          method="POST", data=json.dumps(fail, ensure_ascii=False).encode("utf-8"),
+                          headers={"apikey": key, "Authorization": "Bearer " + key, "Content-Type": "application/json",
+                                   "x-upsert": "true", "cache-control": "max-age=0"})
+                      urllib.request.urlopen(kreq, timeout=30).read()
+                      print("ops-state: t2-rendercb = RENDER-CB-FAIL")
+                  except Exception as e:  # noqa: BLE001 — the claim is already released; the key is best effort
+                      print("ops-state: t2-rendercb not written: %s" % str(e)[:200])
+                  break
+              print("supabase: version moved during the write (attempt %d); retrying" % attempt)
+              time.sleep(3)
+          PY
+

@@ -1,0 +1,194 @@
+{
+  "id": "465opZwkP4SKffcI",
+  "name": "Ops — نسخة أسبوعية من الجداول في Obsidian",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T03:27:06.392Z",
+  "updatedAt": "2026-10-01T07:36:08.000Z",
+  "isArchived": true,
+  "versionId": "f0bb6205-e4a1-47e5-bf86-07bf9f68c6ea",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "6a1d972f-275f-400f-bed8-98f124fd688e",
+      "name": "Sun 04:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 4 * * 0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4bfb3d35-24f1-4168-808b-74cd4737ab74",
+      "name": "Read Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f0d58126-b508-4ec0-b0a9-fc21cea35e44",
+      "name": "Read State",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2932bbae-f130-4094-ac93-cd81eadf1c78",
+      "name": "Build Snapshot Files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الدور 19، البند 3: نسخة أسبوعية من slots وops_state في خزنة Obsidian (90-Logs/Metrics) — ملف Markdown يحمل JSON في كتلة كود.\n// slots بلا النصوص الطويلة (السكربت/المنطوق موجودان في ملاحظات الفيديوهات)؛ ops_state كامل.\nconst slots = $('Read Slots').all().map(i => i.json || {});\nconst state = $input.all().map(i => i.json || {});\nconst d = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);\nconst DROP = ['script', 'narration', 'caption', 'production_brief', 'hashtags', 'cta', 'onscreen_text', 'narration_rules'];\nconst lite = slots.map(r => { const o = {}; Object.keys(r).forEach(k => { if (DROP.indexOf(k) === -1 && r[k] !== '' && r[k] !== null) o[k] = r[k]; }); return o; });\nconst counts = {}; slots.forEach(r => { const s = String(r.status || '—'); counts[s] = (counts[s] || 0) + 1; });\nconst fm = (type, n) => '---\\ntype: ' + type + '\\ndate: ' + d + '\\nrows: ' + n + '\\nsource: n8n weekly snapshot\\ntags: [tokyo503, backup]\\n---\\n\\n';\nconst slotsMd = fm('slots-snapshot', lite.length) + '# slots — ' + d + '\\n\\n' + Object.keys(counts).sort().map(k => '- ' + k + ': ' + counts[k]).join('\\n') + '\\n\\n> النصوص الطويلة محذوفة من هذه النسخة؛ موجودة في 40-Content/Generated.\\n\\n```json\\n' + JSON.stringify(lite, null, 1) + '\\n```\\n';\nconst stateMd = fm('ops-state-snapshot', state.length) + '# ops_state — ' + d + '\\n\\n```json\\n' + JSON.stringify(state, null, 1) + '\\n```\\n';\nreturn [\n  { json: { path: 'vault/90-Logs/Metrics/' + d + '-slots.md', content: slotsMd, message: '[n8n] weekly slots snapshot ' + d } },\n  { json: { path: 'vault/90-Logs/Metrics/' + d + '-ops-state.md', content: stateMd, message: '[n8n] weekly ops_state snapshot ' + d } }\n];"
+      }
+    },
+    {
+      "id": "8beb291c-d346-4fdf-815e-fe0b9230fcf2",
+      "name": "Write to Obsidian",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "once",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "PWF2ZN2NFt3e2DsJ"
+        },
+        "workflowInputs": {
+          "mappingMode": "passThrough",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Sun 04:30": {
+      "main": [
+        [
+          {
+            "node": "Read Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots": {
+      "main": [
+        [
+          {
+            "node": "Read State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read State": {
+      "main": [
+        [
+          {
+            "node": "Build Snapshot Files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Snapshot Files": {
+      "main": [
+        [
+          {
+            "node": "Write to Obsidian",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Sun 04:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "465opZwkP4SKffcI",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T03:27:06.394Z",
+      "updatedAt": "2026-09-24T03:27:06.394Z"
+    }
+  ],
+  "activeVersion": null
+}

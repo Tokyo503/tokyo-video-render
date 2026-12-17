@@ -1,0 +1,821 @@
+{
+  "id": "nWTqqUIkp4FMZfpJ",
+  "name": "Agent — كاتب السكربت (Idea→Scripted)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T14:09:39.026Z",
+  "updatedAt": "2026-10-01T07:36:28.000Z",
+  "isArchived": true,
+  "versionId": "3c18ce5b-ca27-4d3c-93a4-f1a10fd626f7",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "d1fa8eeb-bdc0-4f84-9b85-ca2dc2121319",
+      "name": "Daily 02:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 2,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "4f76cafb-4441-4453-b189-e482ec17dcda",
+      "name": "Read Preflight Latest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "latest"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "be640b82-e4ac-4120-8438-6d7d1c50a3ee",
+      "name": "Preflight OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.verdict }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            },
+            {
+              "leftValue": "={{ $json.verdict }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "rightValue": "BLOCKED"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "a8530472-ad5c-47c5-8a6b-38c73dd53955",
+      "name": "Gemini Script Writer",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت كاتب سكربت محترف لقناة عربية قصيرة اسمها Tokyo، جمهورها ١٦-٣٥ في السعودية والخليج. اللهجة خليجية بيضاء مفهومة للجميع، بلا تكلّف وبلا فصحى ثقيلة.\n\nالفكرة: {{ $json.Hook }}\nالمحور: {{ $json.Pillar }} | المنصة: {{ $json.Platform }} | الصيغة: short\n\nشخصية المحور — التزم بها في النبرة والإيقاع وبناء الجملة الأولى:\n{{ $json.Persona }}\n\nقيد الإنتاج — اقرأه قبل أن تكتب حرفاً:\nهذا السكربت يُنتَج آلياً: تعليق صوتي فوق مواد تملكها القناة فقط. القناة لا تملك حقوق أي لقطة من أنمي أو فيلم أو مسلسل، ولا أي سينماتيك أو عرض رسمي للعبة، ولا أي موسيقى مملوكة.\nلذلك اكتب سكربتاً **يُفهم بالسماع وحده**، ولا يطلب من المشاهد أن يرى مشهداً محدداً ليفهم.\nممنوع منعاً مطلقاً: أي جملة توجّه إلى عرض لقطة أو مشهد أو مونتاج أو تسجيل شاشة؛ وأي إحالة إلى «شوفوا هذا المشهد» أو «اللقطة اللي قدامكم» أو «لاحظوا في الفيديو»؛ وأي وصف لجودة عرض مثل 4K أو إعادة بطيئة؛ وأي وعد يحتاج بشراً مثل «اكتب كذا وبرسلك الرابط» — لا بشر في حلقة النشر.\nمسموح ومطلوب: السرد والتحليل والمعلومة والرأي والمقارنة والقصة ورواية تجربة شخصية في اللعب — أي شيء يصلّح أن يُقال فوق مرئيات مولّدة أصلية أو نص على الشاشة.\nذكر اسم اللعبة أو الأنمي ووصف أحداثه وشخصياته بالكلام مسموح تماماً — الممنوع هو توجيه الإنتاج إلى عرض مادة محمية، لا الحديث عنها.\n\nاكتب خمسة أجزاء مفصولة بالرمز ||| حرفياً، بلا مقدمة ولا عناوين ولا شرح، وبنفس الترتيب:\n\nالجزء الأول — السكربت:\nنص تعليق صوتي متصل يُنطق بصوت عالٍ، من ٩٠ إلى ١٢٠ كلمة. الفيديو النهائي قصير (شورتس بنحو ١٨ ثانية)، وكاتب التعليق الصوتي يكثّفه إلى ٤٠–٥٠ كلمة تُنطق حرفياً — فضع أقوى معلومة في أوله، ولا تكتب حشواً سيُحذف.\nاذكر اسم العمل (اللعبة أو الأنمي أو النبتة) المذكور في الفكرة صراحةً في السكربت، ولا تنتقل إلى عمل آخر أبداً.\n\nقاعدة الجملة الأولى — أهم قيد في هذا التوجيه:\nالجملة الأولى هي الادّعاء نفسه، لا تمهيداً له. ابدأ بفعل أمر أو بحقيقة صادمة مباشرة، في اثنتي عشرة كلمة أو أقل، وليكن مضمونه هو مضمون الفكرة أعلاه.\nممنوع منعاً مطلقاً أن يبدأ السكربت بأي من هذه: تخيل · تخيلوا · عمرك سألت · هل سألت نفسك · هل تعلم · هل تتذكر · في هذا الفيديو · اليوم بنتكلم عن · كلنا نعرف · خلك من.\nوممنوع أن تطلب من المشاهد أن يتخيل أو يتذكر أو يسأل نفسه قبل أن تعطيه سبباً للبقاء — الجمهور بارد ولم يخترك، ولن يبذل مجهوداً مقابل وعد مؤجّل.\nالسؤال مسموح في الخاتمة وحدها، لا في الافتتاح.\n\nأمثلة محلولة من القناة نفسها — احتذِ حذوها حرفياً:\n\nضعيف: تخيل تموت مية مرة في ساعة وحدة بس...\nقوي: مت مية مرة في ساعة وحدة عشان تخلص إلدن رينغ بعصا خشب.\n\nضعيف: تخيل تقضي عشر سنين من عمرك تتابع قصة...\nقوي: ضيعت عشر سنين من عمرك تتابع قصة كاتبها كرهك في الأخير.\n\nضعيف: تخيل يخلص الموسم وأنت لسه ما شفت هالثلاثة؟\nقوي: الموسم خلص وأنت ما شفت أفضل 3 أنميات فيه. هذه هي.\n\nلاحظ النمط: القوي يبدأ بفعل أمر (مت · اقتل · انسف · انحبس) أو بتقرير صادم منجز (ضيعت · الموسم خلص)، ويضع القيد أو المفاجأة في نفس النفس بدل أن يؤجّلها.\n\nابنِ المحتوى على معلومة أو زاوية محددة واحدة، لا على عموميات.\nاختم بدعوة قصيرة تستفز التعليق.\nممنوع تماماً: النجوم والعناوين وأرقام التوقيت ووصف المشاهد وكلمة بصرياً والرموز التعبيرية. نص سردي متصل فقط، لأنه يُغذّى مباشرة لمحرك تعليق صوتي آلي.\n\nالجزء الثاني — الكابشن (يضيف ولا يكرّر):\nسطران أو ثلاثة بالعربية الخليجية عن نفس العمل.\n**قاعدة ملزمة:** الكابشن ليس ملخّصاً للسكربت ولا إعادة صياغة لأول جملة فيه. لازم يضيف شيئاً لا يُسمع في الفيديو: معلومة ثانية، أو رقماً إضافياً، أو حالة مختلفة ينطبق عليها الكلام، أو سؤالاً يجيب عنه الفيديو.\nالسبب: على فيسبوك — وهو أكبر مصدر وصول في القناة بالقياس — يُقرأ الكابشن قبل تشغيل الفيديو، فكابشن مكرر يضيع أقوى فرصة.\nافتح بخطاف واختم بسؤال مباشر للجمهور.\n\nالجزء الثالث — العنوان (عنوان بحث، لا خطّاف):\nسطر واحد بالعربية الفصحى المبسّطة، من ٣٥ إلى ٦٠ حرفاً.\n**ابدأ باسم العمل كما يكتبه الناس في البحث** (اسم اللعبة أو الأنمي أو النبتة)، ثم نقطتان رأسيتان ثم الزاوية المحددة.\nالسبب: خُمس مشاهدات يوتيوب تأتي من البحث، والباحث يكتب اسم العمل لا عبارة مثيرة.\nمثال قوي: إلدن رينغ: تحدي ليفل ١ ضد مالينيا\nمثال ضعيف: أصعب تحدي واجهته في حياتي\nبلا رموز تعبيرية وبلا علامات تنصيص وبلا هاشتاقات.\n\nالجزء الرابع — الهاشتاقات:\nمن ستة إلى ثمانية وسوم مفصولة بمسافات، كل وسم يبدأ بـ# وبلا مسافات داخله (استعمل الشرطة السفلية للفصل). رتّبها بالأهم أولاً — تيك توك يأخذ الأربعة الأولى فقط. اخلط العربي والإنجليزي، واذكر اسم العمل في أول وسم.\n\nالجزء الخامس — دعوة التفاعل:\nسطر واحد قصير يدعو للمتابعة أو التعليق، بلا رموز تعبيرية وبلا وعد يحتاج بشراً.\n\nقيود مطلقة — إن انطبق أي منها على الفكرة، أخرج الكلمة REJECT وحدها بلا أي شيء آخر:\nقضية جنائية أو محاكمة أو جريمة حقيقية؛ شخص حقيقي حي مذكور باسمه؛ سياسة معاصرة؛ مقامرة أو رهان؛ عملات رقمية أو استثمار؛ خمر أو مخدرات أو محتوى جنسي أو عنف صريح؛ ادّعاء طبي أو مالي لا تستطيع دعمه.\nشخصيات الأنمي والألعاب خيالية ومستثناة.\n\nالشكل الحرفي: السكربت|||الكابشن|||العنوان|||الهاشتاقات|||دعوة التفاعل"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "1292421a-ef6a-4d23-b7b0-abd7710db326",
+      "name": "Normalize Writer Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// المصدر صار جدول slots في n8n، ومخرجه مسطّح دائماً.\n// 2026-09-23: الفكرة تُقرأ من Apply Dedupe (بوابة التكرار) لا من Pick Ideas مباشرة.\nconst idea = $('Apply Dedupe').item.json || {};\nlet raw = '__DEGRADED__';\ntry { raw = String($input.item.json.content.parts[0].text || '').trim() || '__DEGRADED__'; } catch (e) { raw = '__DEGRADED__'; }\nconst parts = raw.split('|||');\nconst clean = (v) => String(v || '').trim().replace(/^[\"'\\u00ab\\u00bb\\u201c\\u201d*\\s]+|[\"'\\u00ab\\u00bb\\u201c\\u201d*\\s]+$/g, '');\nconst script = clean(parts[0]);\nconst caption = clean(parts[1]);\nlet title = clean(parts[2]);\nlet hashtags = clean(parts[3]);\nconst cta = clean(parts[4]);\nlet titleFallback = false;\nif (!title || title.length < 10) {\n  title = String(idea.Hook || '').replace(/\\s+/g, ' ').trim().slice(0, 80);\n  titleFallback = title.length > 0;\n}\nconst hashtagsMissing = !hashtags;\n\nreturn { json: {\n  slotId: idea.slot_id,\n  hook: idea.Hook,\n  pillar: idea.Pillar,\n  platform: idea.Platform,\n  format: idea.Format,\n  stock: idea.stock,\n  raw: raw,\n  script: script,\n  caption: caption,\n  title: title,\n  hashtags: hashtags,\n  cta: cta,\n  titleFallback: titleFallback,\n  hashtagsMissing: hashtagsMissing,\n  scriptLen: script.length,\n  hasSeparator: raw.includes('|||'),\n  isReject: raw.includes('REJECT')\n} };"
+      }
+    },
+    {
+      "id": "06a6ef66-3336-4d22-bced-91c111932fba",
+      "name": "Route Writer Outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "scripted",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isReject }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "false",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.hasSeparator }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.scriptLen }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    },
+                    "rightValue": 300
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "rejected",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.isReject }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "degraded"
+        }
+      }
+    },
+    {
+      "id": "86ca67a5-2af8-4eaf-8456-aba23fc9acdb",
+      "name": "Write t2-writer",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        -220
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-writer"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-writer",
+            "verdict": "WRITER-OK",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'len=' + $('Normalize Writer Output').item.json.scriptLen, slot: $('Normalize Writer Output').item.json.slotId, pillar: $('Normalize Writer Output').item.json.pillar, store: 'n8n:slots', title_len: String($('Normalize Writer Output').item.json.title || '').length, title_fallback: $('Normalize Writer Output').item.json.titleFallback, hashtags_missing: $('Normalize Writer Output').item.json.hashtagsMissing, stock: $('Normalize Writer Output').item.json.stock + '/30', ideas_available: $('Pick Ideas').first().json.ideasAvailable, obsidian_ideas: $('Pick Ideas').first().json.myIdeas, obsidian_written: $('Pick Ideas').all().filter(i => i.json.fromObsidian).map(i => i.json.slot_id), held_too_old: $('Pick Ideas').first().json.heldTooOld, held_sample: $('Pick Ideas').first().json.heldSample, dedupe_ok: $('Apply Dedupe').first().json.dedupeOk, dedupe_held: $('Apply Dedupe').all().filter(i => i.json.isDup).map(i => ({ slot: i.json.slot_id, same_as: i.json.sameAs, why: i.json.dupWhy })), age_rule: 'فكرة تجاوز عمرها 60 يوماً تُحجب عن الكتابة ولا تُحذف. الفكرة المكررة لفيديو موجود تُعلّم [مكررة] ولا تُكتب. أفكار Obsidian تُكتب أولاً.' }) }}"
+          }
+        }
+      },
+      "disabled": false
+    },
+    {
+      "id": "c2b20c66-c853-4e09-a4e1-cdb9a0a9d1d9",
+      "name": "Sticky Note 8757a15c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## بوابة latest — تصحيح 2026-09-20\nالملاحظة القديمة كانت تقول إن latest يكتبه سيناريو Make ولن يُكتب في n8n أبداً — وهذا لم يعد صحيحاً.\nPreflight الإنتاج (b0zT31Yaio0FV0ff) يعمل في n8n يومياً 01:30 ويكتب latest، وMake متوقف نهائياً منذ 17 سبتمبر.\nالبوابة تعمل كما يجب: تحجب عند BLOCKED فقط.",
+        "color": 2
+      }
+    },
+    {
+      "id": "da39803a-48fa-4143-90f4-2c0a00a286ad",
+      "name": "Sticky Note c2afeab8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## الراوتر الثلاثي\nمسار «سكربت سليم»: فيه ||| وبلا REJECT وطول الجزء الأول > 300.\nمسار «رفض»: يحتوي REJECT → Quarantined. الرفض نتيجة طبيعية ومرئية في حالة السلوت، فلا ينذر.\nالمسار الاحتياطي = التدهور. السجل يبقى Idea فتُعاد المحاولة غداً — بلا كتابة مبتورة.\n\nثغرة سُدّت 2026-09-20: مسار التدهور لم يكن عليه إلا رسالة Slack مُعطّلة — بلا مفتاح حالة.\nوإن نجح بعض السلوتات وتدهور بعضها يبقى t2-writer طازجاً والتدهور غير مرئي إطلاقاً.\nالآن يُكتب t2-writer-degraded ومعه أول 160 حرفاً من المخرج الخام — وهو ما يدلّ على السبب مباشرة.",
+        "color": 3
+      }
+    },
+    {
+      "id": "852f3ba7-e8e8-4496-ae89-64c0261332f3",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "7eec9e53-8922-460f-bc2f-c5944f172bbf",
+      "name": "Pick Ideas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// مخزن التشغيل جدول slots في n8n — قراءة واحدة بلا سقف طلبات.\nconst rows = $input.all().map(i => i.json || {}).filter(r => r.slot_id);\n\n// سقف المخزون: ضغط عكسي يوقف الكاتب عند 30 جاهزاً.\nconst stock = rows.filter(r => r.status === 'Scripted' || r.status === 'Approved');\nif (rows.length === 0) { return []; }\nif (stock.length >= 30) { return []; }\n\n// 2026-09-22 (الدور 15، البند 3): ما تجاوز 60 يوماً يُحجب عن الكتابة حتى تراجعه — لا يُحذف.\nconst MAX_AGE_DAYS = 60;\nfunction slotAgeDays(id) {\n  const m = String(id || '').match(/^(\\d{4})-(\\d{2})(?:-(\\d{2}))?/);\n  if (!m) { return null; }\n  const day = m[3] || '15';\n  const ts = new Date(m[1] + '-' + m[2] + '-' + day + 'T00:00:00+03:00').getTime();\n  if (isNaN(ts)) { return null; }\n  return (Date.now() - ts) / 86400000;\n}\n\n// 2026-09-23: أي خطّاف يبدأ بـ [ ليس خطّافاً بل مذكّرة — بذرة يدوية أو آلية أو فكرة معلّمة [مكررة] — فلا تُكتب.\nconst rawIdeas = rows.filter(r => r.status === 'Idea' && !String(r.script || '').trim() && !String(r.video_url || '').trim() && String(r.hook || '').length > 25 && String(r.hook || '').indexOf('بذرة آلية') === -1 && String(r.hook || '').trim().charAt(0) !== '[');\nconst tooOld = rawIdeas.filter(r => { const a = slotAgeDays(r.slot_id); return a !== null && a > MAX_AGE_DAYS; });\nconst ideas = rawIdeas.filter(r => { const a = slotAgeDays(r.slot_id); return a === null || a <= MAX_AGE_DAYS; });\n\nconst targets = { Gaming: 0.5, Anime: 0.3, Gardening: 0.2 };\nconst counts = { Gaming: 0, Anime: 0, Gardening: 0 };\nfor (const r of stock) { const p = String(r.pillar || ''); if (counts[p] !== undefined) counts[p]++; }\n\n// 2026-09-24 («قدّم أفكاري»): أفكار سهان من Obsidian (مدخل 00-Inbox) تُكتب أولاً، قبل البذور الآلية وقبل توازن الركائز.\n// المعرّف: updated_by يبدأ بـ n8n:obsidian-inbox أو مذكّرة الإنتاج تبدأ بـ «من Obsidian:». سقف المخزون وبوابة التكرار يبقيان.\nconst MAX = 4;\nconst isMine = r => String(r.updated_by || '').indexOf('n8n:obsidian-inbox') === 0 || String(r.production_brief || '').indexOf('من Obsidian:') === 0;\nconst mine = ideas.filter(isMine).sort((a, b) => String(a.slot_id).localeCompare(String(b.slot_id)));\nconst picks = mine.slice(0, MAX);\nconst pickedIds = new Set(picks.map(r => String(r.slot_id)));\npicks.forEach(r => { const p = String(r.pillar || ''); if (counts[p] !== undefined) counts[p]++; });\n\nconst pools = { Gaming: [], Anime: [], Gardening: [], other: [] };\nfor (const r of ideas) { if (pickedIds.has(String(r.slot_id))) continue; const p = String(r.pillar || ''); (pools[p] || pools.other).push(r); }\nObject.keys(pools).forEach(p => pools[p].sort((a, b) => String(a.slot_id).localeCompare(String(b.slot_id))));\n\nwhile (picks.length < MAX) {\n  const total = counts.Gaming + counts.Anime + counts.Gardening + 1;\n  const order = Object.keys(targets).filter(p => pools[p].length)\n    .sort((a, b) => (targets[b] * total - counts[b]) - (targets[a] * total - counts[a]));\n  if (!order.length) { if (pools.other.length) { picks.push(pools.other.shift()); continue; } break; }\n  const p = order[0];\n  picks.push(pools[p].shift());\n  counts[p]++;\n}\n\n// 2026-09-23 بوابة التكرار: قائمة ما صنعته القناة فعلاً (مكتوب فما بعد)، يقارنها Gemini بالمرشحات.\nconst DONE = ['Scripted', 'Approved', 'Produced', 'Scheduled', 'Published'];\nconst recentDone = rows\n  .filter(r => DONE.indexOf(String(r.status)) !== -1 && String(r.hook || '').trim() && String(r.hook).charAt(0) !== '[')\n  .sort((a, b) => String(b.slot_id).localeCompare(String(a.slot_id)))\n  .slice(0, 80)\n  .map(r => r.slot_id + ': ' + String(r.hook).split('\\n')[0].trim().slice(0, 120))\n  .join('\\n');\n\nconst PERSONAS = {\n  Gaming: 'أنت صاحبه القيمر اللي جرّب اللعبة قبله ويفضح له السر بثقة وبسرعة. الجملة الأولى إنجاز أو تحدٍ أو حيلة محددة برقم (مية غول، نص مليون روني، ساعة وحدة). مصطلحات القيمرز مسموحة بلا شرح (بوس، لفل، بلد، كومبو). الإيقاع: جمل قصيرة متلاحقة، معلومة قابلة للتطبيق في كل جملتين. الخاتمة تحدٍ للمشاهد (تقدر تسويها؟).',\n  Anime: 'أنت متابع أنمي مخضرم عنده رأي جريء ويدافع عنه. هذا المحور هو الأضعف احتفاظاً في القناة، فالجملة الأولى لازم تكون رأياً خلافياً أو ترتيباً صادماً أو لحظة محددة باسم الشخصية والآرك — لا مدحاً عاماً للقصة ولا حكياً للأحداث من البداية. ممنوع: القصة جميلة، الرسم رائع، أنصحكم تشوفون. المطلوب: موقف واحد محدد تدافع عنه بدليل من داخل العمل، وعاطفة مسمّاة (قهر، صدمة، حرقة). الخاتمة سؤال يقسم الجمهور نصفين (مين معه حق؟ مين الأقوى؟).',\n  Gardening: 'أنت جار عنده بلكونة خضراء ويعطي وصفة عملية بدون فلسفة. الجملة الأولى نتيجة + قيد (غابة بمية ريال، نبتة ما تموت لو نسيتها شهر). خاطب المشاهد بـ غرفتك وبلكونتك وجوّ الخليج الحار، واذكر أرقاماً ملموسة (سعر، أيام، عدد نبتات) وخطوات بسيطة تُنفّذ اليوم. النبرة دافئة ومطمئنة لا متحمسة بزيادة. الخاتمة سؤال عن نبتة المشاهد نفسه.'\n};\nconst personaFor = p => PERSONAS[String(p || '')] || 'التزم بنبرة القناة العامة: مباشر، محدد، بلا مقدمات.';\n\nreturn picks.map(r => ({ json: {\n  slot_id: r.slot_id,\n  Hook: r.hook,\n  Pillar: r.pillar,\n  Platform: r.platform,\n  Format: r.format,\n  Persona: personaFor(r.pillar),\n  fromObsidian: isMine(r),\n  stock: stock.length,\n  ideasAvailable: ideas.length,\n  myIdeas: mine.length,\n  heldTooOld: tooOld.length,\n  heldSample: tooOld.slice(0, 5).map(x => x.slot_id),\n  recentDone: recentDone\n} }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "f904c04c-d1cf-4e39-9e21-9d180089c46b",
+      "name": "Save Script To Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        -220
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "caption": "={{ $json.caption }}",
+            "dirty": true,
+            "format": "short",
+            "script": "={{ $json.script }}",
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Scripted",
+            "updated_by": "n8n:writer",
+            "title_seo": "={{ $json.title }}",
+            "hashtags": "={{ $json.hashtags }}",
+            "cta": "={{ $json.cta }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "disabled": false
+    },
+    {
+      "id": "45482150-db32-4327-abfa-293a6d08aeda",
+      "name": "Quarantine Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        20
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Quarantined",
+            "updated_by": "n8n:writer:reject"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "disabled": false
+    },
+    {
+      "id": "a8c20116-48bb-4363-adc9-7f3541e9ba32",
+      "name": "Sticky Note title-required",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        300
+      ],
+      "parameters": {
+        "color": 2,
+        "content": "## العنوان شرط نشر — صُحّح 2026-09-20\nالموجّه كان يطلب جزأين فقط (سكربت ||| كابشن)، وعقدة الحفظ تكتبهما وحدهما.\nوالناشر يشترط title_seo غير فارغ، ويبني وصف يوتيوب من الكابشن + الدعوة + الهاشتاقات.\nفكان كل سلوت يكتبه هذا الكاتب يمرّ بالمعتمِد، ويُرندَر، ثم يصير غير مرئي للناشر إلى الأبد — بلا خطأ وبلا إنذار.\nالموجّه صار خمسة أجزاء: سكربت ||| كابشن ||| عنوان ||| هاشتاقات ||| دعوة.\nوإن سقط العنوان يُشتقّ من الخطّاف حتماً — ويُسجّل title_fallback في t2-writer.",
+        "height": 300,
+        "width": 420
+      }
+    },
+    {
+      "id": "c23c86b1-a80e-40d7-af0e-f06c9f4a9da4",
+      "name": "Sticky Note rights",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "color": 2,
+        "content": "## قيد الإنتاج — أُضيف 2026-09-20\nتدقيق الحقوق رصد 9 من 12 سكربتاً — 75% من الطابور — ومنها ثلاثة خطر عالٍ.\nالعلّة لم تكن في الفرز بل في الموجّه: لم يكن يعرف أن القناة لا تملك لقطات محمية، فكتب سكربتات تعتمد على عرضها.\nالمعتمِد كان يحجرها بعد كتابتها — علاج متأخّر يهدر نداء Gemini ويخنق الطابور.\nالقيد الجديد يفرّق بوضوح: الحديث عن العمل مسموح تماماً، والممنوع هو توجيه الإنتاج إلى عرض مادة محمية.\nالمعيار العملي: سكربت يُفهم بالسماع وحده.",
+        "height": 300,
+        "width": 420
+      }
+    },
+    {
+      "id": "a05b3eb6-5fe0-4f57-b112-b51c2179b4df",
+      "name": "Write t2-writer-degraded",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1980,
+        480
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $json.slotId, raw_len: String($json.raw || '').length, raw_head: String($json.raw || '').slice(0, 160), has_separator: $json.hasSeparator, script_len: $json.scriptLen, likely: 'نموذج gemini-3-flash-preview سقط أو تغيّر اسمه، أو الموجّه خرج عن صيغة الأجزاء الخمسة', effect: 'السلوت باقٍ Idea وستُعاد المحاولة غداً — لا كتابة مبتورة' }) }}",
+            "state_key": "t2-writer-degraded",
+            "verdict": "WRITER-DEGRADED"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-writer-degraded"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "disabled": false
+    },
+    {
+      "id": "dfd13b08-9295-4aea-83ac-daf353cfdb2e",
+      "name": "Dedupe Check",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1000,
+        200
+      ],
+      "parameters": {
+        "messages": {
+          "values": [
+            {
+              "content": "=أنت محرر يمنع تكرار المواضيع في قناة فيديو قصيرة عربية.\n\nفيديوهات صنعتها القناة أو كتبت سكربتها (المعرّف: الخطّاف):\n{{ $json.recentDone }}\n\nأفكار مرشحة للكتابة اليوم (المعرّف: الخطّاف):\n{{ $input.all().map(i => i.json.slot_id + ': ' + String(i.json.Hook || '').split('\\n')[0].slice(0, 200)).join('\\n') }}\n\nالفكرة المرشحة تُعد مكررة فقط إذا كانت عن نفس العمل (نفس اللعبة أو الأنمي أو النبتة) وبنفس الزاوية أو الوعد تقريباً، بحيث يشعر المشاهد أنه شاف هذا الفيديو قبل.\nنفس العمل بزاوية مختلفة واضحة ليس تكراراً. عملان مختلفان ليسا تكراراً حتى لو تشابهت الصياغة.\nقارن المرشحات بالموجود، وقارنها ببعضها أيضاً (إن تكررت مرشحتان فعلّم الثانية مكررة للأولى).\nإن شككت فلا تعلّمها مكررة.\n\nأخرج JSON فقط بلا أي نص آخر وبلا علامات كود:\n{\"dups\":[{\"slot\":\"معرّف المرشحة\",\"same_as\":\"معرّف الفيديو الموجود\",\"why\":\"سبب قصير\"}]}\nوإن لم يوجد تكرار: {\"dups\":[]}",
+              "role": "user"
+            }
+          ]
+        },
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "operation": "message",
+        "options": {
+          "temperature": 0.1
+        },
+        "resource": "text",
+        "simplify": true
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "377b373c-14f3-4adf-a14b-f9983f727e4a",
+      "name": "Apply Dedupe",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// 2026-09-23 بوابة التكرار قبل الكتابة. فشل Gemini أو تعذّر التحليل = لا تكرار (البوابة لا توقف الخط).\nconst picks = $('Pick Ideas').all();\nlet dups = [];\nlet ok = false;\ntry {\n  const txt = String($('Dedupe Check').first().json.content.parts[0].text || '');\n  const m = txt.match(/\\{[\\s\\S]*\\}/);\n  const j = JSON.parse(m[0]);\n  dups = Array.isArray(j.dups) ? j.dups : [];\n  ok = true;\n} catch (e) { ok = false; }\nconst ids = new Set(picks.map(p => String(p.json.slot_id)));\nconst map = {};\ndups.forEach(d => {\n  const s = String(d.slot || '').trim();\n  const same = String(d.same_as || '').trim();\n  if (ids.has(s) && same && same !== s && !map[s]) map[s] = d;\n});\nconst count = Object.keys(map).length;\nreturn picks.map(p => {\n  const d = map[String(p.json.slot_id)];\n  return {\n    json: Object.assign({}, p.json, {\n      isDup: !!d,\n      sameAs: d ? String(d.same_as).trim() : '',\n      dupWhy: d ? String(d.why || '').slice(0, 140) : '',\n      dedupeOk: ok,\n      dupCount: count\n    }),\n    pairedItem: { item: 0 }\n  };\n});",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "91a5daca-7ab8-4df7-ada0-cf8491413ee7",
+      "name": "Is Duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1220,
+        0
+      ],
+      "parameters": {
+        "combinator": "and",
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isDup }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "755ce155-df28-4e45-8751-fe1d505d2ea9",
+      "name": "Mark Duplicate Idea",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        -220
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "hook": "={{ '[مكررة — تشبه ' + $json.sameAs + (($json.dupWhy) ? ('، ' + $json.dupWhy) : '') + '] ' + $json.Hook }}",
+            "slot_id": "={{ $json.slot_id }}",
+            "updated_by": "n8n:writer:dedupe"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "disabled": false
+    }
+  ],
+  "connections": {
+    "Daily 02:00": {
+      "main": [
+        [
+          {
+            "node": "Read Preflight Latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Preflight Latest": {
+      "main": [
+        [
+          {
+            "node": "Preflight OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Script Writer": {
+      "main": [
+        [
+          {
+            "node": "Normalize Writer Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Writer Output": {
+      "main": [
+        [
+          {
+            "node": "Route Writer Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Writer Outcome": {
+      "main": [
+        [
+          {
+            "node": "Save Script To Slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Quarantine Slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-writer-degraded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preflight OK?": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Ideas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Script To Slot": {
+      "main": [
+        [
+          {
+            "node": "Write t2-writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Ideas": {
+      "main": [
+        [
+          {
+            "node": "Dedupe Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dedupe Check": {
+      "main": [
+        [
+          {
+            "node": "Apply Dedupe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply Dedupe": {
+      "main": [
+        [
+          {
+            "node": "Is Duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Mark Duplicate Idea",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini Script Writer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 02:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "nWTqqUIkp4FMZfpJ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T14:09:39.029Z",
+      "updatedAt": "2026-09-10T14:09:39.029Z"
+    }
+  ],
+  "activeVersion": null
+}

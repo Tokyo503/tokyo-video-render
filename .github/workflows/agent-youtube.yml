@@ -1,0 +1,77 @@
+name: agent-youtube
+
+# Round 23 #8: the last two YouTube jobs moved off n8n onto the channel's own Google sign-in (agents/youtube.py).
+# JOB=retention — Saturday 18:30 Riyadh (00:30 Sunday as a backup; a repeat only rewrites the same numbers):
+#   YouTube Analytics per-video retention -> Supabase slots.yt_avg_view_pct / yt_avg_view_sec, ops_state t2-ytretention.
+#   Replaces n8n 0BIyCBrFeR3RUt4H.
+# JOB=titles — Monday 10:05 Riyadh (16:05 as a backup; a repeat finds nothing left to clean): old years (2024/2025)
+#   stripped from upload titles, description/tags kept. Replaces n8n 3HfgECquaVfZ9LPu.
+# Auth: refresh token in Supabase Vault (yt-auth.yml), secrets YT_CLIENT_ID / YT_CLIENT_SECRET. Any failure ends red.
+# JOB=authcheck — daily 07:20 Riyadh (round 24 #4): the Google sign-in still works and the homepage + privacy page Google
+#   requires answer 200; ops_state t2-ytauth, red on failure. The same run then adds an English title/description
+#   (YouTube localization) to recent videos (agents/yt_english.py, 2026-12-05; ops_state t2-yten; YT_ENGLISH=0 rolls back,
+#   YT_EN_DAYS widens the window for a backfill). job=english runs that part alone.
+# JOB=rivals — Saturday 08:30 Riyadh via the Supabase clock (round 75 #1): the most-viewed Arabic Shorts per pillar,
+#   Gemini classifies their first 4 seconds -> ops_state t2-rivals (agents/rivals.py).
+# Manual runs are dry unless dry_run=0.
+run-name: youtube ${{ inputs.job || 'scheduled' }}${{ (github.event_name != 'schedule' && inputs.dry_run != '0') && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: retention | titles | all | authcheck | retitle | visibility | reachaudit | zerniocheck | rivals | channellink | english | captionauth
+        required: false
+        default: retention
+      retitle:
+        description: 'JOB=retitle only: JSON {videoId: new title}'
+        required: false
+        default: ''
+      auth_code:
+        description: 'JOB=captionauth only: the one-time code from the captions consent page'
+        required: false
+        default: ''
+      en_days:
+        description: 'JOB=english only: how many days back (default 3; larger = backfill, 12 videos a run)'
+        required: false
+        default: ''
+      dry_run:
+        description: 1 = print only (default), 0 = write for real
+        required: false
+        default: '1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-youtube
+  cancel-in-progress: false
+
+jobs:
+  youtube:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 20   # round 75 #1: rivals watches ~24 clips with Gemini
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: YouTube jobs
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # round 75 #1: rivals watches the first seconds with Gemini
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          JOB: ${{ github.event.schedule == '20 4 * * *' && 'authcheck' || ((github.event.schedule == '5 7 * * 1' || github.event.schedule == '5 13 * * 1') && 'titles' || (github.event_name == 'schedule' && 'retention' || inputs.job || 'retention')) }}
+          RETITLE: ${{ inputs.retitle }}
+          YT_ENGLISH: ${{ vars.YT_ENGLISH }}   # 2026-12-05: English localization of titles/descriptions; 0 rolls back
+          YT_EN_DAYS: ${{ inputs.en_days || vars.YT_EN_DAYS }}
+          AUTH_CODE: ${{ inputs.auth_code }}   # captionauth: single-use, minutes-long code; the refresh token goes to Vault only
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_AI_TOKEN: ${{ secrets.CF_AI_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 youtube.py

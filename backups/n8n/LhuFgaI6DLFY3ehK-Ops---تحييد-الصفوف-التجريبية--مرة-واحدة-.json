@@ -1,0 +1,159 @@
+{
+  "id": "LhuFgaI6DLFY3ehK",
+  "name": "Ops — تحييد الصفوف التجريبية (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-18T21:18:53.808Z",
+  "updatedAt": "2026-09-22T17:16:37.000Z",
+  "isArchived": true,
+  "versionId": "9eeedd00-b623-46da-96ce-662d9afbb40f",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "ab387d21-0e56-455c-a09b-b50394fa08fb",
+      "name": "Run Once",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d875bfa7-741a-41bf-bd7d-130ab9a74dc8",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "8e460cc2-3a76-4ec8-8d34-c809986355c1",
+      "name": "Pick Probe Rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الصفوف التجريبية صارت تحمل فيديو حقيقياً بعد اختبار الحصّاد،\n// فلو بقيت Produced بلا Published URL التقطها الناشر ونشرها فعلاً على القناة.\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && String(r.slot_id || '').indexOf('probe-') === 0);\nreturn rows.map(r => ({ json: { slot_id: r.slot_id, was: String(r.status || '') } }));"
+      }
+    },
+    {
+      "id": "aba431c4-1709-41fd-803a-9b4ce9ccf2e7",
+      "name": "Neutralise Probe Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slot_id }}",
+            "status": "Blocked",
+            "published_url": "probe-never-publish",
+            "owner": "unclaimed",
+            "updated_by": "n8n:probe-neutralise",
+            "dirty": false
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run Once": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Probe Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Probe Rows": {
+      "main": [
+        [
+          {
+            "node": "Neutralise Probe Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "LhuFgaI6DLFY3ehK",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-18T21:18:53.809Z",
+      "updatedAt": "2026-09-18T21:18:53.809Z"
+    }
+  ],
+  "activeVersion": null
+}

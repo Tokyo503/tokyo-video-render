@@ -1,0 +1,158 @@
+{
+  "id": "zFqv3Sd2JQiywSvK",
+  "name": "Ops — مسبار خطأ Gemini 402 (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T20:34:56.100Z",
+  "updatedAt": "2026-09-21T20:41:55.000Z",
+  "isArchived": true,
+  "versionId": "700b5d91-cad6-4f73-a413-aa288ec46ae6",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "f51ed69a-48e1-4683-94a5-ef1869007d4e",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "c1b6190e-7895-4218-82c9-ef5fbaf3bab6",
+      "name": "Gemini raw probe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":\"reply with the single word ok\"}]}]}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "533230ea-030f-4bf1-97a5-df7f0f113aa1",
+      "name": "Models list probe",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=3",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "id": "41131b30-f440-4301-866e-219c1a661a24",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const g = $(\"Gemini raw probe\").first().json;\nconst m = $input.first().json;\nconst pick = r => ({ status: r.statusCode, body: JSON.stringify(r.body || {}).slice(0, 600) });\nreturn [{ json: { generate: pick(g), list: pick(m) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Gemini raw probe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini raw probe": {
+      "main": [
+        [
+          {
+            "node": "Models list probe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Models list probe": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "zFqv3Sd2JQiywSvK",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T20:34:56.101Z",
+      "updatedAt": "2026-09-21T20:34:56.101Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,83 @@
+name: Workflow Security
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".github/dependabot.yml"
+      - "*.sh"
+      - "*.py"
+      - "requirements*.txt"
+      - "agents/**"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - ".github/dependabot.yml"
+      - "*.sh"
+      - "*.py"
+      - "requirements*.txt"
+      - "agents/**"
+  schedule:
+    - cron: '0 3 * * 1'   # كل إثنين 06:00 الرياض — يكشف الانحراف حتى لو لم يتغير ملف
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  immutable-actions:
+    runs-on: ${{ github.event_name != 'pull_request' && vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # 2026-12-17: pull requests (maybe from forks) never run on the self-hosted runner   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify immutable action references
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          full_sha = re.compile(r"^[0-9a-fA-F]{40}$")
+          uses_line = re.compile(r"^\s*(?:-\s*)?uses:\s*([^#\s]+)")
+          failures = []
+          checked = 0
+
+          workflow_dir = Path(".github/workflows")
+          workflow_paths = sorted({*workflow_dir.glob("*.yml"), *workflow_dir.glob("*.yaml")})
+          for path in workflow_paths:
+              for line_number, line in enumerate(
+                  path.read_text(encoding="utf-8").splitlines(), start=1
+              ):
+                  match = uses_line.match(line)
+                  if not match:
+                      continue
+                  reference = match.group(1)
+                  if reference.startswith("./") or reference.startswith("docker://"):
+                      continue
+                  checked += 1
+                  if "@" not in reference:
+                      failures.append(f"{path}:{line_number}: missing @ref")
+                      continue
+                  _, ref = reference.rsplit("@", 1)
+                  if not full_sha.fullmatch(ref):
+                      failures.append(
+                          f"{path}:{line_number}: external action is not pinned to a full SHA"
+                      )
+
+          if failures:
+              raise SystemExit("\n".join(failures))
+          print(f"verified {checked} immutable external action references")
+          PY
+      - name: Verify workflow security boundaries
+        shell: bash
+        run: python3 verify_security_boundaries.py
+      - name: Run offline delivery regression tests
+        shell: bash
+        run: python3 -m unittest -v test_security_regressions.py test_qa_heard.py
+      - name: All agent tests (offline; round 22 #4 rules, round 110 legs, and every agents/test_*.py since 2026-12-01)
+        shell: bash
+        working-directory: agents
+        run: python3 -m unittest discover -v -p 'test_*.py'

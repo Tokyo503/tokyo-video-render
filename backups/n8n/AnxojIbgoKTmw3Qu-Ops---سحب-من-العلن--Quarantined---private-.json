@@ -1,0 +1,359 @@
+{
+  "id": "AnxojIbgoKTmw3Qu",
+  "name": "Ops — سحب من العلن (Quarantined ← private)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:42:16.744Z",
+  "updatedAt": "2026-10-01T07:34:00.000Z",
+  "isArchived": true,
+  "versionId": "d997b989-982f-4453-96c8-c2aa4d13ff81",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "68774940-a438-4144-9514-8dbd446612de",
+      "name": "Daily 12:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "0 12 * * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8329a16e-fedd-42a4-9ea5-ed4ac6ad7cbf",
+      "name": "Plan Pullback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المصدر صار جدول slots في n8n — نفس شرط Airtable حرفياً:\n// Quarantined + رابط منشور + لم يُختم + لم يُفحص منذ سبعة أيام، بحد عشرة.\nconst s = (v) => String(v == null ? '' : v).trim();\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '' && s(r.slot_id).indexOf('probe-') !== 0);\nconst weekAgo = Date.now() - 7 * 24 * 3600 * 1000;\n\nconst cand = rows.filter(r =>\n  r.status === 'Quarantined' &&\n  s(r.published_url) !== '' &&\n  s(r.updated_by).indexOf('6094260-sealed') === -1 &&\n  (s(r.last_checked) === '' || Date.parse(r.last_checked) < weekAgo)\n);\n\nconst targets = cand.slice(0, 10).map(r => {\n  let vid = s(r.youtube_video_id);\n  if (!vid && s(r.published_url) !== '') {\n    const clean = s(r.published_url).split('?')[0];\n    const parts = clean.split('/');\n    vid = s(parts[parts.length - 1]);\n  }\n  return { recordId: s(r.airtable_id), slotId: r.slot_id, slot: r.slot_id, url: s(r.published_url), vid: vid };\n}).filter(t => t.vid);\n\n// المصدر محلي الآن، فالتعذر عن الوصول لم يعد ممكناً.\nconst verdict = targets.length > 0 ? 'PULLBACK-NEEDED' : 'PULLBACK-CLEAR';\nreturn [{ json: { verdict: verdict, count: targets.length, targets: targets } }];"
+      }
+    },
+    {
+      "id": "06b662d3-8473-47f7-bc9f-f48c3ae85d36",
+      "name": "Write t2-pullback",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-pullback"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-pullback",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ count: $json.count, targets: $json.targets, rule: \"سلوت Quarantined له رابط منشور ولم يُختم — الرفع يصل public فالوتيرة 6 ساعات تقصّر نافذة الانكشاف\", manual: \"عقدتا يوتيوب والختم معطّلتان — السحب لا يحدث آلياً حتى تفعّلهما\", danger: \"PULLBACK-NEEDED يعني أن محتوى محجوراً ما زال مرئياً للجمهور الآن\" }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "5142c13c-c94f-4429-8c2b-c9f236f72761",
+      "name": "Set Video Private",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://www.googleapis.com/youtube/v3/videos?part=status",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.vid, status: { privacyStatus: \"private\" } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      },
+      "disabled": true,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f14c3501-9e7c-4a52-be71-9b6b8d0ad21d",
+      "name": "Pullback Needed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        220
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Plan Pullback').first().json.verdict }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "PULLBACK-NEEDED"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "7663d94c-3494-4d04-92af-26d140b9572a",
+      "name": "Email Pullback Needed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        220
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '🔴 محتوى محجور ما زال علنياً — ' + $('Plan Pullback').first().json.count + ' فيديو', body: ('هذه السلوتات محجورة (Quarantined) ولها رابط منشور ظاهر للجمهور. السحب الآلي معطّل عمداً.\\n\\n' + $('Plan Pullback').first().json.targets.map(function (t) { return t.slot + ' — ' + t.url; }).join('\\n') + '\\n\\nقل لـClaude «اسحبها» ليحوّلها إلى private.').slice(0, 3000) } }) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b134f43b-3634-4b40-9e4e-c0aebbc91683",
+      "name": "Find Exposed Quarantined",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "e9e507bf-0992-4293-8a0e-b77edea4dfef",
+      "name": "Seal Record",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "last_checked": "={{ $now.setZone('Asia/Riyadh').toISO() }}",
+            "slot_id": "={{ $json.slotId }}",
+            "updated_by": "6094260-sealed"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Plan Pullback": {
+      "main": [
+        [
+          {
+            "node": "Write t2-pullback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-pullback": {
+      "main": [
+        [
+          {
+            "node": "Set Video Private",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pullback Needed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pullback Needed?": {
+      "main": [
+        [
+          {
+            "node": "Email Pullback Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 12:00": {
+      "main": [
+        [
+          {
+            "node": "Find Exposed Quarantined",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Exposed Quarantined": {
+      "main": [
+        [
+          {
+            "node": "Plan Pullback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Video Private": {
+      "main": [
+        [
+          {
+            "node": "Seal Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Every 6h": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        "hours:6"
+      ]
+    },
+    "node:Daily 12:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "AnxojIbgoKTmw3Qu",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:42:16.747Z",
+      "updatedAt": "2026-09-12T03:42:16.747Z"
+    }
+  ],
+  "activeVersion": null
+}

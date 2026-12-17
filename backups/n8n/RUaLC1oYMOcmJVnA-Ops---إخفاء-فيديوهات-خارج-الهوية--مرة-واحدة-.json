@@ -1,0 +1,117 @@
+{
+  "id": "RUaLC1oYMOcmJVnA",
+  "name": "Ops — إخفاء فيديوهات خارج الهوية (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T22:39:33.227Z",
+  "updatedAt": "2026-09-16T22:39:44.000Z",
+  "isArchived": true,
+  "versionId": "ed441bef-0a70-492a-9f8a-3fb852f24925",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "b3a1b0b1-eeee-43c7-980b-c3426931d168",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "b81d6be1-f39a-4939-802e-8507283f6ab8",
+      "name": "Videos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return ['LY56fm_zwOs','oaZ8zdTDuZI','Ly_8c6aoOU0'].map(id => ({ json: { id } }));"
+      }
+    },
+    {
+      "id": "a2684ec1-2a75-4663-8d46-a595b9c839ec",
+      "name": "Set Private",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://www.googleapis.com/youtube/v3/videos?part=status",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.id, status: { privacyStatus: \"private\", embeddable: true, selfDeclaredMadeForKids: false } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Videos": {
+      "main": [
+        [
+          {
+            "node": "Set Private",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "RUaLC1oYMOcmJVnA",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T22:39:33.230Z",
+      "updatedAt": "2026-09-16T22:39:33.230Z"
+    }
+  ],
+  "activeVersion": null
+}

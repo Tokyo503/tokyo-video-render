@@ -1,0 +1,131 @@
+{
+  "id": "Wp2LQUCW9wFM2a2L",
+  "name": "Ops — اختبار مزوّد النص",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T16:15:50.259Z",
+  "updatedAt": "2026-10-01T07:37:16.000Z",
+  "isArchived": true,
+  "versionId": "9da95e04-a1b0-4a55-9ae0-26ab39caa2a2",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "5f89f665-1318-4a32-acc8-505fb99f7c35",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "573611a8-a585-4c51-81a4-a89780ca8f85",
+      "name": "Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "prompt",
+              "value": "اكتب خطّافاً واحداً بالعربية الخليجية (سطر واحد، أقل من 15 كلمة) لفيديو قصير عن سر مخفي في لعبة إلدن رينج. لا مقدمات.",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "max_tokens",
+              "value": 120,
+              "type": "number"
+            },
+            {
+              "id": "a3",
+              "name": "temperature",
+              "value": 0.8,
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "532df518-536b-4444-b9eb-81a6042f68c5",
+      "name": "Text Provider",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "once",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "EWRjTaOOcgkQuqg4"
+        },
+        "workflowInputs": {
+          "mappingMode": "passThrough",
+          "value": {}
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prompt": {
+      "main": [
+        [
+          {
+            "node": "Text Provider",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Wp2LQUCW9wFM2a2L",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T16:15:50.261Z",
+      "updatedAt": "2026-09-24T16:15:50.261Z"
+    }
+  ],
+  "activeVersion": null
+}

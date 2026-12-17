@@ -1,0 +1,103 @@
+{
+  "id": "89mn7IuqRznM0sMe",
+  "name": "Ops — حذف مفاتيح اختبار فك الارتباط (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T04:06:14.184Z",
+  "updatedAt": "2026-09-17T04:07:04.000Z",
+  "isArchived": true,
+  "versionId": "256e2692-3beb-491e-a6e4-92e73001b00f",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "f25a27e9-e258-485a-bccf-2009fed9bf6c",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "21ec10a2-ebf0-4861-8123-3def14d958f9",
+      "name": "Delete Test Keys",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "sent-fb:TEST-DECOUPLE"
+            },
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "sent-tt:TEST-DECOUPLE"
+            },
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-facebook-send"
+            },
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-tiktok-send"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Delete Test Keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "89mn7IuqRznM0sMe",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T04:06:14.185Z",
+      "updatedAt": "2026-09-17T04:06:14.185Z"
+    }
+  ],
+  "activeVersion": null
+}

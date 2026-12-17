@@ -1,0 +1,166 @@
+{
+  "id": "yse6zBrw3CQ41w67",
+  "name": "Ops — Supabase Read (probe)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-25T02:35:59.028Z",
+  "updatedAt": "2026-10-03T08:32:55.778Z",
+  "isArchived": false,
+  "versionId": "d338072a-32b7-43a2-bceb-bcc59af0115f",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "55ba5c05-0fdb-4ab2-bca5-42018693f0cd",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fdddcf36-d780-498b-a735-1ffcf1221103",
+      "name": "Target",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "q1",
+              "name": "query",
+              "type": "string",
+              "value": "/storage/v1/object/ops-state/from-gh/extra-parity.json"
+            },
+            {
+              "id": "q2",
+              "name": "mode",
+              "type": "string",
+              "value": "raw"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "318d3b05-f96c-4cb6-89bb-1c6f6732c34e",
+      "name": "Read Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false,
+              "neverError": true
+            }
+          }
+        },
+        "url": "={{ String($json.query).startsWith('/') ? 'https://ghornzlhvqnzbijagvwy.supabase.co' + $json.query : 'https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/' + $json.query }}",
+        "sendBody": false,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "",
+        "sendHeaders": false,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": []
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "e0fdfb06-8a74-435c-8673-b406e74c256b",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = $('Target').first().json;\nconst rows = $input.all().map(i => i.json || {});\nif (t.mode === 'raw') return [{ json: { raw: JSON.stringify(rows.length === 1 ? rows[0] : rows).slice(0, 9000) } }];\nif (t.mode === 'paths') return [{ json: { paths: Object.keys((rows[0] || {}).paths || {}), error: rows[0] && (rows[0].message || rows[0].error) } }];\nif (t.mode === 'columns') return [{ json: { columns: Object.keys(rows[0] || {}).sort(), sample_count: rows.length, first: JSON.stringify(rows[0] || {}).slice(0, 300) } }];\nconst fields = String(t.mode || '').split(',').map(s => s.trim()).filter(Boolean);\nreturn [{ json: { count: rows.length, rows: rows.slice(0, 60).map(r => fields.length ? fields.map(f => f + '=' + (r[f] == null ? '' : String(r[f]).slice(0, 80))).join(' | ') : JSON.stringify(r).slice(0, 400)) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Target": {
+      "main": [
+        [
+          {
+            "node": "Read Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Supabase": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "yse6zBrw3CQ41w67",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-25T02:35:59.030Z",
+      "updatedAt": "2026-09-25T02:35:59.030Z"
+    }
+  ],
+  "activeVersion": null
+}

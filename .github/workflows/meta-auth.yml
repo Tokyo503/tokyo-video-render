@@ -1,0 +1,50 @@
+name: meta-auth
+
+# Round 43: Facebook/Instagram publishing moves from Upload-Post to the owner's own Meta app — step 1, the sign-in.
+# Reads repo secret META_USER_TOKEN (long-lived User token), stores the never-expiring Page token and the Page /
+# Instagram ids in Supabase Vault, writes ops_state t2-meta. Tokens are never printed.
+# Manual only. dry_run=1 checks everything and stores nothing.
+run-name: meta-${{ inputs.job || 'auth' }}${{ inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 1 = check only (default), 0 = store the Page token
+        required: false
+        default: '1'
+      page_hint:
+        description: optional - part of the Facebook Page name or its id, if more than one Page is connected
+        required: false
+        default: ''
+      job:
+        description: auth = store the Page token (default) | fbtest = upload the newest video as an unpublished DRAFT, read it back, delete it | insights = read the newest reels' numbers from the Page | igtest = upload the newest video to Instagram as an unpublished Reel container (round 56)
+        required: false
+        default: auth
+
+permissions:
+  contents: read
+
+concurrency:
+  group: meta-auth
+  cancel-in-progress: false
+
+jobs:
+  auth:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Meta sign-in / Facebook draft test
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          META_USER_TOKEN: ${{ secrets.META_USER_TOKEN }}
+          META_PAGE_HINT: ${{ inputs.page_hint }}
+          GH_TOKEN: ${{ github.token }}
+          JOB: ${{ inputs.job || 'auth' }}
+          DRY_RUN: ${{ inputs.dry_run || '1' }}
+        run: |
+          case "$JOB" in fbtest) python3 meta_fb_test.py ;; igtest) python3 meta_ig_test.py ;; insights) python3 meta_fb_probe.py ;; *) python3 meta_auth.py ;; esac

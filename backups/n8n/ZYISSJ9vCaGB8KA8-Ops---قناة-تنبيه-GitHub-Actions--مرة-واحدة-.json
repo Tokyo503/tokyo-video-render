@@ -1,0 +1,111 @@
+{
+  "id": "ZYISSJ9vCaGB8KA8",
+  "name": "Ops — قناة تنبيه GitHub Actions (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T16:36:16.538Z",
+  "updatedAt": "2026-09-16T22:26:52.000Z",
+  "isArchived": true,
+  "versionId": "7767ba86-547a-4a1c-82de-5d19ef6d350c",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "33f19ac0-1019-4c6b-9c03-f77eeaf617e1",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "81defb3e-bbe8-4318-8f7d-16335c200876",
+      "name": "Build File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const yml = [\n'name: n8n alert',\n'on:',\n'  repository_dispatch:',\n'    types: [n8n-alert]',\n'permissions: {}',\n'jobs:',\n'  alert:',\n'    runs-on: ubuntu-latest',\n'    timeout-minutes: 2',\n'    steps:',\n'      - name: Deliver alert by failing',\n'        env:',\n'          TITLE: ${{ github.event.client_payload.title }}',\n'          BODY: ${{ github.event.client_payload.body }}',\n'        run: |',\n'          echo \"::error title=n8n alert::$TITLE\"',\n'          printf \"## %s\\\\n\\\\n%s\\\\n\" \"$TITLE\" \"$BODY\" >> \"$GITHUB_STEP_SUMMARY\"',\n'          exit 1',\n''].join('\\n');\nreturn [{ json: { content: Buffer.from(yml, 'utf8').toString('base64') } }];"
+      }
+    },
+    {
+      "id": "5a84d2f0-eb6c-46a1-b69d-111eadbd9501",
+      "name": "Commit Workflow File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/n8n-alert.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ message: \"Add n8n alert channel (fails on purpose so GitHub emails the owner)\", content: $json.content, branch: \"main\" }) }}",
+        "options": {}
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Build File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build File": {
+      "main": [
+        [
+          {
+            "node": "Commit Workflow File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "ZYISSJ9vCaGB8KA8",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T16:36:16.541Z",
+      "updatedAt": "2026-09-16T16:36:16.541Z"
+    }
+  ],
+  "activeVersion": null
+}

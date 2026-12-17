@@ -1,0 +1,314 @@
+{
+  "id": "33l8on151YQYggK9",
+  "name": "Ops — الدور الثامن: فحص الأمان + تصحيح السياسة + حذف المعاينة (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T01:15:36.075Z",
+  "updatedAt": "2026-09-22T17:16:04.000Z",
+  "isArchived": true,
+  "versionId": "367ce956-a362-4bc5-b571-0bd1b3d619a5",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "8639038e-31cd-41cb-a3e9-99a3d688b0b5",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "4af110cc-6b8a-4e92-bd98-6b7473554777",
+      "name": "إطلاق فحص الأمان على round-8",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/workflow-security.yml/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"ref\":\"round-8\"}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "b3ee1262-71bb-4762-a447-bc8d0abeee67",
+      "name": "جلب السياسة (round-8)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/TOKYO503-REPO-POLICY.md?ref=round-8",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "49bceb8e-2969-4bc2-8431-458619e3e3c6",
+      "name": "تصحيح اسم المفتاح",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json; if (r.statusCode !== 200) throw new Error('policy fetch ' + r.statusCode);\nlet text = Buffer.from(r.body.content, 'base64').toString('utf8');\nconst old = 'default. The A/B is armed by the n8n key caption-ab and reported in';\nif (text.split(old).length !== 2) throw new Error('caption-ab line not found once');\ntext = text.replace(old, 'default. The A/B is armed by the n8n key caption-experiment and reported in');\nreturn [{ json: { body: { message: 'policy: the caption A/B switch key is caption-experiment (matches the guard reader skip list)', content: Buffer.from(text, 'utf8').toString('base64'), sha: r.body.sha, branch: 'round-8' } } }];"
+      }
+    },
+    {
+      "id": "8be5b7cb-5af7-48e3-97ab-5ac4db311eb0",
+      "name": "رفع السياسة",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/TOKYO503-REPO-POLICY.md",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "8fb8d178-5581-4c80-abcd-126d4fe341db",
+      "name": "حذف إصدار المعاينة",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/393264626",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "9825d3c3-8e75-42f6-8d88-010520c01128",
+      "name": "حذف وسم المعاينة",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs/tags/v-cap-test-visuals-1-86",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "e8a1e1ec-c5e5-42b3-8389-ff32db50827e",
+      "name": "تقرير",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = n => { try { return $(n).first().json.statusCode; } catch (e) { return null; } };\nreturn [{ json: { security_dispatch: s('إطلاق فحص الأمان على round-8'), policy_put: s('رفع السياسة'), release_delete: s('حذف إصدار المعاينة'), tag_delete: s('حذف وسم المعاينة') } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "إطلاق فحص الأمان على round-8",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "إطلاق فحص الأمان على round-8": {
+      "main": [
+        [
+          {
+            "node": "جلب السياسة (round-8)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "جلب السياسة (round-8)": {
+      "main": [
+        [
+          {
+            "node": "تصحيح اسم المفتاح",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "تصحيح اسم المفتاح": {
+      "main": [
+        [
+          {
+            "node": "رفع السياسة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "رفع السياسة": {
+      "main": [
+        [
+          {
+            "node": "حذف إصدار المعاينة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "حذف إصدار المعاينة": {
+      "main": [
+        [
+          {
+            "node": "حذف وسم المعاينة",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "حذف وسم المعاينة": {
+      "main": [
+        [
+          {
+            "node": "تقرير",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "33l8on151YQYggK9",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T01:15:36.077Z",
+      "updatedAt": "2026-09-22T01:15:36.077Z"
+    }
+  ],
+  "activeVersion": null
+}

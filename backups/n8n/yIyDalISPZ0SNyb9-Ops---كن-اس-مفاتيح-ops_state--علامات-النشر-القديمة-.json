@@ -1,0 +1,486 @@
+{
+  "id": "yIyDalISPZ0SNyb9",
+  "name": "Ops — كنّاس مفاتيح ops_state (علامات النشر القديمة)",
+  "active": true,
+  "activeVersionId": "4729958f-90d3-4abb-bff5-97568a3f869e",
+  "createdAt": "2026-09-22T18:26:37.889Z",
+  "updatedAt": "2026-09-22T18:26:41.496Z",
+  "isArchived": false,
+  "versionId": "4729958f-90d3-4abb-bff5-97568a3f869e",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "4085830e-cdb1-4336-8154-e625f8f817b6",
+      "name": "Weekly Sun 04:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 4 * * 0"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c5cb9a11-013a-4264-b6f0-7595c0de35ae",
+      "name": "Read ops_state",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "cda78002-2e7b-446f-8007-33095524c881",
+      "name": "Pick Expired Markers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// مفاتيح sent-fb:/sent-tt:/thumb- واحد لكل فيديو منشور، وتكبر بلا حد فتثقل كل قراءة للجدول.\n// وظيفتها منع تكرار الإرسال في نفس دورة النشر — وهي ساعات، فما تجاوز 30 يوماً بلا قيمة.\nconst t = v => String(v == null ? '' : v).trim();\nconst PREFIX = /^(sent-fb:|sent-tt:|thumb-)/;\nconst KEEP_DAYS = 30;\nconst cutoff = Date.now() - KEEP_DAYS * 86400000;\nconst age = s => { const d = new Date(t(s).replace(' ', 'T') + '+03:00').getTime(); return isNaN(d) ? null : d; };\nconst rows = $input.all().map(i => i.json || {}).filter(r => PREFIX.test(t(r.state_key)));\nconst expired = rows.filter(r => { const d = age(r.checked_at); return d !== null && d < cutoff; });\nif (!expired.length) { return [{ json: { none: true, markers: rows.length, deleted: 0, keep_days: KEEP_DAYS } }]; }\nreturn expired.map(r => ({ json: { none: false, state_key: r.state_key, markers: rows.length, deleted: expired.length, keep_days: KEEP_DAYS } }));"
+      }
+    },
+    {
+      "id": "a3b897e3-8b73-40ae-b1b6-58f667d935cd",
+      "name": "Anything Expired?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.none }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "dc5094dc-4a49-46f2-8f16-c67debd69dfe",
+      "name": "Delete Marker",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "={{ $json.state_key }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fe8ed1a9-33c9-461a-9a2b-0e71b5e07156",
+      "name": "Write t2-janitor",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-janitor"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-janitor",
+            "verdict": "JANITOR-OK",
+            "needs_action": "no",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ markers_total: $('Pick Expired Markers').first().json.markers, deleted: $('Pick Expired Markers').first().json.deleted, keep_days: $('Pick Expired Markers').first().json.keep_days, note: 'علامات sent-/thumb- تمنع تكرار الإرسال ساعات معدودة، فما تجاوز 30 يوماً يُحذف حتى لا يثقل قراءات ops_state' }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Weekly Sun 04:30": {
+      "main": [
+        [
+          {
+            "node": "Read ops_state",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read ops_state": {
+      "main": [
+        [
+          {
+            "node": "Pick Expired Markers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Expired Markers": {
+      "main": [
+        [
+          {
+            "node": "Anything Expired?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything Expired?": {
+      "main": [
+        [
+          {
+            "node": "Delete Marker",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete Marker": {
+      "main": [
+        [
+          {
+            "node": "Write t2-janitor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Weekly Sun 04:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "yIyDalISPZ0SNyb9",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T18:26:37.892Z",
+      "updatedAt": "2026-09-22T18:26:37.892Z"
+    }
+  ],
+  "activeVersion": {
+    "versionId": "4729958f-90d3-4abb-bff5-97568a3f869e",
+    "workflowId": "yIyDalISPZ0SNyb9",
+    "nodes": [
+      {
+        "id": "4085830e-cdb1-4336-8154-e625f8f817b6",
+        "name": "Weekly Sun 04:30",
+        "type": "n8n-nodes-base.scheduleTrigger",
+        "typeVersion": 1.2,
+        "position": [
+          0,
+          0
+        ],
+        "parameters": {
+          "rule": {
+            "interval": [
+              {
+                "field": "cronExpression",
+                "expression": "30 4 * * 0"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "c5cb9a11-013a-4264-b6f0-7595c0de35ae",
+        "name": "Read ops_state",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          224,
+          0
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "get",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "ALoKnXrmbEWNFhOW"
+          },
+          "returnAll": true
+        },
+        "alwaysOutputData": true
+      },
+      {
+        "id": "cda78002-2e7b-446f-8007-33095524c881",
+        "name": "Pick Expired Markers",
+        "type": "n8n-nodes-base.code",
+        "typeVersion": 2,
+        "position": [
+          448,
+          0
+        ],
+        "parameters": {
+          "mode": "runOnceForAllItems",
+          "jsCode": "// مفاتيح sent-fb:/sent-tt:/thumb- واحد لكل فيديو منشور، وتكبر بلا حد فتثقل كل قراءة للجدول.\n// وظيفتها منع تكرار الإرسال في نفس دورة النشر — وهي ساعات، فما تجاوز 30 يوماً بلا قيمة.\nconst t = v => String(v == null ? '' : v).trim();\nconst PREFIX = /^(sent-fb:|sent-tt:|thumb-)/;\nconst KEEP_DAYS = 30;\nconst cutoff = Date.now() - KEEP_DAYS * 86400000;\nconst age = s => { const d = new Date(t(s).replace(' ', 'T') + '+03:00').getTime(); return isNaN(d) ? null : d; };\nconst rows = $input.all().map(i => i.json || {}).filter(r => PREFIX.test(t(r.state_key)));\nconst expired = rows.filter(r => { const d = age(r.checked_at); return d !== null && d < cutoff; });\nif (!expired.length) { return [{ json: { none: true, markers: rows.length, deleted: 0, keep_days: KEEP_DAYS } }]; }\nreturn expired.map(r => ({ json: { none: false, state_key: r.state_key, markers: rows.length, deleted: expired.length, keep_days: KEEP_DAYS } }));"
+        }
+      },
+      {
+        "id": "a3b897e3-8b73-40ae-b1b6-58f667d935cd",
+        "name": "Anything Expired?",
+        "type": "n8n-nodes-base.if",
+        "typeVersion": 2.2,
+        "position": [
+          672,
+          0
+        ],
+        "parameters": {
+          "conditions": {
+            "options": {
+              "caseSensitive": true,
+              "leftValue": "",
+              "typeValidation": "loose"
+            },
+            "conditions": [
+              {
+                "leftValue": "={{ $json.none }}",
+                "operator": {
+                  "type": "boolean",
+                  "operation": "false",
+                  "singleValue": true
+                }
+              }
+            ],
+            "combinator": "and"
+          }
+        }
+      },
+      {
+        "id": "dc5094dc-4a49-46f2-8f16-c67debd69dfe",
+        "name": "Delete Marker",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          896,
+          0
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "deleteRows",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "ALoKnXrmbEWNFhOW"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "state_key",
+                "condition": "eq",
+                "keyValue": "={{ $json.state_key }}"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "fe8ed1a9-33c9-461a-9a2b-0e71b5e07156",
+        "name": "Write t2-janitor",
+        "type": "n8n-nodes-base.dataTable",
+        "typeVersion": 1.1,
+        "position": [
+          1120,
+          0
+        ],
+        "parameters": {
+          "resource": "row",
+          "operation": "upsert",
+          "dataTableId": {
+            "__rl": true,
+            "mode": "id",
+            "value": "ALoKnXrmbEWNFhOW"
+          },
+          "matchType": "allConditions",
+          "filters": {
+            "conditions": [
+              {
+                "keyName": "state_key",
+                "condition": "eq",
+                "keyValue": "t2-janitor"
+              }
+            ]
+          },
+          "columns": {
+            "mappingMode": "defineBelow",
+            "matchingColumns": [
+              "state_key"
+            ],
+            "value": {
+              "state_key": "t2-janitor",
+              "verdict": "JANITOR-OK",
+              "needs_action": "no",
+              "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+              "payload": "={{ JSON.stringify({ markers_total: $('Pick Expired Markers').first().json.markers, deleted: $('Pick Expired Markers').first().json.deleted, keep_days: $('Pick Expired Markers').first().json.keep_days, note: 'علامات sent-/thumb- تمنع تكرار الإرسال ساعات معدودة، فما تجاوز 30 يوماً يُحذف حتى لا يثقل قراءات ops_state' }) }}"
+            }
+          }
+        },
+        "executeOnce": true
+      }
+    ],
+    "connections": {
+      "Weekly Sun 04:30": {
+        "main": [
+          [
+            {
+              "node": "Read ops_state",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Read ops_state": {
+        "main": [
+          [
+            {
+              "node": "Pick Expired Markers",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Pick Expired Markers": {
+        "main": [
+          [
+            {
+              "node": "Anything Expired?",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Anything Expired?": {
+        "main": [
+          [
+            {
+              "node": "Delete Marker",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      },
+      "Delete Marker": {
+        "main": [
+          [
+            {
+              "node": "Write t2-janitor",
+              "type": "main",
+              "index": 0
+            }
+          ]
+        ]
+      }
+    },
+    "nodeGroups": [],
+    "authors": "the owner Alsubiae (via MCP)",
+    "name": "ops_state janitor",
+    "description": "Created with 6 nodes: Weekly Sun 04:30, Read ops_state, Pick Expired Markers, Anything Expired?, Delete Marker and 1 more",
+    "autosaved": false,
+    "createdAt": "2026-09-22T18:26:37.894Z",
+    "updatedAt": "2026-09-22T18:26:37.894Z"
+  }
+}

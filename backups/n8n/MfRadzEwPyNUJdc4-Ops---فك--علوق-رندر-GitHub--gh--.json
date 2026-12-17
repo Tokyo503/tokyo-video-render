@@ -1,0 +1,294 @@
+{
+  "id": "MfRadzEwPyNUJdc4",
+  "name": "Ops — فكّ علوق رندر GitHub (gh-)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:31:24.480Z",
+  "updatedAt": "2026-10-01T07:34:33.000Z",
+  "isArchived": true,
+  "versionId": "db4827c8-da18-4efc-ad49-1d1f0652b544",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "ecb5e336-5520-4749-bc5a-2288b3aac9bd",
+      "name": "Daily 04:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 4,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ac1f35e0-20a1-4bef-a744-651418de1279",
+      "name": "Plan Unstick",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المصدر صار جدول slots في n8n — نفس شرط Airtable:\n// Render ID يبدأ بـgh- وبلا فيديو ومضى على إرساله أكثر من 24 ساعة، بحد خمسة.\nconst s = (v) => String(v == null ? '' : v).trim();\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '' && s(r.slot_id).indexOf('probe-') !== 0);\nconst cutoff = Date.now() - 24 * 3600 * 1000;\n\nconst stuck = rows.filter(r =>\n  s(r.render_id).indexOf('gh-') === 0 &&\n  s(r.video_url) === '' &&\n  s(r.render_submitted_at) !== '' &&\n  Date.parse(r.render_submitted_at) < cutoff\n).slice(0, 5);\n\nconst freed = stuck.map(r => ({ slot: r.slot_id, pillar: s(r.pillar), render_id: s(r.render_id), submitted: s(r.render_submitted_at) }));\nconst verdict = stuck.length > 0 ? 'UNSTUCK' : 'UNSTICK-CLEAR';\n\nreturn [{ json: {\n  verdict: verdict,\n  count: stuck.length,\n  freed: freed,\n  slots: stuck.map(r => r.slot_id),\n  payload: stuck.length > 0 ? { count: stuck.length } : null\n} }];"
+      }
+    },
+    {
+      "id": "89e11ccf-4dc9-40fd-801e-2b9e19aa781e",
+      "name": "Write t2-unstick",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-unstick"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-unstick",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ count: $json.count, cleared_fields: \"Render ID · _lease_until · Render Submitted At\", rule: \"dispatch انطلق وختم السجل لكن مضى أكثر من 24 ساعة بلا فيديو\", escalation: \"لو تكرر يومياً فإن workflow في tokyo-video-render لا يعمل فعلياً — راجع دقائق Actions\", freed: $json.freed }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "dc5fb325-b739-490f-9b6b-3d266c53b258",
+      "name": "Anything Stuck?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.payload !== null }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "4ce7df95-6d3c-44cc-b1e8-99442faaa730",
+      "name": "Find Stuck Renders",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "971e763b-8bfe-4fa7-b9ad-bc78b131c445",
+      "name": "Split Stuck Slots",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "jsCode": "// صف لكل سلوت عالق — الكتابة في n8n مجانية فلا حاجة لدفعة واحدة.\nreturn ($('Plan Unstick').first().json.slots || []).map(sl => ({ json: { slotId: sl } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "3a84b87e-8d08-4faa-b5db-5e5ae3ba6c8e",
+      "name": "Clear Render Locks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        192
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "last_checked": "={{ $now.setZone('Asia/Riyadh').toISO() }}",
+            "lease_until": "",
+            "render_id": "",
+            "render_submitted_at": "",
+            "slot_id": "={{ $json.slotId }}",
+            "updated_by": "n8n:6005436:unstick"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Plan Unstick": {
+      "main": [
+        [
+          {
+            "node": "Write t2-unstick",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Anything Stuck?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 04:30": {
+      "main": [
+        [
+          {
+            "node": "Find Stuck Renders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Stuck Renders": {
+      "main": [
+        [
+          {
+            "node": "Plan Unstick",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything Stuck?": {
+      "main": [
+        [
+          {
+            "node": "Split Stuck Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Stuck Slots": {
+      "main": [
+        [
+          {
+            "node": "Clear Render Locks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 04:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "MfRadzEwPyNUJdc4",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:31:24.481Z",
+      "updatedAt": "2026-09-12T03:31:24.481Z"
+    }
+  ],
+  "activeVersion": null
+}

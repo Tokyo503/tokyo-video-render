@@ -1,0 +1,51 @@
+name: gemini-models-probe
+run-name: gemini-models-probe
+
+# Round 46 prep (2026-10-11): read-only list of the Gemini models this key can call (text + image + TTS), to check the
+# scout's claims that gemini-3.5-flash / 3.7-flash left the API and gemini-2.5-flash-image was shut down. Manual only.
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}
+    timeout-minutes: 3
+    steps:
+      - name: List Gemini models
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, urllib.error
+          k = os.environ.get('GEMINI_API_KEY', '')
+          def get(u):
+              req = urllib.request.Request(u, headers={'x-goog-api-key': k})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      return r.status, r.read().decode()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode()
+          code, txt = get('https://generativelanguage.googleapis.com/v1beta/models?pageSize=300')
+          print('LIST HTTP=%s' % code)
+          names = []
+          if code == 200:
+              for m in json.loads(txt).get('models') or []:
+                  n = m.get('name', '').replace('models/', '')
+                  if 'gemini' in n and 'embedding' not in n:
+                      names.append(n)
+                      print('MODEL %s | %s' % (n, ','.join(m.get('supportedGenerationMethods') or [])))
+          for want in ('gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-3.7-flash', 'gemini-2.5-flash-image'):
+              print('HAS %s = %s' % (want, want in names))
+          for want in ('gemini-3.5-flash', 'gemini-3-flash-preview'):
+              body = json.dumps({'contents': [{'parts': [{'text': 'Reply with one word: ok'}]}], 'generationConfig': {'maxOutputTokens': 64}}).encode()
+              req = urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent' % want, data=body, method='POST',
+                                           headers={'x-goog-api-key': k, 'Content-Type': 'application/json'})
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      print('CALL %s HTTP=%s' % (want, r.status))
+              except urllib.error.HTTPError as e:
+                  print('CALL %s HTTP=%s %s' % (want, e.code, e.read().decode()[:200]))
+          PY

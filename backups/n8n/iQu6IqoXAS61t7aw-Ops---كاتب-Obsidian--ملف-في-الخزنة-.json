@@ -1,0 +1,206 @@
+{
+  "id": "iQu6IqoXAS61t7aw",
+  "name": "Ops — كاتب Obsidian (ملف في الخزنة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T22:20:57.467Z",
+  "updatedAt": "2026-09-24T03:23:23.000Z",
+  "isArchived": true,
+  "versionId": "44daa6e0-4a9d-41c6-8997-fc2b3e3f1ca7",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "8bebc145-261a-4fea-9938-8ed9c63ba7b5",
+      "name": "Called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "ded5aebf-517d-4b40-8712-313ace552ce6",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// كاتب Obsidian: يستقبل {path, content, message} ويكتب ملفاً في مستودع الخزنة Tokyo503/Tokyo503 (GitSync يسحبه للجوال).\n// المسارات المسموحة فقط (automation-config.yaml → allow_make_write_paths) + 00-Inbox لختم الأفكار المعالجة. الأسماء العربية مسموحة (تُرمّز في الرابط).\nconst ALLOW = ['vault/90-Logs/Automation/', 'vault/90-Logs/Reports/', 'vault/90-Logs/Metrics/', 'vault/00-Inbox/', 'vault/40-Content/Generated/', 'vault/_system/processed/', 'vault/00-Dashboard/Tokyo503-Known-Issues.md'];\nconst j = $input.first().json || {};\nconst path = String(j.path || '').trim();\nif (!path || !ALLOW.some(p => path === p || path.indexOf(p) === 0)) throw new Error('مسار خارج القائمة المسموحة: ' + path);\nif (path.indexOf('..') !== -1 || !/\\.md$/.test(path)) throw new Error('مسار غير صالح: ' + path);\nconst content = String(j.content || '');\nif (content.trim().length < 20) throw new Error('محتوى فارغ');\nconst encoded = path.split('/').map(encodeURIComponent).join('/');\nreturn [{ json: { path, message: String(j.message || '[n8n] ' + path), b64: Buffer.from(content, 'utf8').toString('base64'), url: 'https://api.github.com/repos/Tokyo503/Tokyo503/contents/' + encoded } }];"
+      }
+    },
+    {
+      "id": "7790a80a-a70b-4115-bff8-a05de86060ce",
+      "name": "Current Sha",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "a9ad36d6-6195-4642-8b83-e245eec59ba3",
+      "name": "Put File",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "={{ $('Normalize').first().json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({ message: $('Normalize').first().json.message, content: $('Normalize').first().json.b64, branch: 'main' }, ($json.statusCode === 200 && $json.body && $json.body.sha) ? { sha: $json.body.sha } : {})) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "789b35d2-08e6-438a-a4be-4dc1bc455d6d",
+      "name": "Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json || {};\nconst ok = r.statusCode >= 200 && r.statusCode < 300;\nconst b = r.body || {};\nif (!ok) throw new Error('كتابة Obsidian فشلت: HTTP ' + r.statusCode + ' ' + (b.message || ''));\nreturn [{ json: { ok, path: $('Normalize').first().json.path, commit: (b.commit && b.commit.sha) ? b.commit.sha.slice(0, 7) : null, status: r.statusCode } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Called": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "Current Sha",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Current Sha": {
+      "main": [
+        [
+          {
+            "node": "Put File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put File": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "iQu6IqoXAS61t7aw",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T22:20:57.469Z",
+      "updatedAt": "2026-09-23T22:20:57.469Z"
+    }
+  ],
+  "activeVersion": null
+}

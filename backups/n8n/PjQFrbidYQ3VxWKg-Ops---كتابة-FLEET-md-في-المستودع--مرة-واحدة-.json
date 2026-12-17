@@ -1,0 +1,157 @@
+{
+  "id": "PjQFrbidYQ3VxWKg",
+  "name": "Ops — كتابة FLEET.md في المستودع (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T18:34:38.591Z",
+  "updatedAt": "2026-09-22T18:40:31.000Z",
+  "isArchived": true,
+  "versionId": "599dfd23-66c1-4569-91e3-767858c4ce93",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "cb9c4322-0dd4-473c-8ab7-8c2b4030723b",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "3e8574e5-a0ab-4a08-8daf-679410e8aabc",
+      "name": "Build FLEET.md",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// بيئة Code في n8n تمنع zlib ولا تعرّف Blob ولا ReadableStream — فالمحتوى مخزّن base64 جاهزاً بلا فك ضغط.\nconst content = 'IyBUb2t5byA1MDMg4oCUINiu2LHZiti32Kkg2KfZhNij2LPYt9mI2YQKCtmC2YbYp9ipINi02YjYsdiq2LMg2LnYsdio2YrYqSAoR2FtaW5nIDUwJSDCtyBBbmltZSAzMCUgwrcgR2FyZGVuaW5nIDIwJSnYjCDYrNmF2YfZiNixINiu2YTZitis2YogMTbigJMzNS4K2YPZhCDYp9mE2YXZhti32YIg2YHZiiBuOG4uINmH2LDYpyDYp9mE2YXZhNmBINmK2LTYsditINmF2Kcg2YTYpyDZiti02LHYrdmHINiq2LXYr9mK2LEgSlNPTjog2YTZhdin2LDYpyDZg9mEINmC2LfYudipINmF2YjYrNmI2K/YqdiMINmI2YXYpyDYp9mE2YLZiNin2LnYryDYp9mE2KrZiiDZhNinINiq2Y/Zg9iz2LEuCtii2K7YsSDYqtit2K/ZitirOiAyMDI2LTA5LTIyLgoKIyMg2KfZhNmF2K7Yp9iy2YYKLSDYrNiv2YjZhCBuOG4gYHNsb3RzYDog2YXYrtiy2YYg2KfZhNiq2LTYutmK2YQg2KfZhNmI2K3ZitivLgotINis2K/ZiNmEIG44biBgb3BzX3N0YXRlYDog2KPYrdmD2KfZhSDYp9mE2K3YsdmR2KfYs9iMINmI2LnZhdmI2K8gYG5lZWRzX2FjdGlvbmAg2YrZgtix2LEg2YfZhCDYp9mE2K3Zg9mFINmK2K3Yqtin2Kwg2KrYr9iu2YTYp9mLLgotIFN1cGFiYXNlOiDYp9mE2YXYrtiy2YYg2KfZhNiv2KfYptmFICjZhtiz2K7YqSDZg9in2YXZhNipICsg2KrYp9ix2YrYriDYp9mE2KrYutmK2ZHYsdin2KopINmK2YjZhdmK2KfZiyAyMzoyMC4KLSBBaXJ0YWJsZTog2YXYsdii2Kkg2KjYtNix2YrYqSDYqNin2KrYrNin2Ycg2YjYp9it2K/YjCDYrtin2LHYrCDYp9mE2YXYs9in2LEg2KfZhNit2LHYrC4KLSBHaXRIdWIgUmVsZWFzZXM6INmF2YTZgdin2Kog2KfZhNmB2YrYr9mK2YguCgojIyDYp9mE2YrZiNmFICjYqtmI2YLZitiqINin2YTYsdmK2KfYtikKMDE6MzAgUHJlZmxpZ2h0INmK2YPYqtioIGBsYXRlc3RgINmI2YfZiCDZhdinINmK2YHYqtitINin2YTYqNmI2KfYqNin2KogwrcgMDI6MDAg2YPYp9iq2Kgg2KfZhNiz2YPYsdio2KogKDkw4oCTMTIwINmD2YTZhdip2Iwg2LPZgtmBIDQpIMK3IDAyOjMwINmD2KfYqtioINin2YTYqti52YTZitmCINin2YTYtdmI2KrZiiAoNDDigJM1MCDZg9mE2YXYqSkgwrcgMDM6MDAg2KfZhNmF2LnYqtmF2ZDYryDCtyAwNToyMCDYp9iz2KrYsdis2KfYuSDZhti12YjYtSBBaXJ0YWJsZSDCtyAwNjozMCDZhdmC2KfZitmK2LMg2KrZitmDINiq2YjZgyDCtyAwOTowMCDYrdin2LHYsyDYp9mE2YLYp9io2YTZitipIMK3IDA5OjE1INit2KfYsdizINin2YTZgdis2YjYqSDCtyAxMTowMCDZiDEzOjAwINmIMTY6MDAg2YgyMTowMCDYp9mE2YbYtNixIMK3IDEyOjMwINiq2K/ZgtmK2YIg2KfZhNiu2LfZkdin2YEgwrcgMTM6MDAg2YXYrdiz2ZHZhiDYp9mE2YbYtNixIMK3IDE0OjAwINmC2KfYsdimINin2YTYrdix2ZHYp9izIMK3IDE0OjE1INin2YTYsdmG2K/YsSDCtyAxNDo0NSDZiDE5OjQ1INin2YTYrdi12ZHYp9ivIMK3IDIyOjAwINmC2KfYsdimINiz2KzZhCDYp9mE2YbYtNixIMK3IDIzOjIwIFN1cGFiYXNlIMK3IDIzOjQwINin2YTZhdix2KLYqS4K2KPYs9io2YjYudmK2KfZizog2KfZhNil2KvZhtmK2YYg2KfZhNiq2LnZhNmR2YUg2YjYp9mE2YXYrdmE2ZHZhCDZiNin2YTZhdmI2KzYsiDCtyDYp9mE2LPYqNiqINin2YTYqNiw2ZHYp9ix2KfYqiDZiNmF2YLYp9mK2YrYsyDZitmI2KrZitmI2Kggwrcg2KfZhNij2K3YryDYp9mE2YbYs9iu2Kkg2KfZhNin2K3YqtmK2KfYt9mK2Kkg2YjYp9mE2YPZhtmR2KfYsy4KCiMjINix2K3ZhNipINin2YTYs9mE2YjYqgpJZGVhIOKGkiBTY3JpcHRlZCDihpIgQXBwcm92ZWQg4oaSIFByb2R1Y2VkIOKGkiBTY2hlZHVsZWQg4oaSIFB1Ymxpc2hlZNiMINmIUXVhcmFudGluZWQg2YTZhdmGINmB2LTZhCDYp9mE2YHYsdiyINij2Ygg2K3ZhdmEINiu2LfYsSDYrdmC2YjZgiDYo9mIINmD2LHYsSDZhdmI2LbZiNi52KfZiyDZhdmG2LTZiNix2KfZiy4KCiMjINin2YTZgtmI2KfYudivINin2YTYqtmKINmE2Kcg2KrZj9mD2LPYsQoxLiDYp9mE2YXZhti32YjZgiDZh9mIINin2YTZhdi52KrZhdmO2K86INin2YTZhdi52KrZhdmQ2K8g2YrYrdmD2YUg2LnZhNmJINin2YTZhti1INin2YTZhdmG2LfZiNmC2Iwg2YjYp9mE2LHZhtiv2LEg2YrZhti32YLZhyDYrdix2YHZitin2YvYjCDZiNio2YTYpyDYqti52YTZitmCINmF2LfYp9io2YIg2YTZhNio2LXZhdipINmE2Kcg2KfYudiq2YXYp9ivLgoyLiDZhNinINmE2YLYt9in2Kog2YXYrdmF2YrYqTog2KfZhNij2YbZhdmKINmI2KfZhNij2YTYudin2Kgg2LXZiNixINmF2YjZhNmR2K/YqSDYo9i12YTZitip2Iwg2YjYp9mE2LLYsdin2LnYqSDYs9iq2YjZgyDZhdix2K7Zkdi12Iwg2YjYp9mE2LPZg9ix2KjYqiDZitmP2YHZh9mFINio2KfZhNiz2YXYp9i5INmI2K3Yr9mHLgozLiDZgdi02YQg2KfZhNmB2LHYsiDYrdis2LHZjCDZhNinINin2LnYqtmF2KfYryDigJQg2KfZhNi62YXZiNi2INmE2Kcg2YrZhdix2ZEuCjQuINmD2YQg2YPYqtin2KjYqSDYqtmP2LnZhNmR2YUgZGlydHkg2YTYqtiv2YHYudmH2Kcg2KfZhNmF2LHYotipINmE2KfYrdmC2KfZiy4KNS4g2K3Zg9mFINin2YTYrdin2LHYsyDZitit2YXZhCBuZWVkc19hY3Rpb246INin2YTYp9mG2KrYuNin2LEg2KfZhNmF2LnYsdmI2YEgKNit2K8gQWlydGFibGXYjCDYudmK2ZHZhtipINmG2KfZgti12KkpINmE2YrYsyDYudi32YTYp9mLLgo2LiDYqNiw2ZHYp9ixINix2KzYuSDYtdmB2LHYp9mLINmK2Y/Ys9is2ZHZhCDZhtis2KfYrdin2YvYjCDZgdmK2Y/Zgtin2LMg2KXZhtiq2KfYrCDYp9mE2KjYsNmR2KfYsdin2Kog2YXZhiDYp9mE2LPZhNmI2KrYp9iqINmE2Kcg2YXZhiDZhtis2KfYrSDYp9mE2KrYtNi62YrZhC4KNy4g2YXZhNmBINix2YbYr9ixINij2LXYutixINmF2YYgMTk1INmD2YrZhNmI2KjYp9mK2Kog2YrZj9ix2YHYtiDigJQg2KfZhNmF2LHYrNmR2K0g2YHZitiv2YrZiCDYtdin2YXYqiDYo9mIINmF2KjYqtmI2LEuCgojIyDYp9mE2K3YsdmR2KfYsyAo2YPZhCDZiNin2K3YryDZitmD2LTZgSDYudi32YTYp9mLINmE2Kcg2YrYsdmB2Lkg2K7Yt9ijKQp0Mi1wdWJsaXNoYWJsZTog2YHZitiv2YrZiCDYsdmP2YbYr9ixINmI2YTZhiDZitix2KfZhyDYp9mE2YbYp9i02LEgwrcgdDItZ2FwOiDYp9mE2YbYtNixINiq2LnYt9mR2YQg2KjYtdmF2KogwrcgdDItZmxvdzog2LPZg9mI2YYg2KrYp9mFIMK3IHQyLXdyaXRlY2hlY2s6INi52YLYr9ipINiq2LnZhNmGINmG2KzYp9it2KfZiyDYqNmE2Kcg2YPYqtin2KjYqSDCtyB0Mi1vcnBoYW5zOiDZhdmB2KrYp9itINmK2LTZitixINmE2LPZhNmI2Kog2LrZitixINmF2YjYrNmI2K8gwrcgdDItZHJpZnQ6INin2YbYqtmC2KfZhCDYrdin2YTYqSDYqtis2KfZiNiyINin2YTYudmC2K8gwrcgdDItc2NyaXB0bWF0Y2g6INiz2YPYsdio2Kog2LnZhiDYutmK2LEg2YXZiNi22YjYuSDYrti32ZHYp9mB2YcgwrcgdDItdW5zdGljazog2LHZhtiv2LEg2KfZhti32YTZgiDYqNmE2Kcg2YHZitiv2YrZiCDCtyB0Mi1wdWxsYmFjazog2YXYrdis2YjYsSDZhdinINiy2KfZhCDZhdmG2LTZiNix2KfZiyDCtyB0Mi1zZWVkZXJzOiDYqNiw2ZHYp9ixINiz2YLYtyDYqNmE2Kcg2K7Yt9ijICjYp9mE2LPYqNiqINmI2K3Yr9mHKSDCtyB0Mi1oYXJ2ZXN0OiDZhdmE2YEg2YXYtNio2YjZhyDYp9mE2K3YrNmFLgrZgtin2LHYpiDYp9mE2K3YsdmR2KfYsyAxNDowMCDZitis2YXYudmH2Kcg2YHZiiDZhdmI2KzYsiDZiNin2K3YryDZiti12YQg2YPYqNmE2KfYuiBHaXRIdWIg2YjYqNix2YrYr9iMINmI2K3Yp9ix2LMg2KfZhNij2K7Yt9in2KEg2YrZhNiq2YLYtyDYp9mG2YfZitin2LEg2KPZiiB3b3JrZmxvdy4KCiMjINin2YTZhti02LEK2YrZiNiq2YrZiNioINix2YHYuSDZhdio2KfYtNixICg4MSUg2YXZhiDZhdi02KfZh9iv2KfYqtmHINmF2YYg2YHZitivINin2YTYtNmI2LHYqtizINmIMTglINmF2YYg2KfZhNio2K3Yq9iMINmI2YTYsNmE2YMg2KfZhNi52YbZiNin2YYg2YrYqNiv2KMg2KjYp9iz2YUg2KfZhNi52YXZhCkgwrcg2KrZitmDINiq2YjZgyDYqNi52K/ZhyDYqNmAOTAg2K/ZgtmK2YLYqdiMINmF2YjYs9mI2YUgaXNfYWlfZ2VuZXJhdGVkINmI2KjYo9ix2KjYudipINmI2LPZiNmFIMK3INmB2YrYs9io2YjZgyDYqNi52K/ZhyDYqNmANDUg2K/ZgtmK2YLYqdiMINio2YTYpyDZiNiz2YjZhdiMINmI2YfZiCDYo9mD2KjYsSDZhdi12K/YsSDZiNi12YjZhCDYqNin2YTZgtmK2KfYsyDCtyDZg9mI2KfZiiDZitiv2YjZii4K2KfZhNiq2LHYqtmK2Kg6INin2YTYrdiy2YXYqSDYp9mE2KzYr9mK2K/YqSDZhtmH2KfYsdin2YvYjCDZiNin2YTZhdiq2LHYp9mD2YUg2KfZhNmC2K/ZitmFINmB2Yog2K/Zgdi52KkgMjE6MDAuCgojIyDZhdinINmK2K3Yqtin2Kwg2KXZhtiz2KfZhtin2YsK2KrYrNiv2YrYryDYp9i52KrZhdin2K8g2LPZhNin2YMgwrcg2KfYs9iq2YrYsdin2K8g2YPYqtin2YTZiNisINin2YTYo9mE2LnYp9ioINio2LnYryDYqti12YHZitixINit2K8gQWlydGFibGUgwrcg2YLYsdin2LEg2K7ZhNi32Kkg2KfZhNix2YPYp9im2LIgwrcg2K3ZgtmEIFBTIFBsdXMg2YrYr9mI2YouCgojIyDYp9mE2YbYs9iu2Kkg2KfZhNin2K3YqtmK2KfYt9mK2KkKYC5naXRodWIvd29ya2Zsb3dzL244bi1iYWNrdXAueW1sYCDZiti12K/ZkdixINmD2YQgd29ya2Zsb3dzINil2YTZiSBgYmFja3Vwcy9uOG4vYCDZg9mEINij2K3Yr9iMINmI2YrYsdmB2LYg2KfZhNmD2KrYp9io2Kkg2YTZiCDYsdis2LnYqiDYp9mE2YLYp9im2YXYqSDZgdin2LHYutipLiDZh9iw2Kcg2KfZhNmF2YTZgSDZitmP2K3Yr9mO2ZHYqyDZitiv2YjZitin2Ysg2LnZhtivINiq2LrZitmR2LEg2KjZhtmK2Kkg2KfZhNij2LPYt9mI2YQuCg==';\nreturn [{ json: { body: { message: 'docs: خريطة الأسطول (FLEET.md)', content: content, branch: 'main' } } }];"
+      }
+    },
+    {
+      "id": "e968ac4a-73fd-4e74-b9fc-e267a0588938",
+      "name": "Existing SHA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/FLEET.md",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "05fceabe-36f0-42da-8f89-2291a353b672",
+      "name": "Put FLEET.md",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/FLEET.md",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify(Object.assign({}, $('Build FLEET.md').first().json.body, $json.sha ? { sha: $json.sha } : {})) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Build FLEET.md",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build FLEET.md": {
+      "main": [
+        [
+          {
+            "node": "Existing SHA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Existing SHA": {
+      "main": [
+        [
+          {
+            "node": "Put FLEET.md",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "PjQFrbidYQ3VxWKg",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T18:34:38.594Z",
+      "updatedAt": "2026-09-22T18:34:38.594Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,71 @@
+name: repo-export
+
+# 2026-11-02: the owner asked for a full local copy of the project on his computer. Packs both repos (this render repo and
+# the vault Tokyo503/Tokyo503) at main into one zip - files only, no .git, no secrets (none live in the repos) - puts it in
+# the PRIVATE Supabase bucket ops-state under exports/, and writes a 2-hour signed download link into ops_state
+# t2-export (readable only with the service key). Manual only; publishes nothing.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: repo-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - name: Pack both repos
+        env:
+          PAT: ${{ secrets.GH_MODELS_TOKEN }}
+        run: |
+          set -e
+          stamp=$(date -u +%Y%m%d-%H%M)
+          mkdir -p out/Tokyo503-project
+          # The vault moves to Tokyo503/tokyo503-vault (Tokyo503/Tokyo503 becomes the public profile); try it first.
+          for r in tokyo-video-render Tokyo503; do
+            src="$r"
+            if [ "$r" = Tokyo503 ]; then
+              git ls-remote -q "https://x-access-token:${PAT}@github.com/Tokyo503/tokyo503-vault.git" HEAD >/dev/null 2>&1 && src=tokyo503-vault
+            fi
+            git clone -q --depth 1 "https://x-access-token:${PAT}@github.com/Tokyo503/${src}.git" "out/Tokyo503-project/${r}"
+            git -C "out/Tokyo503-project/${r}" log -1 --format="${r}: %h %ci %s" >> out/Tokyo503-project/VERSIONS.txt
+            rm -rf "out/Tokyo503-project/${r}/.git"
+          done
+          printf 'Tokyo 503 - local copy of the project (%s UTC)\ntokyo-video-render = the fleet (agents, render, workflows)\nTokyo503 = the Obsidian vault (open this folder in Obsidian)\nSecrets are not in the repos; they live in GitHub Actions secrets and the Supabase vault.\n' "$stamp" > out/Tokyo503-project/README-LOCAL.txt
+          (cd out && zip -qr "Tokyo503-project-${stamp}.zip" Tokyo503-project)
+          ls -la out/*.zip
+          echo "ZIP=out/Tokyo503-project-${stamp}.zip" >> "$GITHUB_ENV"
+          echo "NAME=Tokyo503-project-${stamp}.zip" >> "$GITHUB_ENV"
+      - name: Upload (private bucket) and sign a 2-hour link
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          base, key = "https://ghornzlhvqnzbijagvwy.supabase.co", os.environ["SUPABASE_SERVICE_KEY"]
+          h = {"Authorization": "Bearer " + key, "apikey": key}
+          path, name = os.environ["ZIP"], os.environ["NAME"]
+          size = os.path.getsize(path)
+          with open(path, "rb") as fh:
+              req = urllib.request.Request("%s/storage/v1/object/ops-state/exports/%s" % (base, name), data=fh.read(), method="POST",
+                                           headers=dict(h, **{"Content-Type": "application/zip", "x-upsert": "true"}))
+          urllib.request.urlopen(req, timeout=300).read()
+          req = urllib.request.Request("%s/storage/v1/object/sign/ops-state/exports/%s" % (base, name),
+                                       data=json.dumps({"expiresIn": 7200}).encode(), method="POST",
+                                       headers=dict(h, **{"Content-Type": "application/json"}))
+          signed = json.load(urllib.request.urlopen(req, timeout=60)).get("signedURL") or ""
+          url = base + "/storage/v1" + signed if signed.startswith("/") else signed
+          body = [{"state_key": "t2-export", "verdict": "EXPORT-READY", "needs_action": "no", "writer": "gh:export",
+                   "payload": json.dumps({"file": name, "bytes": size, "url": url, "expires_in_s": 7200})}]
+          req = urllib.request.Request(base + "/rest/v1/ops_state", data=json.dumps(body).encode(), method="POST",
+                                       headers=dict(h, **{"Content-Type": "application/json",
+                                                          "Prefer": "resolution=merge-duplicates,return=minimal"}))
+          urllib.request.urlopen(req, timeout=60).read()
+          print("export ready: %s (%d bytes)" % (name, size))
+          PY

@@ -1,0 +1,298 @@
+{
+  "id": "EWRjTaOOcgkQuqg4",
+  "name": "Ops — مزوّد النص (GitHub Models → Gemini)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-24T16:15:28.662Z",
+  "updatedAt": "2026-09-28T04:59:17.000Z",
+  "isArchived": true,
+  "versionId": "f3160fec-25b6-4622-a165-129d8eda34b6",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "f1bb4fe5-7367-4277-8461-e9b434bf9a39",
+      "name": "Called",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        192
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "1a8733ab-a35a-407a-a918-1a8d65668e65",
+      "name": "Normalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// مزوّد النص: {prompt, system?, max_tokens?, temperature?} ← GitHub Models أولاً، ثم Gemini برصيدك. يرجع {text, provider, model}.\nconst j = $input.first().json || {};\nconst prompt = String(j.prompt || j.content || '').trim();\nif (prompt.length < 5) throw new Error('prompt فارغ');\nconst msgs = [];\nif (j.system) msgs.push({ role: 'system', content: String(j.system) });\nmsgs.push({ role: 'user', content: prompt });\nreturn [{ json: { prompt, messages: msgs, max_tokens: Number(j.max_tokens || 2048), temperature: Number(j.temperature == null ? 0.7 : j.temperature), model: String(j.model || 'openai/gpt-4.1-mini') } }];"
+      }
+    },
+    {
+      "id": "32f6cf21-34ba-40fe-a55c-4fc4c5fa2b60",
+      "name": "GitHub Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        192
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "contentType": "json",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-GitHub-Api-Version",
+              "value": "2022-11-28"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify({ model: $json.model, messages: $json.messages, max_tokens: $json.max_tokens, temperature: $json.temperature }) }}",
+        "method": "POST",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 90000
+        },
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "specifyHeaders": "keypair",
+        "url": "https://models.github.ai/inference/chat/completions"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "xHk9qDFdUdfEqDfc",
+          "name": "Header Auth account 2"
+        }
+      }
+    },
+    {
+      "id": "1490a9da-23ca-4530-8b5e-8ef356d60f45",
+      "name": "GH Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json || {};\nconst code = Number(r.statusCode || 0);\nlet raw = r.body; if (raw && typeof raw === 'object' && raw.data !== undefined) raw = raw.data;\nlet body = {}; try { body = typeof raw === 'string' ? JSON.parse(raw) : (raw || {}); } catch (e) { body = { _raw: String(raw).slice(0, 300) }; }\nlet text = ''; try { text = String(body.choices[0].message.content || '').trim(); } catch (e) { text = ''; }\nconst ok = code >= 200 && code < 300 && text.length > 0;\nconst reason = ok ? '' : ('GitHub Models HTTP ' + code + ' ' + JSON.stringify(body).slice(0, 300) + ' headers=' + JSON.stringify(r.headers || {}).slice(0, 200));\nreturn [{ json: { ok, text, provider: 'github-models', model: $('Normalize').first().json.model, reason } }];"
+      }
+    },
+    {
+      "id": "619c24e7-0cc9-4f7a-977e-729d8f86357f",
+      "name": "GH OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "cdb34de5-aab3-413c-a727-94675a8f629c",
+      "name": "Done",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = $input.first().json; return [{ json: { ok: true, text: j.text, provider: j.provider, model: j.model } }];"
+      }
+    },
+    {
+      "id": "10651dea-a69c-4f11-833b-ae76b716ab76",
+      "name": "Gemini Fallback",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        384
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "={{ ($('Normalize').first().json.messages.find(m => m.role === 'system') ? $('Normalize').first().json.messages.find(m => m.role === 'system').content + '\\n\\n' : '') + $('Normalize').first().json.prompt }}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": "={{ $('Normalize').first().json.temperature }}"
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "972c1ee0-0403-489e-8170-b75b4254f316",
+      "name": "Gemini Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        192
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json || {};\nlet text = ''; try { text = String(r.content.parts[0].text || '').trim(); } catch (e) { text = ''; }\nconst gh = $('GH Result').first().json;\nif (!text) throw new Error('كل المزوّدين فشلوا: ' + gh.reason + ' | Gemini: ' + String(r.error || 'لا نص'));\nreturn [{ json: { ok: true, text, provider: 'gemini', model: 'gemini-3-flash-preview', fallback_reason: gh.reason } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Called": {
+      "main": [
+        [
+          {
+            "node": "Normalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize": {
+      "main": [
+        [
+          {
+            "node": "GitHub Models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub Models": {
+      "main": [
+        [
+          {
+            "node": "GH Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GH Result": {
+      "main": [
+        [
+          {
+            "node": "GH OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GH OK?": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gemini Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Fallback": {
+      "main": [
+        [
+          {
+            "node": "Gemini Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "EWRjTaOOcgkQuqg4",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-24T16:15:28.664Z",
+      "updatedAt": "2026-09-24T16:15:28.664Z"
+    }
+  ],
+  "activeVersion": null
+}

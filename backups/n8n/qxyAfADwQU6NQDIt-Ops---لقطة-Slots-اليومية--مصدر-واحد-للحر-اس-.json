@@ -1,0 +1,387 @@
+{
+  "id": "qxyAfADwQU6NQDIt",
+  "name": "Ops — لقطة Slots اليومية (مصدر واحد للحرّاس)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T20:32:00.646Z",
+  "updatedAt": "2026-10-01T07:33:57.000Z",
+  "isArchived": true,
+  "versionId": "87aacaeb-4c8b-4464-8721-6a9abb46dac4",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "d8f7c744-6e2a-4c00-a5a1-4d502e7a5538",
+      "name": "Daily 04:00 + 12:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "daysInterval": 1,
+              "field": "days",
+              "triggerAtHour": 4,
+              "triggerAtMinute": 0
+            },
+            {
+              "daysInterval": 1,
+              "field": "days",
+              "triggerAtHour": 12,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1732814b-b3dd-451f-87c1-ccd16903c2a3",
+      "name": "Build Snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// المصدر صار جدول slots في n8n — لا نداء Airtable.\n// شكل اللقطة محفوظ حرفياً حتى يقرأها الحرّاس الأربعة بلا تعديل.\nconst n = v => (v === undefined || v === null) ? '' : String(v);\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && n(r.slot_id).trim() !== '' && n(r.slot_id).indexOf('probe-') !== 0);\n\n// حارس التراجع: لا تُكتب لقطة أصغر بكثير من السابقة فوق لقطة سليمة.\nlet prevTotal = 0;\ntry {\n  const prev = $('Read Previous Snapshot').first().json || {};\n  const parsed = JSON.parse(prev.payload || '{}');\n  prevTotal = Number(parsed.total || 0);\n} catch (e) { prevTotal = 0; }\n\nfunction marks(script) {\n  const m = [];\n  if (script.indexOf('###') !== -1) m.push('###');\n  if (script.indexOf('**') !== -1) m.push('**');\n  if (script.indexOf('(00:') !== -1) m.push('(00:');\n  if (script.indexOf('\\u0625\\u0644\\u064a\\u0643') === 0) m.push('\\u0625\\u0644\\u064a\\u0643');\n  return m;\n}\n\nconst slots = rows.map(r => {\n  const script = n(r.script);\n  return {\n    i: n(r.airtable_id),\n    s: n(r.slot_id),\n    st: n(r.status),\n    // الحالة صار لها مصدر واحد في n8n، فانحراف SMC غير ممكن بنيوياً.\n    sn: n(r.status),\n    dr: '',\n    pl: n(r.pillar),\n    pf: n(r.platform),\n    vid: n(r.video_url),\n    pub: n(r.published_url),\n    tt: n(r.tiktok_url),\n    fb: n(r.fb_url),\n    ti: n(r.title_seo).length,\n    ha: n(r.hashtags).length,\n    ca: n(r.caption).length,\n    sc: script.length,\n    ho: n(r.hook).length,\n    mal: marks(script),\n    rid: n(r.render_id),\n    rsa: n(r.render_submitted_at),\n    lea: n(r.lease_until),\n    sch: n(r.scheduled_at),\n    own: n(r.owner),\n    ub: n(r.updated_by),\n    ver: r.version === undefined ? null : r.version,\n    att: r.publish_attempts === undefined ? null : r.publish_attempts,\n    chk: n(r.last_checked)\n  };\n});\n\nconst counts = {};\nfor (const s of slots) { counts[s.st || 'blank'] = (counts[s.st || 'blank'] || 0) + 1; }\n\nconst floor = prevTotal === 0 ? 0 : Math.floor(prevTotal * 0.5);\nconst ok = slots.length > 0 && slots.length >= floor;\n\nconst payload = { taken_at: $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm'), source: 'n8n:slots', total: slots.length, counts, slots };\nconst json = JSON.stringify(payload);\nreturn [{ json: { ok: ok, pages: 1, total: slots.length, prevTotal: prevTotal, counts: counts, bytes: json.length, payload: json } }];"
+      }
+    },
+    {
+      "id": "4d635cb7-cce9-4097-82ca-eb5a105bf2d0",
+      "name": "Write slots-snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "slots-snapshot",
+            "verdict": "={{ $json.ok ? 'SNAPSHOT-OK' : 'SNAPSHOT-FAIL' }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "ea3cfb27-f761-4378-b79f-b8267a57b37e",
+      "name": "Snapshot Usable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ok }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            },
+            {
+              "leftValue": "={{ $json.total }}",
+              "operator": {
+                "operation": "gt",
+                "type": "number"
+              },
+              "rightValue": 0
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "4a5ffcb0-6f92-48af-a140-6ad6f69df4ef",
+      "name": "Record Snapshot Failure",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        180
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ total: $json.total, prevTotal: $json.prevTotal, why: $json.total === 0 ? 'جدول slots في n8n فارغ — السلوتات لسه في Airtable ولم تُستورد بعد' : 'اللقطة الجديدة أصغر من نصف السابقة — يُشتبه في فقد بيانات', kept: 'slots-snapshot' }) }}",
+            "state_key": "slots-snapshot-status",
+            "verdict": "SNAPSHOT-FAIL"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "slots-snapshot-status"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "9ac3fd58-9240-4cef-a311-f641d2681037",
+      "name": "Read Previous Snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        180,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "c9077c0c-be15-4054-8eba-02f3845530d6",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        340,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ecd8e9d5-2500-4f2a-b515-25f62400be04",
+      "name": "Clear Snapshot Failure",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        -140
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ total: $('Build Snapshot').first().json.total, prevTotal: $('Build Snapshot').first().json.prevTotal, bytes: $('Build Snapshot').first().json.bytes, note: 'فرع النجاح يمسح فشلاً سابقاً — بلا هذا يبقى SNAPSHOT-FAIL إنذاراً دائماً' }) }}",
+            "state_key": "slots-snapshot-status",
+            "verdict": "SNAPSHOT-OK"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "slots-snapshot-status"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Build Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Snapshot Usable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Snapshot Usable?": {
+      "main": [
+        [
+          {
+            "node": "Write slots-snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Record Snapshot Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 04:00 + 12:00": {
+      "main": [
+        [
+          {
+            "node": "Read Previous Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Previous Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Build Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write slots-snapshot": {
+      "main": [
+        [
+          {
+            "node": "Clear Snapshot Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 12:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Daily 04:00 + 12:00": {
+      "recurrenceRules": [
+        null,
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null,
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "qxyAfADwQU6NQDIt",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T20:32:00.647Z",
+      "updatedAt": "2026-09-17T20:32:00.647Z"
+    }
+  ],
+  "activeVersion": null
+}

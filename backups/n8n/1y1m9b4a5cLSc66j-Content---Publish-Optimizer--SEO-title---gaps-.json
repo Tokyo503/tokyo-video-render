@@ -1,0 +1,359 @@
+{
+  "id": "1y1m9b4a5cLSc66j",
+  "name": "Content — Publish Optimizer (SEO title + gaps)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T02:05:33.551Z",
+  "updatedAt": "2026-10-01T07:34:41.000Z",
+  "isArchived": true,
+  "versionId": "e3a101a2-2b8a-44e8-a1c9-b3895d052fad",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "2c9dc254-9e79-4828-b702-bb692512264e",
+      "name": "Daily 13:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "daysInterval": 1,
+              "field": "days",
+              "triggerAtHour": 13,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "bf29a2fa-19fe-44a2-83b9-36290cdba1fc",
+      "name": "Gemini SEO Optimizer",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "content": "=أنت خبير SEO للفيديو العربي على يوتيوب وتيكتوك، جمهورك 16-35 في الخليج.\n\nالمصدر الوحيد للحقيقة هو السكربت أدناه — هو ما سيسمعه المشاهد فعلاً. استخرج منه اسم العمل (اللعبة أو الأنمي أو النبتة) والشخصيات، وابنِ كل شيء عليه. إذا تعارض الخطّاف أو الوصف أو المصغرة الحالية مع السكربت، فالسكربت يفوز دائماً. ممنوع تماماً ذكر عمل أو شخصية لا تظهر في السكربت.\n\nالمنصة: {{ ($json.fields ?? $json).Platform }} | المحور: {{ ($json.fields ?? $json).Pillar }}\nالسكربت: {{ ((($json.fields ?? $json).Script) || \"\").slice(0, 1200) }}\nالخطاف: {{ ($json.fields ?? $json).Hook }}\nمفهوم المصغرة الحالي: {{ ($json.fields ?? $json)[\"Thumbnail concept\"] || \"لا يوجد\" }}\nالنص على الشاشة الحالي: {{ ($json.fields ?? $json)[\"On-screen text\"] || \"لا يوجد\" }}\n\nأخرج أربعة أجزاء مفصولة بـ ||| حرفياً، بلا مقدمة ولا ترقيم ولا علامات اقتباس ولا نجوم ولا شرح لتفكيرك:\n\n1) عنوان محسّن للبحث — 60 حرفاً فأقل. اسم العمل المذكور في السكربت في أول 25 حرفاً.\n\n2) مفهوم المصغرة — إن كان الحالي موجوداً ويطابق موضوع السكربت أعده حرفياً، وإلا ابتكر واحداً مطابقاً للسكربت في جملتين.\n\n3) النص على الشاشة — إن كان الحالي موجوداً ويطابق السكربت أعده حرفياً، وإلا اكتب عبارة من 4 كلمات فأقل مطابقة للسكربت.\n\n4) الهاشتاقات — من 6 إلى 8 وسوم في سطر واحد مفصولة بمسافات، كل واحدة تبدأ بـ #. اسم العمل المذكور في السكربت إلزامي، مع المحور ومصطلحات يبحث عنها الجمهور الخليجي. الوسوم العربية متعددة الكلمات توصل بشرطة سفلية.",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "4f1e7888-a1d6-492b-8b65-ddb14b1b08d0",
+      "name": "Output Has 4 Parts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.content?.parts?.[0]?.text }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "|||"
+            },
+            {
+              "leftValue": "={{ /\\bwait\\b|selection:|^\\s*\\*/im.test($json.content?.parts?.[0]?.text || '') }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "c6358a6c-0607-457f-b9ba-74069f2c49e2",
+      "name": "Split Gemini Output",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        -80
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rec-id",
+              "name": "recordId",
+              "type": "string",
+              "value": "={{ $('Find Slots With SEO Gaps').item.json.id }}"
+            },
+            {
+              "id": "slot-id",
+              "name": "slotId",
+              "type": "string",
+              "value": "={{ $('Find Slots With SEO Gaps').item.json.slotId }}"
+            },
+            {
+              "id": "seo-title",
+              "name": "titleSeo",
+              "type": "string",
+              "value": "={{ ($json.content.parts[0].text.split('|||')[0] || '').trim() || $('Find Slots With SEO Gaps').item.json.fields['Title (SEO)'] }}"
+            },
+            {
+              "id": "thumb",
+              "name": "thumbnailConcept",
+              "type": "string",
+              "value": "={{ ($json.content.parts[0].text.split('|||')[1] || '').trim() || $('Find Slots With SEO Gaps').item.json.fields['Thumbnail concept'] }}"
+            },
+            {
+              "id": "onscreen",
+              "name": "onScreenText",
+              "type": "string",
+              "value": "={{ ($json.content.parts[0].text.split('|||')[2] || '').trim() || $('Find Slots With SEO Gaps').item.json.fields['On-screen text'] }}"
+            },
+            {
+              "id": "tags",
+              "name": "hashtags",
+              "type": "string",
+              "value": "={{ ($json.content.parts[0].text.split('|||')[3] || '').trim() || $('Find Slots With SEO Gaps').item.json.fields['Hashtags'] }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "661596a3-9d67-4ee7-8a67-371100f0bbd2",
+      "name": "Sticky Note 95fc03ff",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## الكتابة صارت في n8n\nمنذ 2026-09-19 المصدر والوجهة كلاهما جدول slots (qNJsnQQumsn1QDId) — لا نداء Airtable.\nمعرّفات الحقول القديمة لم تعد مستخدمة، والمرآة هي من تدفع النتيجة إلى Airtable ليلاً.\n\nعقدة البحث صارت كوداً يطبّق نفس شرط filterByFormula حرفياً، ويخرج بشكل fields حتى يبقى موجّه Gemini بلا تعديل.",
+        "color": 4
+      }
+    },
+    {
+      "id": "24789df4-51d0-4532-a334-4352400c9360",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        140,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d42fced8-7131-4841-9ea9-2025759e7cc2",
+      "name": "Find Slots With SEO Gaps",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        320,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// المصدر صار جدول slots في n8n. نفس شرط Airtable:\n// (Scripted أو Approved أو Produced أو Scheduled) + سكربت أطول من 100 حرف + عنوان أو هاشتاقات فارغة، بحد ثمانية.\n// يخرج بشكل fields ليبقى نص الموجّه وعقدة التقسيم كما هما بلا تعديل.\nconst s = (v) => String(v == null ? '' : v).trim();\nconst ok = ['Scripted', 'Approved', 'Produced', 'Scheduled'];\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '' && s(r.slot_id).indexOf('probe-') !== 0);\n\nconst cand = rows.filter(r =>\n  ok.indexOf(s(r.status)) !== -1 &&\n  s(r.script).length > 100 &&\n  (s(r.title_seo) === '' || s(r.hashtags) === '')\n);\n\nreturn cand.slice(0, 8).map(r => ({ json: {\n  id: s(r.airtable_id),\n  slotId: r.slot_id,\n  priorVersion: r.version != null ? Number(r.version) : 0,\n  fields: {\n    'Platform': s(r.platform),\n    'Pillar': s(r.pillar),\n    'Script': s(r.script),\n    'Hook': s(r.hook),\n    'Thumbnail concept': s(r.thumbnail_concept),\n    'On-screen text': s(r.onscreen_text),\n    'Title (SEO)': s(r.title_seo),\n    'Hashtags': s(r.hashtags)\n  }\n} }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "3966664a-4f6a-4f9d-ae43-b7f2de5cdd33",
+      "name": "Write SEO Fields Back",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -80
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "hashtags": "={{ $json.hashtags }}",
+            "onscreen_text": "={{ $json.onScreenText }}",
+            "slot_id": "={{ $json.slotId }}",
+            "thumbnail_concept": "={{ $json.thumbnailConcept }}",
+            "title_seo": "={{ $json.titleSeo }}",
+            "updated_by": "n8n:5723717"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Gemini SEO Optimizer": {
+      "main": [
+        [
+          {
+            "node": "Output Has 4 Parts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Output Has 4 Parts?": {
+      "main": [
+        [
+          {
+            "node": "Split Gemini Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 13:00": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Find Slots With SEO Gaps",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Slots With SEO Gaps": {
+      "main": [
+        [
+          {
+            "node": "Gemini SEO Optimizer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Gemini Output": {
+      "main": [
+        [
+          {
+            "node": "Write SEO Fields Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 13:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "1y1m9b4a5cLSc66j",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T02:05:33.553Z",
+      "updatedAt": "2026-09-10T02:05:33.553Z"
+    }
+  ],
+  "activeVersion": null
+}

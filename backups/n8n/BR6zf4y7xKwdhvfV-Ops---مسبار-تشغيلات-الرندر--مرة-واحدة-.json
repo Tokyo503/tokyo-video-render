@@ -1,0 +1,199 @@
+{
+  "id": "BR6zf4y7xKwdhvfV",
+  "name": "Ops — مسبار تشغيلات الرندر (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T03:42:47.601Z",
+  "updatedAt": "2026-09-17T03:46:48.000Z",
+  "isArchived": true,
+  "versionId": "03782fb4-c0c7-4543-93ca-675aa122785f",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "c962d665-19b2-4a38-b1fc-9fadaf115f5b",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "937a4ffa-4ca5-44b9-bead-1fcdfffb6664",
+      "name": "Failed Run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs/35123033829",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5af969a6-cce1-4724-80cc-1e9f17d4572e",
+      "name": "Failed Run Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs/35123033829/jobs",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "328207c6-c017-4930-bf19-3ef53d22a2d8",
+      "name": "Render Runs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/runs?per_page=30",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "e12e09b2-360f-482e-9fa7-2c245945c1bf",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Failed Run').first().json;\nconst j = $('Failed Run Jobs').first().json;\nconst rr = $('Render Runs').first().json;\nconst failed = { name: r.name, path: r.path, event: r.event, branch: r.head_branch, sha: (r.head_sha||'').slice(0,7), conclusion: r.conclusion, created: r.created_at, title: r.display_title };\nconst jobList = (j.jobs||[]).map(function (x) { return { job: x.name, conclusion: x.conclusion, steps: (x.steps||[]).filter(function (s) { return s.conclusion && s.conclusion !== 'success' && s.conclusion !== 'skipped'; }).map(function (s) { return s.name + ':' + s.conclusion; }) }; });\nconst runs = (rr.workflow_runs||[]).map(function (x) { const mins = x.run_started_at && x.updated_at ? Math.round((new Date(x.updated_at) - new Date(x.run_started_at))/60000) : null; return { n: x.run_number, event: x.event, branch: x.head_branch, conclusion: x.conclusion, created: x.created_at, mins: mins }; });\nreturn [{ json: { failed: failed, jobList: jobList, total_render_runs: rr.total_count, runs: runs } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Failed Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed Run": {
+      "main": [
+        [
+          {
+            "node": "Failed Run Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed Run Jobs": {
+      "main": [
+        [
+          {
+            "node": "Render Runs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Runs": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "BR6zf4y7xKwdhvfV",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T03:42:47.603Z",
+      "updatedAt": "2026-09-17T03:42:47.603Z"
+    }
+  ],
+  "activeVersion": null
+}

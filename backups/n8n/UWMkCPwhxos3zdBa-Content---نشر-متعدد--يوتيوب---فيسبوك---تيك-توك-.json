@@ -1,0 +1,2831 @@
+{
+  "id": "UWMkCPwhxos3zdBa",
+  "name": "Content — نشر متعدد (يوتيوب + فيسبوك + تيك توك)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T19:46:19.495Z",
+  "updatedAt": "2026-10-01T07:36:20.000Z",
+  "isArchived": true,
+  "versionId": "15a8418f-c328-473f-9da4-875bdc00739d",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "9602ea15-b1f1-481b-ab4f-64b0be26084a",
+      "name": "Daily 11:00 + 13:00 + 16:00 + 21:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "0 11,13,16,21 * * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "70eea155-d544-4934-b93d-3a465de648d0",
+      "name": "Read Publish Switch",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "switch"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "9264c748-9cf2-4dc8-ab42-08d8f13c137d",
+      "name": "Publish Switch Not OFF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.verdict ?? \"\" }}",
+              "operator": {
+                "operation": "equals",
+                "type": "string"
+              },
+              "rightValue": "ON"
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "disabled": false
+    },
+    {
+      "id": "bad8c8f3-5c95-4bc5-a11e-44c734aa8fdd",
+      "name": "Parse Release Tag",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// المصدر صار صف جدول slots في n8n، لا سجل Airtable.\nconst r = $input.item.json || {};\nconst url = String(r.video_url || '');\nconst after = url.split('/download/')[1] || '';\nconst tag = after.split('/')[0] || '';\nconst hashtags = String(r.hashtags || '').trim();\nconst tags = hashtags.replace(/#/g, '').trim().split(/\\s+/).filter(Boolean).join(',');\nconst attempts = Number(r.publish_attempts || 0);\n// دعوة التفاعل حسب المنصة: «اشترك/الجرس/القناة» تخص يوتيوب وحده.\nconst cta = String(r.cta || '');\nconst ytOnly = /اشترك|الجرس|القناة|subscribe/i.test(cta);\nconst socialCta = (!cta || ytOnly) ? 'وش رأيك؟ اكتبه في التعليقات' : cta;\n// 2026-09-22 (الدور 13، البند 3): الوسوم حسب المنصة.\n// يوتيوب: الوسوم كلها في الوصف وفي حقل tags. تيك توك: أربعة وسوم تكفي. فيسبوك: بلا وسوم — لا وزن لها في الريلز وتشوّش الوصف.\nconst tagList = hashtags.split(/\\s+/).filter(x => x.indexOf('#') === 0);\nconst ttTags = tagList.slice(0, 4).join(' ');\nreturn { json: {\n  rowId: r.id,\n  recordId: r.airtable_id || '',\n  slotId: r.slot_id,\n  status: r.status || '',\n  owner: r.owner || 'unclaimed',\n  title: r.title_seo || '',\n  caption: r.caption || '',\n  cta: cta,\n  hashtags: hashtags,\n  description: [r.caption || '', cta, hashtags].join('\\n\\n'),\n  ttDescription: [r.caption || '', socialCta, ttTags].filter(Boolean).join('\\n\\n'),\n  fbDescription: [r.caption || '', socialCta].filter(Boolean).join('\\n\\n'),\n  ytTags: tags,\n  pillar: r.pillar || '',\n  platform: r.platform || '',\n  videoUrl: url,\n  priorVersion: r.version != null ? r.version : 0,\n  attempts: attempts,\n  nextAttempt: attempts + 1,\n  tag: tag\n} };"
+      }
+    },
+    {
+      "id": "69e93249-e16c-4b99-9b24-facda4341e96",
+      "name": "Get Release By Tag",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -120
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/tags/{{ $json.tag }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        }
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "5ef1d7a3-fbe7-4215-aef0-1a1e8d9f0c33",
+      "name": "Pick Release Assets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const assets = ($input.first().json.assets) || [];\nlet video = null;\nlet thumb = null;\nfor (const a of assets) { if (!video && a.content_type === 'video/mp4') { video = a; } }\nfor (const a of assets) { if (!thumb && a.content_type === 'image/jpeg') { thumb = a; } }\nreturn [{ json: {\n  videoAssetId: video ? video.id : null,\n  videoSize: video ? Number(video.size || 0) : 0,\n  thumbAssetId: thumb ? thumb.id : null,\n  hasVideo: !!video,\n  hasThumb: !!thumb\n} }];"
+      }
+    },
+    {
+      "id": "2c8cf140-089c-42f3-8ec5-1766a03c4a79",
+      "name": "Video Asset Over 1 MB?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        -120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.hasVideo }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $json.videoSize }}",
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "rightValue": 1000000
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "6951f3da-1184-4581-a51c-f6c0f8eee312",
+      "name": "Download Video Asset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        -220
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/assets/{{ $('Pick Release Assets').first().json.videoAssetId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "beeb7d7b-1b05-438f-9562-85b952bc5c55",
+      "name": "Upload To YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        -220
+      ],
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Parse Release Tag').item.json.title }}",
+        "categoryId": "20",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Parse Release Tag').item.json.description }}",
+          "tags": "={{ $('Parse Release Tag').item.json.ytTags }}",
+          "privacyStatus": "public",
+          "notifySubscribers": false,
+          "selfDeclaredMadeForKids": false,
+          "embeddable": true
+        }
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "id": "d56e8321-7172-48fc-8068-b26d2a9b085f",
+      "name": "Route Publish Outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2200,
+        -380
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "youtube-ok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.uploadId ?? \"\" }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "no-video-id",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.uploadId ?? \"\" }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "empty"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "facebook",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.uploadId ?? \"\" }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "tiktok",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.uploadId ?? \"\" }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "allMatchingOutputs": true
+        }
+      }
+    },
+    {
+      "id": "ec8de273-956d-49d5-8fa8-8f4dadac4ccb",
+      "name": "Write publish-fail (no id)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        -320
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-fail-no-id"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "publish-fail-no-id",
+            "verdict": "FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish', github: 'stage=no-video-id', airtable: $('Parse Release Tag').item.json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "fe76a0b7-a48a-4cc1-a167-1e7766d4ec53",
+      "name": "Re-download For Facebook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        -100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/assets/{{ $('Pick Release Assets').first().json.videoAssetId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "d9454b6e-af61-492e-ac3c-eb9bf1e7fe01",
+      "name": "Send To Facebook",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        -100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upload-post.com/api/upload",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "user",
+              "value": "default"
+            },
+            {
+              "name": "platform[]",
+              "value": "facebook"
+            },
+            {
+              "name": "facebook_page_id",
+              "value": "110491572147532"
+            },
+            {
+              "name": "facebook_media_type",
+              "value": "REELS"
+            },
+            {
+              "name": "title",
+              "value": "={{ $('Parse Release Tag').first().json.title }}"
+            },
+            {
+              "name": "description",
+              "value": "={{ $('Parse Release Tag').first().json.fbDescription }}"
+            },
+            {
+              "inputDataFieldName": "data",
+              "name": "video",
+              "parameterType": "formBinaryData"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "82bb06ad-3ca2-4cad-8447-43c95eab9924",
+      "name": "Write t2-facebook-send (queued)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        -180
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-facebook-send"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-facebook-send",
+            "verdict": "FB-QUEUED",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish-fb', github: 'stage=fb-send', airtable: $('Parse Release Tag').first().json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "0f7110e5-f3b6-42ee-8d2c-859aef0416b0",
+      "name": "Write t2-facebook-send (fail)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        60
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-facebook-send"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-facebook-send",
+            "verdict": "FB-FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish-fb', github: 'stage=fb-send', status: $('Send To Facebook').first().json.statusCode || null, body: JSON.stringify($('Send To Facebook').first().json.body || $('Send To Facebook').first().json.error || '').slice(0, 300), airtable: $('Parse Release Tag').first().json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "afdb36ad-4d61-4db5-b1ed-34fc85034c6b",
+      "name": "Re-download For TikTok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2420,
+        240
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/assets/{{ $('Pick Release Assets').first().json.videoAssetId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "5f56b606-b993-4e4e-b34b-1eb65debe6c7",
+      "name": "Send To TikTok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        240
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.upload-post.com/api/upload",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "user",
+              "value": "default"
+            },
+            {
+              "name": "platform[]",
+              "value": "tiktok"
+            },
+            {
+              "name": "title",
+              "value": "={{ $('Parse Release Tag').first().json.title }}"
+            },
+            {
+              "name": "description",
+              "value": "={{ $('Parse Release Tag').first().json.ttDescription }}"
+            },
+            {
+              "name": "is_ai_generated",
+              "value": "true"
+            },
+            {
+              "inputDataFieldName": "data",
+              "name": "video",
+              "parameterType": "formBinaryData"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      }
+    },
+    {
+      "id": "f4102576-522f-4868-9c31-f82720ba5ef4",
+      "name": "Write t2-tiktok-send (queued)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2860,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-tiktok-send"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-tiktok-send",
+            "verdict": "TT-QUEUED",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish-tt', github: 'stage=tt-send', airtable: $('Parse Release Tag').first().json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "ec597eff-0c1b-484f-92b3-efbac31e2500",
+      "name": "Write t2-tiktok-send (fail)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        400
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-tiktok-send"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-tiktok-send",
+            "verdict": "TT-FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish-tt', github: 'stage=tt-send', status: $('Send To TikTok').first().json.statusCode || null, body: JSON.stringify($('Send To TikTok').first().json.body || $('Send To TikTok').first().json.error || '').slice(0, 300), airtable: $('Parse Release Tag').first().json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "124e3699-484d-4129-bf16-7ccdccb3402e",
+      "name": "Write publish-fail (download)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        20
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-fail-download"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "publish-fail-download",
+            "verdict": "FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish', github: 'stage=download', airtable: $('Parse Release Tag').item.json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "87609cbd-6866-45ca-a5a1-ace290b381a3",
+      "name": "Write publish-fail (upload)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        -60
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-fail-upload"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "publish-fail-upload",
+            "verdict": "FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish', github: 'stage=upload', airtable: $('Parse Release Tag').item.json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "7b38a1e9-c77c-498c-bb71-fcd69657ca83",
+      "name": "Write publish-fail (tag)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        160
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-fail-tag"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "publish-fail-tag",
+            "verdict": "FAIL",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: 'publish', github: 'stage=tag', airtable: $('Parse Release Tag').item.json.slotId }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "be11a619-5301-433e-b5b9-dd1fa6f97f1d",
+      "name": "Sticky Note 1e6d7b3b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## مفتاح الإيقاف يفشل مغلقاً\nالشرط: verdict == \"ON\" بالضبط.\nأي قيمة أخرى — OFF أو فارغ أو صف محذوف — تحجب النشر.\n\nتنبيه: هذا انحراف مقصود عن Make. الأصل هناك verdict != \"OFF\"، أي أن المفتاح المفقود يعني «انشر». قُلِب في 2026-09-10.\n\nلتشغيل النشر: غيّر صف state_key=switch في ops_state إلى verdict=ON.\nلإيقافه فوراً: أي قيمة غير ON، أو احذف الصف.\nالقيمة الحالية: ON (منذ 2026-09-16).\n\nمخزن التشغيل صار جدول slots في n8n (qNJsnQQumsn1QDId) منذ 2026-09-18 — لا يوجد نداء Airtable واحد في هذا السير.",
+        "color": 4
+      }
+    },
+    {
+      "id": "b000e023-cfa4-42ec-9cae-16cdd564bed6",
+      "name": "Sticky Note a85bcde4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## ثغرة: containsSyntheticMedia غير مدعوم\nMake ترفع مع containsSyntheticMedia = true — إفصاح يوتيوب عن المحتوى المولّد بالذكاء الاصطناعي.\nعقدة يوتيوب في n8n لا تعرض هذا الخيار، فالرفع من هنا يتم بلا إفصاح.\nنفس الثغرة الموجودة في ناشر الأرشيف.\nأفصح يدوياً من YouTube Studio، أو أبقِ النشر في Make.",
+        "color": 2
+      }
+    },
+    {
+      "id": "ea6f4989-8238-41f8-b503-2ac4f6d25d66",
+      "name": "Sticky Note 1f20e035",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## لماذا يُنزَّل الفيديو ثلاث مرات\nفي Make كانت الحزمة الثنائية 2.body متاحة لكل المسارات.\nفي n8n البيانات الثنائية تسير مع العنصر، وعقدة يوتيوب ترجع uploadId فقط بلا ثنائي — فلا يصل الملف إلى فرعي فيسبوك وتيك توك.\nالحل المستخدم: إعادة تنزيل الأصل في كل فرع.\nالتكلفة: ثلاث عمليات تنزيل بدل واحدة. لو أزعجك ذلك، الخيار البديل هو رفع الملف إلى تخزين وسيط مرة واحدة وتمرير الرابط.",
+        "color": 3
+      }
+    },
+    {
+      "id": "5facc664-c6a1-4854-bb0e-1551fd68e14e",
+      "name": "Sticky Note b6b10298",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        1072
+      ],
+      "parameters": {
+        "content": "## فحص الحجم من بيانات الإصدار\nMake كانت تنزّل الملف ثم تفحص length(2.body) > 1MB.\nهنا يُقرأ حجم الأصل من رد releases/tags قبل التنزيل — نفس الحماية بلا تنزيل ملف تالف.",
+        "color": 4
+      }
+    },
+    {
+      "id": "3b9790fd-1b82-4d9f-863e-bce1e848840b",
+      "name": "Third Failure?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        660
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Parse Release Tag').item.json.nextAttempt }}",
+              "operator": {
+                "operation": "gte",
+                "type": "number"
+              },
+              "rightValue": 3
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "053ef910-2b81-4bda-95f8-bba2c56357b2",
+      "name": "Declare Synthetic Media",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2530,
+        -760
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Route Publish Outcome').item.json.uploadId, status: { privacyStatus: 'public', embeddable: true, selfDeclaredMadeForKids: false, containsSyntheticMedia: true } }) }}",
+        "method": "PUT",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://www.googleapis.com/youtube/v3/videos?part=status"
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "bc631292-7bac-4189-9b7e-48e6ee1af3a7",
+      "name": "Transient Upload Error?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        20
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": "={{ String($('Upload To YouTube').item.json.error || '').toLowerCase() }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "too many requests"
+            },
+            {
+              "leftValue": "={{ String($('Upload To YouTube').item.json.error || '').toLowerCase() }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "quota"
+            },
+            {
+              "leftValue": "={{ String($('Upload To YouTube').item.json.error || '').toLowerCase() }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "ratelimit"
+            },
+            {
+              "leftValue": "={{ String($('Upload To YouTube').item.json.error || '').toLowerCase() }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "429"
+            },
+            {
+              "leftValue": "={{ String($('Upload To YouTube').item.json.error || '').toLowerCase() }}",
+              "operator": {
+                "operation": "contains",
+                "type": "string"
+              },
+              "rightValue": "503"
+            }
+          ],
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "7707e8b6-74b6-475e-a79a-3a30b70b7e51",
+      "name": "Re-download For UP YouTube",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        900
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "outputPropertyName": "data",
+              "responseFormat": "file"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "url": "=https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/assets/{{ $('Pick Release Assets').first().json.videoAssetId }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "ca9bdcba-500b-4bd4-af16-12f5e758afc4",
+      "name": "YouTube Via Upload-Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        900
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "user",
+              "value": "default"
+            },
+            {
+              "name": "platform[]",
+              "value": "youtube"
+            },
+            {
+              "name": "title",
+              "value": "={{ $('Parse Release Tag').item.json.title }}"
+            },
+            {
+              "name": "description",
+              "value": "={{ $('Parse Release Tag').item.json.description }}"
+            },
+            {
+              "name": "categoryId",
+              "value": "20"
+            },
+            {
+              "name": "privacyStatus",
+              "value": "public"
+            },
+            {
+              "name": "containsSyntheticMedia",
+              "value": "true"
+            },
+            {
+              "name": "selfDeclaredMadeForKids",
+              "value": "false"
+            },
+            {
+              "name": "embeddable",
+              "value": "true"
+            },
+            {
+              "name": "defaultLanguage",
+              "value": "ar"
+            },
+            {
+              "name": "async_upload",
+              "value": "false"
+            },
+            {
+              "inputDataFieldName": "data",
+              "name": "video",
+              "parameterType": "formBinaryData"
+            }
+          ]
+        },
+        "contentType": "multipart-form-data",
+        "genericAuthType": "httpCustomAuth",
+        "method": "POST",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 120000
+        },
+        "sendBody": true,
+        "url": "https://api.upload-post.com/api/upload"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "6cb21a05-39a5-4c4d-bec3-14b4ebf3380c",
+      "name": "Extract YT ID (UP)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        900
+      ],
+      "parameters": {
+        "jsCode": "const res = $input.first().json || {};\nconst s = JSON.stringify(res);\nconst m1 = s.match(/(?:youtu\\.be\\/|watch\\?v=|shorts\\/)([A-Za-z0-9_-]{11})/);\nconst m2 = s.match(/\"video_id\"\\s*:\\s*\"([A-Za-z0-9_-]{11})\"/);\nconst uploadId = m1 ? m1[1] : (m2 ? m2[1] : '');\nreturn [{ json: { uploadId, requestId: res.request_id || '', via: 'upload-post', raw: s.slice(0, 600) } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "e086477c-13f3-442b-a2f2-3862b72b5417",
+      "name": "Have YT ID?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3520,
+        900
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.uploadId }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "6fc935ea-594c-4309-8071-474282db9729",
+      "name": "Upload Pending?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3740,
+        1000
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.requestId }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "ed629ea4-adfa-4a97-a483-7f43cc493247",
+      "name": "Wait 90s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        3960,
+        1000
+      ],
+      "parameters": {
+        "amount": 90,
+        "unit": "seconds"
+      },
+      "webhookId": "1c97decc-e20a-463c-850f-ab320b53e303"
+    },
+    {
+      "id": "0568b58e-724e-4ae4-8ad4-4236970c23d8",
+      "name": "Upload-Post Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4180,
+        1000
+      ],
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "url": "=https://api.upload-post.com/api/uploadposts/status?request_id={{ $('Extract YT ID (UP)').item.json.requestId }}"
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "3d410513-853c-4c9c-bded-fe3cd3219209",
+      "name": "Extract YT ID (Status)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4400,
+        1000
+      ],
+      "parameters": {
+        "jsCode": "const res = $input.first().json || {};\nconst s = JSON.stringify(res);\nconst m1 = s.match(/(?:youtu\\.be\\/|watch\\?v=|shorts\\/)([A-Za-z0-9_-]{11})/);\nconst m2 = s.match(/\"video_id\"\\s*:\\s*\"([A-Za-z0-9_-]{11})\"/);\nconst uploadId = m1 ? m1[1] : (m2 ? m2[1] : '');\nreturn [{ json: { uploadId, requestId: $('Extract YT ID (UP)').first().json.requestId, via: 'upload-post-status', raw: s.slice(0, 600) } }];",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "b1f8e913-f455-410d-8a5a-3835faa566ce",
+      "name": "Resolved After Wait?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4620,
+        1000
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.uploadId }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              },
+              "rightValue": ""
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "eb33b363-a30a-48ae-bbab-068b536cb005",
+      "name": "Write t2-yt-pending",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5060,
+        1100
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $('Parse Release Tag').item.json.slotId, request_id: $('Resolved After Wait?').item.json.requestId, note: 'رفع يوتيوب عبر Upload-Post ما زال جارياً بعد 90 ثانية. السلوت محجوز بـPublished URL=pending حتى لا يُرفع مرتين — تحقّق من القناة ثم اكتب المعرّف.' }) }}",
+            "state_key": "t2-yt-pending",
+            "verdict": "YT-PENDING"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-yt-pending"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "b8e1fd33-4ba9-43af-b32a-4a707cc30d27",
+      "name": "Email Published + Kwai",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        -560
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '✅ نُشر — ' + $('Parse Release Tag').item.json.slotId, body: ('نُشر علنياً على يوتيوب' + ($('Route Publish Outcome').item.json.via ? ' (عبر Upload-Post الاحتياطي — الغلاف المخصص قد لا يُضبط)' : '') + '\\n' + $('Parse Release Tag').item.json.title + '\\nhttps://youtu.be/' + $('Route Publish Outcome').item.json.uploadId + '\\n\\nفيسبوك وتيك توك أُرسلا آلياً — لا ترفعهما يدوياً.\\n\\n=== كواي (يدوي) ===\\nالملف: ' + $('Parse Release Tag').item.json.videoUrl + '\\n\\n' + $('Parse Release Tag').item.json.caption + '\\n\\n' + $('Parse Release Tag').item.json.cta + '\\n' + $('Parse Release Tag').item.json.hashtags).slice(0, 3000) } }) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "b8f3a826-030c-49b9-99b9-b700dd7d1bdf",
+      "name": "Email Blocked After Three",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3080,
+        660
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "jsonBody": "={{ JSON.stringify({ event_type: 'n8n-alert', client_payload: { title: '⛔ حُجز بعد ثلاث محاولات — ' + $('Parse Release Tag').item.json.slotId, body: 'فشل نشر هذا السلوت ثلاث مرات متتالية فنُقل إلى Blocked حتى لا يخنق الطابور.\\n' + $('Parse Release Tag').item.json.title + '\\n\\nقل لـClaude «السلوت المحجوز» ليشخّصه ويعيده.' } }) }}",
+        "method": "POST",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendBody": true,
+        "specifyBody": "json",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/dispatches"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "f6cf48d3-c420-40b9-bcae-c264508358a7",
+      "name": "Read FB Sent Marker",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        -20
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "={{ 'sent-fb:' + $('Parse Release Tag').first().json.slotId }}"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "07d76aff-86b9-4e85-9fab-32403e3f5da1",
+      "name": "FB Not Sent Yet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -20
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.verdict ?? '' }}",
+              "operator": {
+                "operation": "notEquals",
+                "type": "string"
+              },
+              "rightValue": "SENT"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "f06a6d63-349b-4835-a83f-6bb439e4ce69",
+      "name": "Read TT Sent Marker",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        340
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "={{ 'sent-tt:' + $('Parse Release Tag').first().json.slotId }}"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "7163753f-d1e3-4542-a4b5-e020596ac82c",
+      "name": "TT Not Sent Yet?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.verdict ?? '' }}",
+              "operator": {
+                "operation": "notEquals",
+                "type": "string"
+              },
+              "rightValue": "SENT"
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "cf0b1502-3252-4834-86b7-15cb4570c766",
+      "name": "FB Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2750,
+        -140
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ Number($json.statusCode || 0) }}",
+              "operator": {
+                "operation": "lt",
+                "type": "number"
+              },
+              "rightValue": 300
+            },
+            {
+              "leftValue": "={{ Number($json.statusCode || 0) }}",
+              "operator": {
+                "operation": "gte",
+                "type": "number"
+              },
+              "rightValue": 200
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "5d19b721-510d-4fb2-85ff-58d79c0807ea",
+      "name": "TT Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2750,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ Number($json.statusCode || 0) }}",
+              "operator": {
+                "operation": "lt",
+                "type": "number"
+              },
+              "rightValue": 300
+            },
+            {
+              "leftValue": "={{ Number($json.statusCode || 0) }}",
+              "operator": {
+                "operation": "gte",
+                "type": "number"
+              },
+              "rightValue": 200
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "5436d5a0-96ca-4446-81f6-7f180e5e5782",
+      "name": "Mark FB Sent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        -180
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $('Parse Release Tag').first().json.slotId, note: 'علامة منع تكرار: أُرسل إلى فيسبوك فلا يُعاد إرساله إن أعيدت محاولة يوتيوب' }) }}",
+            "state_key": "={{ 'sent-fb:' + $('Parse Release Tag').first().json.slotId }}",
+            "verdict": "SENT"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "={{ 'sent-fb:' + $('Parse Release Tag').first().json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "2e2c4f31-9c69-4fe1-a565-74f89e89be77",
+      "name": "Mark TT Sent",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3080,
+        160
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ slot: $('Parse Release Tag').first().json.slotId, note: 'علامة منع تكرار: أُرسل إلى تيك توك فلا يُعاد إرساله إن أعيدت محاولة يوتيوب' }) }}",
+            "state_key": "={{ 'sent-tt:' + $('Parse Release Tag').first().json.slotId }}",
+            "verdict": "SENT"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "={{ 'sent-tt:' + $('Parse Release Tag').first().json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "ca1c7115-0496-44a2-b09a-2c45bf02698b",
+      "name": "Clear publish-fail-upload",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2600,
+        600
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ note: 'آخر نشر ليوتيوب نجح — يمسح FAIL القديم حتى لا يبقى إنذاراً دائماً في قارئ الحرّاس', slot: $('Parse Release Tag').item.json.slotId }) }}",
+            "state_key": "publish-fail-upload",
+            "verdict": "UPLOAD-CLEAR"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-fail-upload"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "0a5f443b-98c2-42e5-bcbe-f51c2f5f9814",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        620,
+        -120
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "76a325cb-2772-41ce-bf69-37377166449f",
+      "name": "Pick Publishable Slot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        -120
+      ],
+      "parameters": {
+        "jsCode": "// عقد النشر — مصدر واحد لا يتكرر:\n// الفرز أدناه مُشتقّ من هذا الكائن، وهو نفسه يُكتب إلى ops_state (publish-rule) ليقرأه حارس القابلية ومخطّط النشر.\n// 2026-09-22 (الدور 9، البند 8): المخطّط لم يعد يملك ترتيباً خاصاً به — يقرأ هذا العقد نفسه. تعديل الترتيب هنا يغيّر الثلاثة معاً.\nconst RULE = {\n  statuses: ['Produced', 'Scheduled'],\n  required: ['video_url', 'title_seo', 'pillar'],\n  mustBeEmpty: ['published_url'],\n  excludePrefix: 'probe-',\n  respectSchedule: true,\n  // رندرات الحزمة الجديدة (كاراوكي + مرئيات مولّدة + موسيقى): رقم التشغيلة في وسم الإصدار (v-<slot>-<run>) ≥ 87.\n  newLookMinRun: 87,\n  // حارس التجويع: تشغيلة 21:00 تقلب الطبقتين فتصرف قديماً واحداً كل يوم.\n  legacyFirstFromHour: 20,\n  // 2026-09-22 (الدور 9، البند 1): رندر متدنٍ لا يُنشر — يُحجز حتى يعيد المولّد رندره مرة واحدة، ثم تُقبل النتيجة أياً كانت.\n  // متدنٍ = أنمي/ألعاب سقطت من المرئيات المولّدة إلى الستوك (visuals_mode=stock-fallback)، أو سقطت محاذاة التعليق للتوقيت التقديري (caption_mode=weighted).\n  holdDegraded: { fallbackPillars: ['Anime', 'Gaming'], visualsFallback: 'stock-fallback', captionFallback: 'weighted', maxRerenders: 1 },\n  order: '11:00 و16:00: الحزمة الجديدة (تشغيلة ≥ 87) أولاً ثم المتراكم؛ 21:00: المتراكم أولاً. داخل كل طبقة: الأقدم موعداً، ثم ما بلا موعد بالأقدم معرّفاً. المتدني محجوز حتى إعادة رندر واحدة'\n};\n\nconst s = (v) => String(v == null ? '' : v).trim();\nconst rows = $input.all().map(i => i.json || {}).filter(r => r && s(r.slot_id) !== '');\n\nconst H = RULE.holdDegraded;\nconst degraded = (r) => (H.fallbackPillars.indexOf(s(r.pillar)) !== -1 && s(r.visuals_mode) === H.visualsFallback) || s(r.caption_mode) === H.captionFallback;\nconst held = (r) => degraded(r) && Number(r.rerender_count || 0) < H.maxRerenders;\n\nconst eligible = rows.filter(r =>\n  RULE.statuses.indexOf(s(r.status)) !== -1 &&\n  s(r.slot_id).indexOf(RULE.excludePrefix) !== 0 &&\n  RULE.required.every(f => s(r[f]) !== '') &&\n  RULE.mustBeEmpty.every(f => s(r[f]) === '')\n);\nconst heldList = eligible.filter(held).map(r => s(r.slot_id));\nconst cand = eligible.filter(r => !held(r));\n\nconst now = Date.now();\nconst when = (r) => { const t = s(r.scheduled_at); if (!t) { return null; } const ms = new Date(t).getTime(); return isNaN(ms) ? null : ms; };\nconst runOf = (r) => { const m = s(r.video_url).match(/\\/download\\/v-.*?-(\\d+)\\//); return m ? Number(m[1]) : 0; };\nconst newLook = (r) => runOf(r) >= RULE.newLookMinRun;\n\nconst notYet = RULE.respectSchedule ? cand.filter(r => { const w = when(r); return w !== null && w > now; }) : [];\nconst ready = cand.filter(r => notYet.indexOf(r) === -1);\n\nconst fifo = (list) => {\n  const due = list.filter(r => when(r) !== null).sort((a, b) => when(a) - when(b));\n  const undated = list.filter(r => when(r) === null).sort((a, b) => s(a.slot_id).localeCompare(s(b.slot_id)));\n  return due.concat(undated);\n};\nconst fresh = fifo(ready.filter(newLook));\nconst legacy = fifo(ready.filter(r => !newLook(r)));\nconst hour = $now.setZone('Asia/Riyadh').hour;\nconst legacyFirst = hour >= RULE.legacyFirstFromHour;\nconst queue = legacyFirst ? legacy.concat(fresh) : fresh.concat(legacy);\n\nreturn queue.slice(0, 1).map(r => ({ json: Object.assign({}, r, { _rule: RULE, _queueDepth: queue.length, _notYet: notYet.length, _freshDepth: fresh.length, _legacyDepth: legacy.length, _layer: legacyFirst ? 'legacy-first' : 'fresh-first', _held: heldList }) }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "cc738df0-7ed1-4e87-84a1-c14347273a15",
+      "name": "Mark Slot Published",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2420,
+        -560
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "owner": "unclaimed",
+            "published_at": "={{ $now.toISO() }}",
+            "published_url": "={{ 'https://youtu.be/' + $json.uploadId }}",
+            "slot_id": "={{ $('Parse Release Tag').item.json.slotId }}",
+            "status": "Published",
+            "updated_by": "n8n:publisher",
+            "version": "={{ $('Parse Release Tag').item.json.priorVersion + 1 }}",
+            "youtube_video_id": "={{ $json.uploadId }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Parse Release Tag').item.json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "55df9a26-1a0a-4d31-823a-da2159ffa17b",
+      "name": "Block Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1540,
+        160
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "owner": "unclaimed",
+            "slot_id": "={{ $('Parse Release Tag').item.json.slotId }}",
+            "status": "Blocked",
+            "updated_by": "n8n:publisher:bad-tag",
+            "version": "={{ $('Parse Release Tag').item.json.priorVersion + 1 }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Parse Release Tag').item.json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "6b10e477-5444-49fb-80ab-b8db582acd5d",
+      "name": "Bump Publish Attempts",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        660
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "owner": "={{ $('Parse Release Tag').item.json.nextAttempt >= 3 ? 'unclaimed' : $('Parse Release Tag').item.json.owner }}",
+            "publish_attempts": "={{ $('Parse Release Tag').item.json.nextAttempt }}",
+            "slot_id": "={{ $('Parse Release Tag').item.json.slotId }}",
+            "status": "={{ $('Parse Release Tag').item.json.nextAttempt >= 3 ? 'Blocked' : $('Parse Release Tag').item.json.status }}",
+            "updated_by": "={{ $('Parse Release Tag').item.json.nextAttempt >= 3 ? 'n8n:publisher:blocked-attempts' : 'n8n:publisher:attempt' }}",
+            "version": "={{ $('Parse Release Tag').item.json.nextAttempt >= 3 ? $('Parse Release Tag').item.json.priorVersion + 1 : $('Parse Release Tag').item.json.priorVersion }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Parse Release Tag').item.json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "893cf702-dd11-4202-9cfa-0d6bb7577b72",
+      "name": "Hold Slot (UP Pending)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4840,
+        1100
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "published_url": "={{ 'pending-upload-post:' + $json.requestId }}",
+            "slot_id": "={{ $('Parse Release Tag').item.json.slotId }}",
+            "updated_by": "n8n:publisher:up-pending"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $('Parse Release Tag').item.json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "a495218f-f126-46af-853e-acdf86602891",
+      "name": "Sticky Note queue-order",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        60
+      ],
+      "parameters": {
+        "color": 3,
+        "content": "## ترتيب الطابور — صُحّح 2026-09-20، طبقات 2026-09-22\nكان الفرز تنازلياً على slot_id مع أخذ سلوت واحد، فصار الطابور LIFO وبقيت فيديوهات يوليو واقفة.\n\nالترتيب الآن — طبقتان (قرار تحريري):\n• 11:00 و16:00: الحزمة الجديدة — رندر برقم تشغيلة ≥ 87 (كاراوكي + مرئيات مولّدة + موسيقى) أولاً حتى يظهر الشكل الجديد على القناة فوراً، ثم المتراكم.\n• 21:00: المتراكم القديم أولاً — حارس تجويع: 4 رندرات/يوم > 3 نشرات/يوم، فلولا هذا لما نُشر قديم أبداً.\nداخل كل طبقة: ما حلّ موعده بالأقدم موعداً، ثم ما بلا موعد بالأقدم معرّفاً؛ موعد في المستقبل يُستثنى.\nللعودة إلى طابور واحد: newLookMinRun = 0.\n\n## عقد النشر يُنشر من هنا\nكائن RULE في أعلى العقدة هو مصدر الفرز ومصدر ما يُكتب في publish-rule معاً. حارس القابلية يقرأ ذلك المفتاح بدل أن ينسخ الشرط.",
+        "height": 320,
+        "width": 420
+      }
+    },
+    {
+      "id": "b10e8cac-6932-4bba-b435-a05bc37cf7df",
+      "name": "Publish Rule Contract",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        860,
+        260
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ rule: $json._rule, queue_depth: $json._queueDepth, not_yet_due: $json._notYet, fresh_depth: $json._freshDepth, legacy_depth: $json._legacyDepth, layer_this_run: $json._layer, held_degraded: $json._held || [], source: 'الناشر UWMkCPwhxos3zdBa — عقده مُشتقّ من نفس الكائن الذي يفرز به، ويقرؤه حارس القابلية ومخطّط النشر' }) }}",
+            "state_key": "publish-rule",
+            "verdict": "RULE-PUBLISHED"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-rule"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      },
+      "onError": "continueRegularOutput",
+      "executeOnce": true
+    },
+    {
+      "id": "762e01be-001d-4fbb-ba6d-640d3abe4115",
+      "name": "Stagger FB 45m",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        -20
+      ],
+      "parameters": {
+        "amount": 45,
+        "unit": "minutes"
+      },
+      "webhookId": "378505f7-cd9d-4bd3-9f0f-9ec1bb76ebc2"
+    },
+    {
+      "id": "7e1f390d-0edc-446f-962d-3204e0cb6e10",
+      "name": "Stagger TikTok 90m",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        340
+      ],
+      "parameters": {
+        "amount": 90,
+        "unit": "minutes"
+      },
+      "webhookId": "221a2dec-de11-4dfe-b8bf-f9d9f5f5b505"
+    },
+    {
+      "id": "10201e21-5fa9-4141-8dcb-ae3bc16e7366",
+      "name": "Read Night Route",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1860,
+        -320
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "publish-night-via-uploadpost"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "46f37e22-c2af-4adb-a937-211346242dbb",
+      "name": "Night Via Upload-Post?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1920,
+        -220
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $now.setZone('Asia/Riyadh').hour >= 20 && String(($('Read Night Route').first().json || {}).verdict || '').toUpperCase() === 'ON' }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Read Publish Switch": {
+      "main": [
+        [
+          {
+            "node": "Publish Switch Not OFF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Release Tag": {
+      "main": [
+        [
+          {
+            "node": "Get Release By Tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Release By Tag": {
+      "main": [
+        [
+          {
+            "node": "Pick Release Assets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Block Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Release Assets": {
+      "main": [
+        [
+          {
+            "node": "Video Asset Over 1 MB?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video Asset Over 1 MB?": {
+      "main": [
+        [
+          {
+            "node": "Read FB Sent Marker",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read TT Sent Marker",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Night Route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Video Asset": {
+      "main": [
+        [
+          {
+            "node": "Night Via Upload-Post?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write publish-fail (download)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload To YouTube": {
+      "main": [
+        [
+          {
+            "node": "Route Publish Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write publish-fail (upload)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Publish Outcome": {
+      "main": [
+        [
+          {
+            "node": "Mark Slot Published",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write publish-fail (no id)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [],
+        []
+      ]
+    },
+    "Re-download For Facebook": {
+      "main": [
+        [
+          {
+            "node": "Send To Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send To Facebook": {
+      "main": [
+        [
+          {
+            "node": "FB Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-facebook-send (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-download For TikTok": {
+      "main": [
+        [
+          {
+            "node": "Send To TikTok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send To TikTok": {
+      "main": [
+        [
+          {
+            "node": "TT Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-tiktok-send (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write publish-fail (upload)": {
+      "main": [
+        [
+          {
+            "node": "Transient Upload Error?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transient Upload Error?": {
+      "main": [
+        [
+          {
+            "node": "Re-download For UP YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Bump Publish Attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Re-download For UP YouTube": {
+      "main": [
+        [
+          {
+            "node": "YouTube Via Upload-Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Via Upload-Post": {
+      "main": [
+        [
+          {
+            "node": "Extract YT ID (UP)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract YT ID (UP)": {
+      "main": [
+        [
+          {
+            "node": "Have YT ID?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Have YT ID?": {
+      "main": [
+        [
+          {
+            "node": "Route Publish Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Upload Pending?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload Pending?": {
+      "main": [
+        [
+          {
+            "node": "Wait 90s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route Publish Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 90s": {
+      "main": [
+        [
+          {
+            "node": "Upload-Post Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload-Post Status": {
+      "main": [
+        [
+          {
+            "node": "Extract YT ID (Status)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract YT ID (Status)": {
+      "main": [
+        [
+          {
+            "node": "Resolved After Wait?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolved After Wait?": {
+      "main": [
+        [
+          {
+            "node": "Route Publish Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hold Slot (UP Pending)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Declare Synthetic Media": {
+      "main": [
+        [
+          {
+            "node": "Email Published + Kwai",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Third Failure?": {
+      "main": [
+        [
+          {
+            "node": "Email Blocked After Three",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read FB Sent Marker": {
+      "main": [
+        [
+          {
+            "node": "FB Not Sent Yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read TT Sent Marker": {
+      "main": [
+        [
+          {
+            "node": "TT Not Sent Yet?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Write t2-facebook-send (queued)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-facebook-send (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-facebook-send (queued)": {
+      "main": [
+        [
+          {
+            "node": "Mark FB Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Write t2-tiktok-send (queued)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-tiktok-send (fail)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-tiktok-send (queued)": {
+      "main": [
+        [
+          {
+            "node": "Mark TT Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Publish Switch Not OFF?": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Publishable Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Publishable Slot": {
+      "main": [
+        [
+          {
+            "node": "Parse Release Tag",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Publish Rule Contract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Slot Published": {
+      "main": [
+        [
+          {
+            "node": "Declare Synthetic Media",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Clear publish-fail-upload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Block Slot": {
+      "main": [
+        [
+          {
+            "node": "Write publish-fail (tag)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write publish-fail (download)": {
+      "main": [
+        [
+          {
+            "node": "Bump Publish Attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write publish-fail (no id)": {
+      "main": [
+        [
+          {
+            "node": "Bump Publish Attempts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bump Publish Attempts": {
+      "main": [
+        [
+          {
+            "node": "Third Failure?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hold Slot (UP Pending)": {
+      "main": [
+        [
+          {
+            "node": "Write t2-yt-pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 11:00 + 13:00 + 16:00 + 21:00": {
+      "main": [
+        [
+          {
+            "node": "Read Publish Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "FB Not Sent Yet?": {
+      "main": [
+        [
+          {
+            "node": "Stagger FB 45m",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stagger FB 45m": {
+      "main": [
+        [
+          {
+            "node": "Re-download For Facebook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TT Not Sent Yet?": {
+      "main": [
+        [
+          {
+            "node": "Stagger TikTok 90m",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stagger TikTok 90m": {
+      "main": [
+        [
+          {
+            "node": "Re-download For TikTok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Night Via Upload-Post?": {
+      "main": [
+        [
+          {
+            "node": "Re-download For UP YouTube",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Upload To YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Night Route": {
+      "main": [
+        [
+          {
+            "node": "Download Video Asset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 11:00 + 20:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Daily 11:00 + 16:00 + 21:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Daily 11:00 + 13:00 + 16:00 + 21:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "UWMkCPwhxos3zdBa",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T19:46:19.498Z",
+      "updatedAt": "2026-09-10T19:46:19.498Z"
+    }
+  ],
+  "activeVersion": null
+}

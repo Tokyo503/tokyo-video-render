@@ -1,0 +1,151 @@
+{
+  "id": "rdkFA9BzKKSApTgJ",
+  "name": "Ops — Upload-Post Read (قراءة فقط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-25T03:44:10.969Z",
+  "updatedAt": "2026-09-26T23:24:16.949Z",
+  "isArchived": false,
+  "versionId": "7be3a546-cbca-4c41-b185-ea753c43b264",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "3ce52a7e-9efb-4480-b671-40192440a799",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8b92f57e-3dc1-47a1-8930-526c122eeccc",
+      "name": "Target",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "u1",
+              "name": "path",
+              "type": "string",
+              "value": "uploadposts/post-analytics?platform=youtube&user=default&platform_post_id=iM6QqvEGnU8"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e4a4581a-9ea5-4c73-88e0-5f56ecc72668",
+      "name": "Read Upload-Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.upload-post.com/api/\" + $json.path }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "246321ae-c44d-4ebd-9f7d-0b7348ce2e71",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $input.first().json || {};\nconst b = r.body || {};\nconst m = (((b.platforms || {}).youtube || {}).post_metrics) || null;\nreturn [{ json: { status: r.statusCode, metrics: m, raw: m ? '' : JSON.stringify(b).slice(0, 400) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Target": {
+      "main": [
+        [
+          {
+            "node": "Read Upload-Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Upload-Post": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "rdkFA9BzKKSApTgJ",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-25T03:44:10.971Z",
+      "updatedAt": "2026-09-25T03:44:10.971Z"
+    }
+  ],
+  "activeVersion": null
+}

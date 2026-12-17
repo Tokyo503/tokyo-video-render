@@ -1,0 +1,165 @@
+{
+  "id": "QvzmmxVB5gxTke9Z",
+  "name": "Ops — حذف السلوتات الوهمية للاختبار (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T02:23:20.932Z",
+  "updatedAt": "2026-09-21T02:23:44.000Z",
+  "isArchived": true,
+  "versionId": "2420cf26-a6d3-4772-b6f1-08b38b54b46d",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "00ba5ebf-8aa8-4160-81f2-5efe48d4aaa5",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "1512e125-e331-496f-8fdf-fa647713f066",
+      "name": "Delete ghost slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "cap-test-karaoke-1"
+            },
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "cap-test-karaoke-2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8184ee5d-efc8-4ca7-be6a-1dc10c928849",
+      "name": "Delete ghost thumb keys",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "anyCondition",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "thumb-cap-test-karaoke-1"
+            },
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "thumb-cap-test-karaoke-2"
+            }
+          ]
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "305c1fd0-ed18-428f-8f05-32e75885a4d5",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const slots = $(\"Delete ghost slots\").all().map(i => i.json.slot_id || i.json.id);\nconst keys = $input.all().map(i => i.json.state_key || i.json.id).filter(Boolean);\nreturn [{ json: { deleted_slots: slots, deleted_keys: keys } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Delete ghost slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete ghost slots": {
+      "main": [
+        [
+          {
+            "node": "Delete ghost thumb keys",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete ghost thumb keys": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "QvzmmxVB5gxTke9Z",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T02:23:20.934Z",
+      "updatedAt": "2026-09-21T02:23:20.934Z"
+    }
+  ],
+  "activeVersion": null
+}

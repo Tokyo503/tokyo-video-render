@@ -1,0 +1,52 @@
+name: agent-reader
+
+# Stage 5: the guard reader on Actions (JOB=reader in agents/guards_ops.py), port of n8n EsI4OKdAKjcquyd5.
+# One brief a day at 14:00 Riyadh from every guard key: bad verdicts, stopped heartbeats, the writer-gate streak.
+# READER_LIVE below: 0 = shadow (writes guards-brief only, for comparison with n8n's brief); 1 = live — files or comments the
+# GitHub Issue, e-mails through n8n-alert (repository_dispatch, hence contents: write) and writes guards-latest + Known-Issues
+# to the vault. The live reader steps aside if today's brief already went out, so the 17:00 cron backup is safe.
+run-name: reader${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "reader (kept for the clock's dispatch shape)"
+        required: false
+        default: "reader"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+      force:
+        description: "1 = send today's brief again"
+        required: false
+        default: "0"
+
+permissions:
+  contents: write   # repository_dispatch → n8n-alert (the e-mail)
+  issues: write     # the guard digest issue
+
+concurrency:
+  group: agent-reader
+  cancel-in-progress: false
+
+jobs:
+  reader:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Guard reader (guards_ops.py JOB=reader)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          VAULT_DEPLOY_KEY: ${{ secrets.VAULT_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          JOB: reader
+          READER_LIVE: "1"   # round 23 #2 (2026-10-01): live — the n8n reader EsI4OKdAKjcquyd5 is unpublished
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+          FORCE: ${{ inputs.force || '0' }}
+        run: python3 guards_ops.py

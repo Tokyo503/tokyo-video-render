@@ -1,0 +1,4 @@
+{
+  "publish_switch": "ON",
+  "_note": "publish_switch: anything but ON stops the GitHub publisher. Change here = commit. Round 33 #5: the experiment switches (voice / caption / motion / length) live only in config/experiments.json - the dispatcher reads them there too."
+}

@@ -1,0 +1,177 @@
+{
+  "id": "A5yGqfkESA6qHgR8",
+  "name": "Ops — GitHub Read (file or folder)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T23:06:59.112Z",
+  "updatedAt": "2026-10-04T23:21:54.626Z",
+  "isArchived": false,
+  "versionId": "ce610716-3754-46f4-988a-15ea5dbe428e",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "3d836809-50cb-4052-8b15-e13bfc3bfff0",
+      "name": "Run",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "e56a2f18-3d19-40a0-bc18-2259a41e2df1",
+      "name": "Target",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t1",
+              "name": "repo",
+              "type": "string",
+              "value": "Tokyo503/tokyo-video-render"
+            },
+            {
+              "id": "t2",
+              "name": "path",
+              "type": "string",
+              "value": "actions/jobs/111549416061/logs"
+            },
+            {
+              "id": "t3",
+              "name": "ranges",
+              "type": "string",
+              "value": "1-90"
+            },
+            {
+              "id": "t4",
+              "name": "grep",
+              "type": "string",
+              "value": ""
+            },
+            {
+              "id": "t5",
+              "name": "ctx",
+              "type": "string",
+              "value": "0"
+            }
+          ]
+        },
+        "includeOtherFields": false,
+        "mode": "manual"
+      }
+    },
+    {
+      "id": "3d93f555-d829-4f7a-a5af-b0fd3bbc8e1e",
+      "name": "Read Path",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github+json"
+            }
+          ]
+        },
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {},
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "url": "=https://api.github.com/repos/{{ $json.repo }}/{{ $json.path.startsWith('contents/') || $json.path.startsWith('actions/') || $json.path.startsWith('pulls') || $json.path.startsWith('branches') || $json.path.startsWith('commits') || $json.path.startsWith('issues') ? $json.path : 'contents/' + $json.path }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "a19b422a-7f34-4461-a581-75de1d314957",
+      "name": "Decode",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const t = $('Target').first().json;\nconst all = $input.all().map(i => i.json || {});\nconst it = all[0] || {};\nif (Array.isArray(it.secrets)) return [{ json: { secrets: it.secrets.map(s => s.name + ' | ' + s.updated_at) } }];\nif (Array.isArray(it.workflow_runs)) return [{ json: { runs: it.workflow_runs.map(r => [r.id, r.name, r.run_number, r.status, r.conclusion, r.created_at, r.head_sha && r.head_sha.slice(0,7), r.event].join(' | ')) } }];\nif (it.jobs) return [{ json: { jobs: it.jobs.map(j => [j.id, j.name, j.conclusion, (j.steps||[]).map(s => s.name + ':' + s.conclusion).join(' | ')].join(' || ')) } }];\nif (all.length > 1 && all.every(x => x.name && x.type)) return [{ json: { dir: all.map(x => x.type + ' ' + x.path + ' ' + (x.size||'')) } }];\nif (it.content && it.encoding === 'base64') {\n  const text = Buffer.from(String(it.content).replace(/\\n/g,''), 'base64').toString('utf8');\n  const lines = text.split('\\n');\n  const out = [];\n  const g = String(t.grep || '');\n  if (g) {\n    const re = new RegExp(g);\n    const ctx = Number(t.ctx || 0);\n    const keep = new Set();\n    lines.forEach((l, i) => { if (re.test(l)) for (let k = Math.max(0, i-ctx); k <= Math.min(lines.length-1, i+ctx); k++) keep.add(k); });\n    [...keep].sort((a,b)=>a-b).forEach(i => out.push((i+1) + ': ' + lines[i]));\n  } else {\n    const [a, b] = String(t.ranges || '').split('-').map(Number);\n    const s = a || 1, e = Math.min(b || lines.length, lines.length);\n    for (let i = s; i <= e; i++) out.push(i + ': ' + lines[i-1]);\n  }\n  return [{ json: { path: it.path, sha: it.sha, total: lines.length, text: out.join('\\n') } }];\n}\nconst s = typeof it.data === 'string' ? it.data : JSON.stringify(it);\nconst g = String(t.grep || '');\nconst lines = String(s).split('\\n').map(l => l.replace(/^\\S+Z\\s/, ''));\nconst f = g ? lines.filter(l => new RegExp(g).test(l)) : lines;\nreturn [{ json: { lines: f.slice(-80) } }];"
+      }
+    }
+  ],
+  "connections": {
+    "Run": {
+      "main": [
+        [
+          {
+            "node": "Target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Target": {
+      "main": [
+        [
+          {
+            "node": "Read Path",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Path": {
+      "main": [
+        [
+          {
+            "node": "Decode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "A5yGqfkESA6qHgR8",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T23:06:59.114Z",
+      "updatedAt": "2026-09-22T23:06:59.114Z"
+    }
+  ],
+  "activeVersion": null
+}

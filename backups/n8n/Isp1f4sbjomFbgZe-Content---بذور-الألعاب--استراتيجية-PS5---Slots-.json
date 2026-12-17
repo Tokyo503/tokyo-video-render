@@ -1,0 +1,454 @@
+{
+  "id": "Isp1f4sbjomFbgZe",
+  "name": "Content — بذور الألعاب (استراتيجية PS5 → Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T13:56:48.098Z",
+  "updatedAt": "2026-10-01T07:34:46.000Z",
+  "isArchived": true,
+  "versionId": "91c05c08-d898-43ee-ac75-c001420ee7f3",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "39d2a952-7c06-440f-8885-634b32f93e9f",
+      "name": "Saturday 07:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                6
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b7e91f60-5a01-4f7e-8c88-61e3f18ddb2f",
+      "name": "Read Learn Latest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "learn-latest"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "7625a999-565d-4ec9-ab2a-c5a5c8b3f5d8",
+      "name": "Build Slot Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "game-id",
+              "name": "gameRecordId",
+              "type": "string",
+              "value": "={{ $json.airtable_id }}"
+            },
+            {
+              "id": "slot-id",
+              "name": "slotId",
+              "type": "string",
+              "value": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd-HHmm') }}-GM-{{ $json.airtable_id }}"
+            },
+            {
+              "id": "cycle",
+              "name": "cycle",
+              "type": "string",
+              "value": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM') }}"
+            },
+            {
+              "id": "brief",
+              "name": "brief",
+              "type": "string",
+              "value": "=[بذرة آلية — تحتاج مراجعة] لعبة استراتيجية على PS5: {{ $json.game }} — النوع: {{ $json.genre_ar }}. الزاوية: {{ $json.content_angle_ar }} السعر التقريبي {{ $json.price_usd }} دولار ({{ $json.price_sar }} ريال). تقييم الشورتس {{ $json.shorts_score }}/5. تحقق من سعر المتجر السعودي وحالة PS Plus قبل التصوير.\n\n—— توجيه الأداء (آلي، من حلقة التعلّم — آخر تحديث {{ $(\"Read Learn Latest\").first().json.checked_at || \"لا يوجد بعد\" }}):\n{{ $(\"Read Learn Latest\").first().json.verdict || \"لا يوجد حكم بعد\" }}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c2cf4f48-ab69-4ed2-8ea4-963b2eae8f2e",
+      "name": "Sticky Note a620cd63",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## صفر Airtable\nالمصدر: جدول games في n8n (pq1JsCQ0rOnAVBFX)، يملأه سير الاستيراد VrN1TQqKPK2BbH6w مرة واحدة بعد تصفير حد Airtable.\nالوجهة: جدول slots بعلامة dirty، والمرآة اليومية تنشئ السجل المقابل في Airtable لاحقاً.\nالتعليم Scripted صار في جدول games نفسه.\n\nقبل الاستيراد: الجدول فارغ، فيُكتب t2-gameseed بحكم GAMES-EMPTY — وقوف معلن لا صامت.\n\nحقلا CHECK وربط اللعبة سقطا — بلا عمود مقابل؛ معرّف اللعبة محفوظ داخل slot_id بصيغة ...-GM-<recordId>.",
+        "color": 4
+      }
+    },
+    {
+      "id": "8ad0a312-278c-4a71-b8c6-59bac3681de6",
+      "name": "Sticky Note 56d5f16c",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## learn-latest\nيقرأ من جدول بيانات n8n اسمه ops_state (بديل مخزن Make 140504).\nالجدول فارغ حتى تُنقل «حلقة التعلّم» 6144585 — حتى ذلك الحين يُكتب نص بديل صريح في البذرة بدل حكم ملفّق.",
+        "color": 5
+      }
+    },
+    {
+      "id": "63a7e5fb-53fd-44b1-a59c-fc0be0c61389",
+      "name": "Create Slot in n8n store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "format": "short",
+            "hook": "={{ $json.brief }}",
+            "month": "={{ $json.cycle }}",
+            "needs_text_backfill": false,
+            "owner": "unclaimed",
+            "pillar": "Gaming",
+            "platform": "TikTok",
+            "slot_id": "={{ $json.slotId }}",
+            "status": "Idea",
+            "updated_by": "n8n:game-seeder",
+            "version": 1
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "cdc02f72-72eb-4d9c-925b-873b2b889dba",
+      "name": "Read Games Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pq1JsCQ0rOnAVBFX"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "07490d76-32e6-4d2a-b01d-b738f11534a9",
+      "name": "Pick Games",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const t = function (v) { return String(v == null ? '' : v); };\n\n// المصدر صار جدول games في n8n بدل كتالوج Airtable.\n// قبل تشغيل سير الاستيراد VrN1TQqKPK2BbH6w الجدول فارغ، والفرع الفارغ يسجّل ذلك صراحةً\n// بدل أن يمرّ بصمت ويُحسب نجاحاً.\nlet rows = [];\ntry { rows = $input.all().map(function (i) { return i.json || {}; }).filter(function (r) { return r && t(r.airtable_id).trim() !== ''; }); } catch (e) { rows = []; }\n\nif (!rows.length) { return [{ json: { empty: true, reason: 'جدول games فارغ — لم يُستورد الكتالوج بعد', total: 0 } }]; }\n\nconst eligible = rows.filter(function (r) {\n  return t(r.status) === 'Shortlisted' && Number(r.shorts_score || 0) >= 3;\n});\neligible.sort(function (a, b) { return Number(b.shorts_score || 0) - Number(a.shorts_score || 0); });\nconst picked = eligible.slice(0, 5);\n\nif (!picked.length) { return [{ json: { empty: true, reason: 'لا توجد لعبة Shortlisted بتقييم 3 فأكثر — الكتالوج يحتاج إضافة', total: rows.length } }]; }\n\nreturn picked.map(function (r) { return { json: Object.assign({ empty: false, total: rows.length }, r) }; });"
+      }
+    },
+    {
+      "id": "86fb0d38-e1fb-4f46-b315-824c2a8cd671",
+      "name": "Has Games?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.empty }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          }
+        }
+      }
+    },
+    {
+      "id": "7b20270e-2cd2-45b6-a93f-46e6d44e5e90",
+      "name": "Mark Game Scripted",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "airtable_id"
+          ],
+          "value": {
+            "airtable_id": "={{ $('Build Slot Payload').all()[$runIndex].json.gameRecordId }}",
+            "status": "Scripted"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "pq1JsCQ0rOnAVBFX"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "airtable_id",
+              "keyValue": "={{ $('Build Slot Payload').all()[$runIndex].json.gameRecordId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "b8392a7c-a7eb-4b8d-871e-dc57d891e449",
+      "name": "Write t2-gameseed (empty)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ reason: $json.reason, rows_in_games_table: $json.total, fix: 'GAMES-WAIT-OK = الكتالوج لم يُستورد بعد (حد Airtable) — انتظار معروف لا عطل، وبذّار Steam يغطي الألعاب. GAMES-EMPTY = الكتالوج موجود لكن نفدت الألعاب المؤهلة — يحتاج إضافة' }) }}",
+            "state_key": "t2-gameseed",
+            "verdict": "={{ Number($json.total || 0) === 0 ? 'GAMES-WAIT-OK' : 'GAMES-EMPTY' }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-gameseed"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Saturday 07:30": {
+      "main": [
+        [
+          {
+            "node": "Read Learn Latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slot Payload": {
+      "main": [
+        [
+          {
+            "node": "Create Slot in n8n store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Learn Latest": {
+      "main": [
+        [
+          {
+            "node": "Read Games Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Games Store": {
+      "main": [
+        [
+          {
+            "node": "Pick Games",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Games": {
+      "main": [
+        [
+          {
+            "node": "Has Games?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Games?": {
+      "main": [
+        [
+          {
+            "node": "Build Slot Payload",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write t2-gameseed (empty)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Slot in n8n store": {
+      "main": [
+        [
+          {
+            "node": "Mark Game Scripted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Saturday 07:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Isp1f4sbjomFbgZe",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T13:56:48.101Z",
+      "updatedAt": "2026-09-10T13:56:48.101Z"
+    }
+  ],
+  "activeVersion": null
+}

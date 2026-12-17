@@ -1,0 +1,821 @@
+{
+  "id": "ipkIF3fSI7meqho9",
+  "name": "Content — تسليم التعريب إلى Drive",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T14:20:42.002Z",
+  "updatedAt": "2026-10-01T07:36:56.000Z",
+  "isArchived": true,
+  "versionId": "5da2e3ee-5ada-46be-be65-a95e7a3b68c6",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "190ad359-d79e-4160-afb9-f41fbca90fa0",
+      "name": "Arabization Delivery Hook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "tokyo-arabization-delivery",
+        "responseMode": "onReceived"
+      },
+      "webhookId": "e6e5fc9e-eb2d-4fd0-9fa3-5820442e42ae"
+    },
+    {
+      "id": "31be5487-f6e7-4f5a-bc3f-61fcb9316ab0",
+      "name": "Normalize Hook Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "gate-pillar",
+              "name": "gatePillar",
+              "value": "={{ $json.body?.pillar ?? $json.pillar ?? \"\" }}",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "80613efc-602e-43a5-9ecc-9e12162aa442",
+      "name": "GitHub Latest Release",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/latest",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "ca7dc2b6-3312-4cc3-bb1c-a3521b040613",
+      "name": "Derive Slot ID And Asset",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rel = $input.first().json;\nconst tag = String(rel.tag_name || '');\nconst tagParts = tag.split('-');\nconst suffix = tagParts[tagParts.length - 1] || '';\nconst month = $now.setZone('Asia/Riyadh').toFormat('yyyy-MM');\nconst asset = (rel.assets || []).find(a => a.name === 'output.mp4');\nreturn [{ json: {\n  tagName: tag,\n  releaseName: rel.name || '',\n  slotId: month + '-AR-' + suffix,\n  cycle: month,\n  assetUrl: asset ? asset.url : '',\n  hasAsset: !!asset\n} }];"
+      }
+    },
+    {
+      "id": "275ef73c-9355-45ac-bc38-f4d1bf341013",
+      "name": "Check Slot Already Exists",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb?maxRecords=1&filterByFormula={{ encodeURIComponent(\"{Slot ID}='\" + $json.slotId + \"'\") }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "8f0fc868-4c5b-477c-aea9-ccf339a8afda",
+      "name": "New Release?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ($json.records || []).length }}",
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              },
+              "rightValue": 0
+            },
+            {
+              "leftValue": "={{ $('Derive Slot ID And Asset').first().json.hasAsset }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "b7c38a7a-d258-48ea-8a2d-16db575db9c9",
+      "name": "Download Release Asset",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Derive Slot ID And Asset').first().json.assetUrl }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/octet-stream"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "2cdd232d-6a74-454b-98a9-66557c05fc84",
+      "name": "Upload To Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1540,
+        -100
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $('Derive Slot ID And Asset').first().json.tagName }}.mp4",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1utStqZtHF5QEzOxZ73Lo9iInF90EEv41"
+        },
+        "options": {
+          "simplifyOutput": true
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "2b763787-032f-4844-98c8-4461e40f2898",
+      "name": "Share File Publicly",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1760,
+        -100
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "share",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.id }}"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "reader",
+            "type": "anyone",
+            "allowFileDiscovery": false
+          }
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "IwP6QWZ6tz39Xm4K",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "7c7dd7ba-ae3b-4950-8716-e08ee8c0f72d",
+      "name": "Gemini Editor Pass",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        -100
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت محرر محتوى لقناة عربية قصيرة تستهدف جمهور ١٦-٣٥ في السعودية والخليج.\n\nعنوان المقطع: {{ $(\"Derive Slot ID And Asset\").first().json.releaseName }}\nالمعرّف: {{ $(\"Derive Slot ID And Asset\").first().json.tagName }}\n\nاكتب أربعة عناصر مفصولة بالرمز ||| فقط. لا تكتب مقدمة ولا ترقيم ولا شرح.\n\nالأول: عنوان SEO بالعربية، ٦٠ حرفاً فأقل، الكلمة المفتاحية في أوله.\nالثاني: كابشن بالعربية الخليجية، سطران أو ثلاثة، يفتح بخطاف ويختم بسؤال يستفز التعليق.\nالثالث: نص شاشة قصير جداً، خمس كلمات فأقل.\nالرابع: عشرة هاشتاقات عربية وإنجليزية مفصولة بمسافة.\n\nالشكل الحرفي للمخرج:\nالعنوان|||الكابشن|||نص الشاشة|||الهاشتاقات"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "95c96a15-f08d-428b-9861-7b3b6c2dd8d5",
+      "name": "Gemini Planner Pass",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        2200,
+        -100
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=أنت مخطط نشر لقناة عربية قصيرة تلتزم بثلاثة محاور فقط: Gaming وAnime وGardening.\n\nالعنوان: {{ ($json.content?.parts?.[0]?.text ?? \"\").split(\"|||\")[0].trim() }}\nالكابشن: {{ (($json.content?.parts?.[0]?.text ?? \"\").split(\"|||\")[1] ?? \"\").trim() }}\nعمود مبدئي رجّحته بوابة الاستقبال (استرشادي فقط، لا تتقيّد به إن خالف المحتوى الفعلي): {{ $(\"Normalize Hook Payload\").first().json.gatePillar || \"غير متوفر\" }}\n\nاكتب خمسة عناصر مفصولة بالرمز ||| فقط، بلا مقدمة ولا شرح.\n\nالأول: المنصة الأنسب — اكتب TikTok أو YouTube فقط.\nالثاني: الصيغة — اكتب short أو long-form فقط.\nالثالث: فكرة صورة مصغّرة بالعربية — وصف بصري ملموس في سطرين: ماذا يُرى في الإطار، وما النص الكبير عليها.\nالرابع: دعوة للتفاعل بالعربية الخليجية، جملة واحدة قصيرة.\nالخامس: عمود المحتوى — اكتب كلمة واحدة فقط من هذه الأربع: Gaming أو Anime أو Gardening أو OUT. استخدم OUT فقط إن كان المحتوى فعلاً خارج المحاور الثلاثة تمامًا (تاريخ، أساطير، سياسة، جرائم، علوم عامة، إلخ) ولا ينتمي لأي منها. إن كان قريبًا من أحد الثلاثة فاختره ولا تستخدم OUT.\n\nالشكل: المنصة|||الصيغة|||فكرة الصورة|||الدعوة|||العمود"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "332c23eb-0a33-44d5-b110-b38ddac6433f",
+      "name": "Merge Both Passes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function textOf(n) { try { return String($(n).first().json.content.parts[0].text || '').trim(); } catch (e) { return '__DEGRADED__'; } }\nconst ed = textOf('Gemini Editor Pass');\nconst pl = textOf('Gemini Planner Pass');\nconst e = ed.split('|||');\nconst p = pl.split('|||');\nconst t = i => String(i || '').trim();\nconst pillarRaw = t(p[4]);\nconst pillar = pillarRaw === 'Anime' ? 'Anime' : (pillarRaw === 'Gardening' ? 'Gardening' : 'Gaming');\nconst slot = $('Derive Slot ID And Asset').first().json;\nconst drive = $('Upload To Drive').first().json;\nreturn [{ json: {\n  editorRaw: ed,\n  plannerRaw: pl,\n  editorOk: ed.includes('|||'),\n  plannerOk: pl.includes('|||'),\n  title: t(e[0]),\n  caption: t(e[1]),\n  onScreen: t(e[2]),\n  hashtags: t(e[3]),\n  titleLen: t(e[0]).length,\n  platform: t(p[0]) === 'YouTube' ? 'YouTube' : 'TikTok',\n  format: t(p[1]) === 'long-form' ? 'long-form' : 'short',\n  thumbIdea: t(p[2]),\n  cta: t(p[3]),\n  pillarRaw: pillarRaw,\n  pillar: pillar,\n  isOut: pillarRaw === 'OUT',\n  slotId: slot.slotId,\n  cycle: slot.cycle,\n  tagName: slot.tagName,\n  releaseName: slot.releaseName,\n  driveId: drive.id,\n  gatePillar: $('Normalize Hook Payload').first().json.gatePillar || '',\n  dayName: $now.setZone('Asia/Riyadh').toFormat('cccc'),\n  today: $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd')\n} }];"
+      }
+    },
+    {
+      "id": "d97c5cf0-8db7-4653-9aad-4de15e2471f8",
+      "name": "Route Delivery Outcome",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2640,
+        -100
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "accepted",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.editorOk }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.plannerOk }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.titleLen }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    },
+                    "rightValue": 3
+                  },
+                  {
+                    "leftValue": "={{ $json.isOut }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "false",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "out-of-identity",
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.editorOk }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.plannerOk }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "leftValue": "={{ $json.titleLen }}",
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    },
+                    "rightValue": 3
+                  },
+                  {
+                    "leftValue": "={{ $json.isOut }}",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "degraded"
+        }
+      }
+    },
+    {
+      "id": "12ffee3b-b868-478d-b05b-fd87575dfc41",
+      "name": "Create Produced Slot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2860,
+        -260
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ typecast: true, fields: { \"fldvK9DZnFaVHbtQl\": $json.slotId, \"fldmUjlsfgKPQu0Gj\": $json.cycle, \"fldyXXOs0ImxKHiUp\": $json.today, \"fldWSMzTmy6i76nr3\": $json.dayName, \"fldkcaVd5lKjodfpP\": $json.platform, \"flddSfu1PRUc1mdAG\": $json.format, \"fldFmCQbPVXuQMOf9\": $json.pillar, \"fldc6qz6UntpOy3t0\": $json.title, \"fld9VxX6p2MbKRobW\": $json.caption, \"fldMbpLbJ6xIpGXvc\": $json.onScreen, \"fldbjNYXiEU8ZPb3i\": $json.hashtags, \"fldKsX5SJkPQrdCSg\": $json.thumbIdea, \"fldc9JZxL3Czyu9Y3\": $json.cta, \"fldk07yBXjoa8aqJH\": $json.tagName, \"fldgTIStDeq1rxYVO\": \"Produced\", \"fldihyHnUZqZfuepF\": \"https://drive.usercontent.google.com/download?id=\" + $json.driveId + \"&export=download\" } }) }}"
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      }
+    },
+    {
+      "id": "98f57f9e-6c88-42ce-99fd-7b42a589fbef",
+      "name": "DM Delivered",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3080,
+        -260
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=:film_frames: *مقطع معرّب جاهز*\n{{ $(\"Merge Both Passes\").first().json.releaseName }}\n\n{{ ($(\"Merge Both Passes\").first().json.gatePillar && $(\"Merge Both Passes\").first().json.gatePillar !== $(\"Merge Both Passes\").first().json.pillarRaw) ? (\"⚠️ تعارض تصنيف: البوابة رجّحت *\" + $(\"Merge Both Passes\").first().json.gatePillar + \"* والتسليم رجّح *\" + $(\"Merge Both Passes\").first().json.pillarRaw + \"*.\\n\\n\") : \"\" }}*السلوت:* `{{ $(\"Merge Both Passes\").first().json.slotId }}`\n*العمود:* {{ $(\"Merge Both Passes\").first().json.pillarRaw }}\n\n*العنوان:* {{ $(\"Merge Both Passes\").first().json.title }}\n\n*الكابشن:*\n{{ $(\"Merge Both Passes\").first().json.caption }}\n\n*نص الشاشة:* {{ $(\"Merge Both Passes\").first().json.onScreen }}\n\n*الهاشتاقات:*\n{{ $(\"Merge Both Passes\").first().json.hashtags }}\n\n*المنصة المقترحة:* {{ $(\"Merge Both Passes\").first().json.platform }}\n\n*فكرة الصورة:*\n{{ $(\"Merge Both Passes\").first().json.thumbIdea }}\n\n*الدعوة:* {{ $(\"Merge Both Passes\").first().json.cta }}\n\n<https://drive.google.com/file/d/{{ $(\"Merge Both Passes\").first().json.driveId }}/view|فتح الفيديو>",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "6d4cde3f-4b05-4502-8e2e-108f3c6476de",
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "a64aab7e-ac74-459e-bd80-7ebf976d765d",
+      "name": "DM Out Of Identity",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        2860,
+        -60
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=🚫 *رُفض عند التسليم — المحتوى خارج الهوية الثلاثية*\n\nالإصدار: `{{ $json.tagName }}`\nالعنوان: {{ $json.title }}\nعمود بوابة الاستقبال (إن توفر): {{ $json.gatePillar || \"غير مُمرَّر\" }}\nقرار التسليم: OUT\n\nالفيديو *مرفوع ومحفوظ* في Drive لكن **لم يُنشأ أي سجل في Airtable** — لن يدخل خط الإنتاج أو النشر تلقائيًا.\n<https://drive.google.com/file/d/{{ $json.driveId }}/view|فتح الفيديو> لمراجعته يدويًا وتقرير مصيره.\n\n_هذا رفض من الطبقة الثانية (التسليم) بعد أن مرّ من بوابة الاستقبال — يستحق مراجعة لماذا لم تُوقفه البوابة الأولى._",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "219e7228-2f15-4fdb-8200-ba105271347f",
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "1d571e2e-8620-4dfa-8e11-ba769887ee70",
+      "name": "DM Delivery Degraded",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        2860,
+        160
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=🚨 *تدهور توليد بيانات النشر — لم يُنشأ سجل*\n\nالإصدار: `{{ $json.tagName }}`\nالفيديو *مرفوع ومحفوظ* في Drive: <https://drive.google.com/file/d/{{ $json.driveId }}/view|فتح>\n\nأحد محركي التوليد لم يرجع الشكل المطلوب المفصول بـ `|||`.\n*مخرج المحرر:* `{{ $json.editorRaw.slice(0, 100) }}`\n*مخرج المخطط:* `{{ $json.plannerRaw.slice(0, 100) }}`\n\nلم يُكتب سجل في Airtable عمدًا — لو كُتب لحمل قيمًا افتراضية كاذبة (Gaming/TikTok/short) ودخل خط الإنتاج كأنه سليم.\n\n_الإصدار لم يُسجّل، فأي تشغيل لاحق للويبهوك سيعيد المحاولة._",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "webhookId": "42dbe8f3-7520-4df6-aac3-44d25ffa8111",
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "3ac83d4d-9635-4333-a981-91267ad701f6",
+      "name": "Sticky Note b5893a7e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## رابط الويبهوك تغيّر\nفي Make كان hook 2620748 على gateway.\nهنا المسار /webhook/tokyo-arabization-delivery على tokyo503.app.n8n.cloud.\nمن يستدعي هذا الويبهوك يجب أن يُحدَّث ليشير للرابط الجديد — وعندها يتوقف نظير Make عن الاستقبال.\nلا يمكن للنظامين استقبال نفس النداء.",
+        "color": 2
+      }
+    },
+    {
+      "id": "a431f093-3829-4b71-adcd-50c06eccf6fe",
+      "name": "Sticky Note 891ccc3e",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## الحماية من التكرار\nفحص Airtable على Slot ID قبل أي تنزيل أو رفع — مطابق لـ Make.\nلو السجل موجود، لا شيء يحدث.\nأضفت شرطاً ثانياً: وجود أصل باسم output.mp4. في Make كان الرابط سيُبنى فارغاً وتفشل العقدة بدل أن تتوقف بهدوء.",
+        "color": 4
+      }
+    },
+    {
+      "id": "3017c873-ed27-48fd-b54b-c5bd0d3ec864",
+      "name": "Sticky Note 6de7d53b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## لا كتابة عند التدهور\nثلاثة مخارج: مقبول، خارج الهوية (OUT)، متدهور.\nفي الحالتين الأخيرتين الفيديو يبقى مرفوعاً في Drive بلا سجل Airtable — مقصود.\nالإصدار لا يُسجَّل، فإعادة استدعاء الويبهوك تعيد المحاولة.",
+        "color": 3
+      }
+    }
+  ],
+  "connections": {
+    "Arabization Delivery Hook": {
+      "main": [
+        [
+          {
+            "node": "Normalize Hook Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Hook Payload": {
+      "main": [
+        [
+          {
+            "node": "GitHub Latest Release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub Latest Release": {
+      "main": [
+        [
+          {
+            "node": "Derive Slot ID And Asset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Derive Slot ID And Asset": {
+      "main": [
+        [
+          {
+            "node": "Check Slot Already Exists",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Slot Already Exists": {
+      "main": [
+        [
+          {
+            "node": "New Release?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "New Release?": {
+      "main": [
+        [
+          {
+            "node": "Download Release Asset",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Release Asset": {
+      "main": [
+        [
+          {
+            "node": "Upload To Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload To Drive": {
+      "main": [
+        [
+          {
+            "node": "Share File Publicly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Share File Publicly": {
+      "main": [
+        [
+          {
+            "node": "Gemini Editor Pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Editor Pass": {
+      "main": [
+        [
+          {
+            "node": "Gemini Planner Pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Planner Pass": {
+      "main": [
+        [
+          {
+            "node": "Merge Both Passes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Both Passes": {
+      "main": [
+        [
+          {
+            "node": "Route Delivery Outcome",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Delivery Outcome": {
+      "main": [
+        [
+          {
+            "node": "Create Produced Slot",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DM Out Of Identity",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "DM Delivery Degraded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Produced Slot": {
+      "main": [
+        [
+          {
+            "node": "DM Delivered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "ipkIF3fSI7meqho9",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T14:20:42.008Z",
+      "updatedAt": "2026-09-10T14:20:42.008Z"
+    }
+  ],
+  "activeVersion": null
+}

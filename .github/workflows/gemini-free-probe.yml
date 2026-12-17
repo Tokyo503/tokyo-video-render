@@ -1,0 +1,61 @@
+name: gemini-free-probe
+
+# Round 21: does the free-tier key (GEMINI_FREE_API_KEY, a separate project with no billing) answer, and on which
+# models? Also lists where the workflows pass GEMINI_API_KEY, so the free key can be wired next to it.
+# store_key=yes also hands the free key to the automaton gateway (Supabase edge-function secret GEMINI_FREE_KEY)
+# without it ever being printed; the automaton experiment then runs on the no-billing project only.
+run-name: gemini free probe (store_key=${{ inputs.store_key }})
+on:
+  workflow_dispatch:
+    inputs:
+      store_key:
+        description: "yes = also set GEMINI_FREE_KEY on the automaton-gw Supabase function"
+        required: false
+        default: "no"
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Try the free key
+        env:
+          KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "@@ NO_KEY"; exit 1; }
+          body='{"contents":[{"parts":[{"text":"اكتب سطر واحد بالعربية الخليجية عن سر مخفي في لعبة إلدن رينج."}]}],"generationConfig":{"maxOutputTokens":400}}'
+          for m in gemini-2.5-flash-lite gemini-3.1-flash-lite-preview gemini-2.5-flash gemini-3-flash-preview; do
+            code=$(curl -sS -o r.json -w '%{http_code}' -H 'Content-Type: application/json' -H "x-goog-api-key: $KEY" --data "$body" "https://generativelanguage.googleapis.com/v1beta/models/$m:generateContent" || echo 000)
+            txt=$(jq -r '.candidates[0].content.parts[0].text // .error.message // empty' r.json 2>/dev/null | tr '\n' ' ' | head -c 180)
+            echo "@@ $m HTTP $code :: $txt"
+          done
+          curl -sS -H "x-goog-api-key: $KEY" 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200' | jq -r '.models[].name' 2>/dev/null | grep -i flash | sed 's/^/@@ model: /' || true
+      - name: Try the OpenAI-compatible endpoint with a tool (what the automaton uses)
+        env:
+          KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+        run: |
+          for m in gemini-2.5-flash-lite gemini-2.5-flash; do
+            jq -n --arg m "$m" '{model:$m,max_tokens:300,messages:[{role:"user",content:"Call the sleep tool for 60 seconds."}],tools:[{type:"function",function:{name:"sleep",description:"Sleep",parameters:{type:"object",properties:{duration_seconds:{type:"number"}},required:["duration_seconds"]}}}],tool_choice:"auto"}' > c.json
+            code=$(curl -sS -o r.json -w '%{http_code}' -H 'Content-Type: application/json' -H "Authorization: Bearer $KEY" --data @c.json https://generativelanguage.googleapis.com/v1beta/openai/chat/completions || echo 000)
+            echo "@@ compat $m HTTP $code :: $(jq -c '.choices[0].message.tool_calls[0].function // .error.message // .' r.json 2>/dev/null | head -c 200)"
+          done
+      - name: Where GEMINI_API_KEY is passed
+        run: |
+          grep -rn 'GEMINI_API_KEY' .github/workflows/ | sed 's/^/@@ wf- /' || true
+      - name: Hand the free key to the automaton gateway
+        if: ${{ inputs.store_key == 'yes' }}
+        env:
+          KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          SB: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          [ -n "$KEY" ] && [ -n "$SB" ] || { echo "@@ STORE missing secret"; exit 1; }
+          jq -n --arg v "$KEY" '[{name:"GEMINI_FREE_KEY",value:$v}]' > s.json
+          code=$(curl -sS -o r.txt -w '%{http_code}' -X POST -H "Authorization: Bearer $SB" -H 'Content-Type: application/json' --data @s.json https://api.supabase.com/v1/projects/ghornzlhvqnzbijagvwy/secrets || echo 000)
+          rm -f s.json
+          echo "@@ STORE GEMINI_FREE_KEY HTTP $code $(head -c 200 r.txt)"

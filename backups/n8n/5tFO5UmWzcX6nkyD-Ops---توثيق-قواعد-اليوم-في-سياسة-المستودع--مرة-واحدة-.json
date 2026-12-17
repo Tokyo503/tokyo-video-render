@@ -1,0 +1,200 @@
+{
+  "id": "5tFO5UmWzcX6nkyD",
+  "name": "Ops — توثيق قواعد اليوم في سياسة المستودع (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T01:20:08.919Z",
+  "updatedAt": "2026-09-22T17:15:59.000Z",
+  "isArchived": true,
+  "versionId": "6590fdb3-0f4a-43f1-8994-edd5946d5b7b",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "401e92db-78b3-416b-9c71-2025f30304b1",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "fb21f7d4-af7e-4ff6-84b0-14f1910b347c",
+      "name": "Fetch policy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/TOKYO503-REPO-POLICY.md?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "07e667a2-dec2-43de-9960-5ca0b319970c",
+      "name": "Append section",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $input.first().json; let text = Buffer.from(b.content, \"base64\").toString(\"utf8\");\nif (text.includes(\"## Visuals and AI rules (2026-09-22)\")) throw new Error(\"section already present\");\nconst section = [\n\"\", \"## Visuals and AI rules (2026-09-22)\", \"\",\n\"- **Generated visuals rule (owner decision, standing):** any anime or game whose material is copyrighted is rendered with AI-generated visuals, never with the work's own footage. The dispatcher sends `visuals=ai` for Anime and Gaming slots; `gen_visuals.py` makes three original stills per script; Gardening keeps licensed stock. Stock is the automatic fallback and `visuals_mode` records what happened (release notes, n8n callback, `t2-visuals-fail`).\",\n\"- **Copyright screening judges the script, not the subject:** naming an anime or game is commentary; risk means the script itself asks to show protected footage, owned music, or promises human action. Applies to the approver and the weekly audit.\",\n\"- **Captions:** word-timed karaoke via `align_words.py` (faster-whisper); weighted timing is the fallback; `caption_mode` is recorded the same way as `visuals_mode`. Never pass the script text as whisper `initial_prompt` (it skips audio).\",\n\"- **Music beds:** `assets/music/<pillar>.mp3` (Mixkit Stock Music Free License, see `assets/music/README.md`); the dispatcher sends `music=asset:<pillar>`; `render.sh` accepts the `asset:` form without any download.\",\n\"- **n8n Gemini nodes must carry an explicit credential** (`Google Gemini(PaLM) Api account`, id `tBPfGSFW2kf4TyB5`). Nodes left without one silently run on n8n gateway credits, which ran out on 2026-09-21 (HTTP 402) and would have blocked the whole content chain. Preflight checks Gemini daily at 01:30 and closes the gates on failure.\",\n\"- **Render Callback stage guard:** a callback for an unknown `slot_id` is rejected, never upserted (test renders must not create ghost `Produced` rows).\", \"\"\n].join(\"\\n\");\ntext = text.replace(/\\s*$/, \"\\n\") + section;\nreturn [{ json: { body: { message: \"policy: generated-visuals rule, script-not-subject copyright screening, captions, music beds, explicit n8n Gemini credentials, callback stage guard\", content: Buffer.from(text, \"utf8\").toString(\"base64\"), branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "a63f88e4-e5d1-4dfb-93a1-9594e9aa5ee5",
+      "name": "Put policy",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/TOKYO503-REPO-POLICY.md",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "9179eff6-14c9-4b9f-a1c4-11c556dee503",
+      "name": "Last security run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/workflow-security.yml/runs?branch=main&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "de1d9d7b-fd2d-4b9b-b5b1-9cced6d79171",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const s = (($input.first().json.workflow_runs) || [])[0] || {};\nreturn [{ json: { policy_commit: (($(\"Put policy\").first().json.commit) || {}).sha, last_security: { conclusion: s.conclusion, head_sha: (s.head_sha || \"\").slice(0, 7), created: s.created_at } } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fetch policy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch policy": {
+      "main": [
+        [
+          {
+            "node": "Append section",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append section": {
+      "main": [
+        [
+          {
+            "node": "Put policy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put policy": {
+      "main": [
+        [
+          {
+            "node": "Last security run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last security run": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "5tFO5UmWzcX6nkyD",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T01:20:08.920Z",
+      "updatedAt": "2026-09-22T01:20:08.920Z"
+    }
+  ],
+  "activeVersion": null
+}

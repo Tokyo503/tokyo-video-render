@@ -1,0 +1,274 @@
+{
+  "id": "E0Bfl1Eo2OfVP3jd",
+  "name": "Ops — حارس الصوت الفعلي",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T16:40:13.452Z",
+  "updatedAt": "2026-10-01T07:36:33.000Z",
+  "isArchived": true,
+  "versionId": "d05479ba-597c-4579-9980-aef98a13c7de",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "9384e24c-1f8b-4984-8055-40dbd4e4cb89",
+      "name": "Daily 15:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 15 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "50467f83-f961-436c-a3ce-62cee7ca7203",
+      "name": "Read Voice AB",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "voice-experiment"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d925e5ea-3914-48bd-91bc-c8f54c6047ed",
+      "name": "Read Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "64273b0f-3876-4432-9828-a9c72a8f1628",
+      "name": "Voice Check",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الدور 14، البند 1 — تصحيح 2026-09-23 مساءً: المقارنة مع الخطة الفعلية (ذراع كل سلوت في t2-narration.batch)،\n// لا مع افتراض «لازم يكون فيه Edge كل يوم» — يوم فيه سلوت واحد لكل ركيزة قد يخطّط كله Gemini بحكم التناوب اليومي، وهذا سليم.\nconst t = v => String(v == null ? '' : v).trim();\nlet on = false; try { on = t($('Read Voice AB').first().json.verdict).toUpperCase() === 'ON'; } catch (e) { on = false; }\nlet batch = []; try { batch = JSON.parse(($('Read Narration Batch').first().json || {}).payload || '{}').batch || []; } catch (e) { batch = []; }\nconst today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);\nconst rows = $input.all().map(i => i.json || {}).filter(r => t(r.render_submitted_at).indexOf(today) === 0 && t(r.video_url) !== '');\nconst actual = {}; rows.forEach(r => { actual[t(r.slot_id)] = t(r.voice); });\nconst planned = batch.filter(b => t(b.voice_arm) === 'edge' && actual[t(b.slot)] !== undefined);\nconst kept = planned.filter(b => actual[t(b.slot)].indexOf('edge-') === 0);\nconst fell = planned.filter(b => actual[t(b.slot)].indexOf('edge-') !== 0).map(b => t(b.slot) + ' → ' + actual[t(b.slot)]);\nconst edge = rows.filter(r => t(r.voice).indexOf('edge-') === 0).length;\nconst byPillar = {}; rows.forEach(r => { const p = t(r.pillar) || '?'; const b = (byPillar[p] = byPillar[p] || { edge: 0, other: 0 }); if (t(r.voice).indexOf('edge-') === 0) b.edge++; else b.other++; });\nlet verdict = 'VOICE-AB-OK', needs = 'no', note = '';\nif (!on) { verdict = 'VOICE-AB-OFF-OK'; note = 'التجربة مطفأة — لا فحص'; }\nelse if (!rows.length) { verdict = 'VOICE-AB-NORENDER-OK'; note = 'لا رندر ناجح اليوم حتى 15:30'; }\nelse if (!batch.length) { verdict = 'VOICE-AB-NOPLAN-OK'; note = 'لا خطة مسجّلة في t2-narration — الفحص بالعدد فقط: ' + edge + ' Edge من ' + rows.length; }\nelse if (planned.length && kept.length === 0) { verdict = 'VOICE-AB-SUSPECT'; needs = 'yes'; note = 'كل سلوت خُطّط له Edge رجع لصوت Gemini (' + fell.join(' , ') + ') — Edge يفشل في الرندر؛ راجع مجموعة Synthesize Arabic voice في سجل التشغيلة'; }\nelse if (fell.length) { verdict = 'VOICE-AB-PARTIAL-OK'; note = 'Edge رجع لـGemini في ' + fell.length + ' من ' + planned.length + ' (' + fell.join(' , ') + ') — محسوب على Gemini بفضل تسجيل الصوت الفعلي'; }\nelse { note = 'الخطة تطابق الفعلي: ' + kept.length + ' Edge مخطّط وكلها تكلمت بـEdge · ' + (rows.length - edge) + ' Gemini'; }\nreturn [{ json: { verdict, needs, payload: JSON.stringify({ date: today, rendered: rows.length, planned_edge: planned.length, kept_edge: kept.length, fell_back: fell, by_pillar: byPillar, voices: rows.map(r => t(r.slot_id) + ' → ' + t(r.voice)), note }) } }];"
+      }
+    },
+    {
+      "id": "21480ee7-6af2-45fc-967a-e6d6128bfc34",
+      "name": "Write t2-voicecheck",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-voicecheck"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-voicecheck",
+            "verdict": "={{ $json.verdict }}",
+            "needs_action": "={{ $json.needs }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "4af321ec-dd7c-48eb-851f-952d4978c17a",
+      "name": "Read Narration Batch",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        300,
+        -160
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "t2-narration"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Daily 15:30": {
+      "main": [
+        [
+          {
+            "node": "Read Voice AB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots": {
+      "main": [
+        [
+          {
+            "node": "Voice Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice Check": {
+      "main": [
+        [
+          {
+            "node": "Write t2-voicecheck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Voice AB": {
+      "main": [
+        [
+          {
+            "node": "Read Narration Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Narration Batch": {
+      "main": [
+        [
+          {
+            "node": "Read Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Daily 15:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Quota reset days 12:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "E0Bfl1Eo2OfVP3jd",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T16:40:13.458Z",
+      "updatedAt": "2026-09-23T16:40:13.458Z"
+    }
+  ],
+  "activeVersion": null
+}

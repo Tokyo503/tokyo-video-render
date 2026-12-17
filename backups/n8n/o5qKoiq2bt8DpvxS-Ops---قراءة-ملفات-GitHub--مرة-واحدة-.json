@@ -1,0 +1,139 @@
+{
+  "id": "o5qKoiq2bt8DpvxS",
+  "name": "Ops — قراءة ملفات GitHub (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T20:49:39.215Z",
+  "updatedAt": "2026-09-22T17:16:06.000Z",
+  "isArchived": true,
+  "versionId": "f722a06f-b858-4553-8064-597c31cb34fe",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "64eedcd7-13f4-4b8b-8ac8-52d541dcc708",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "0da04774-4dba-4018-9106-43b2b41846cc",
+      "name": "قائمة الطلبات",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const RV='https://api.github.com/repos/Tokyo503/tokyo-video-render';\nconst urls = [\n {key:'runs_round8', url: RV+'/actions/runs?branch=round-8&per_page=10'},\n {key:'release_test', url: RV+'/releases/tags/v-cap-test-visuals-1-86'},\n {key:'ws_yml', url: RV+'/contents/.github/workflows/workflow-security.yml'},\n];\nreturn urls.map(u => ({ json: u }));"
+      }
+    },
+    {
+      "id": "4f063524-45c9-4d7e-8232-accf0067684f",
+      "name": "جلب",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "4a51ea7c-2a35-4245-9b4c-1c094f6200b3",
+      "name": "فك الترميز",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const reqs = $('قائمة الطلبات').all().map(i => i.json);\nconst out = {};\n$input.all().forEach((it, idx) => {\n  const key = reqs[idx].key; const r = it.json; const b = r.body;\n  if (r.statusCode !== 200) { out[key] = { status: r.statusCode, error: (b && b.message) || '' }; return; }\n  if (b && b.content && b.encoding === 'base64') { out[key] = { status: 200, sha: b.sha, text: Buffer.from(b.content, 'base64').toString('utf8') }; return; }\n  if (b && Array.isArray(b.workflow_runs)) { out[key] = { status: 200, runs: b.workflow_runs.map(x => ({ id: x.id, name: x.name, event: x.event, status: x.status, conclusion: x.conclusion, head: x.head_sha.slice(0,7), created: x.created_at })) }; return; }\n  if (b && b.tag_name) { out[key] = { status: 200, id: b.id, tag: b.tag_name, assets: (b.assets||[]).map(a => a.name), draft: b.draft }; return; }\n  out[key] = { status: 200, body: b };\n});\nreturn [{ json: out }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "قائمة الطلبات",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "قائمة الطلبات": {
+      "main": [
+        [
+          {
+            "node": "جلب",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "جلب": {
+      "main": [
+        [
+          {
+            "node": "فك الترميز",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "o5qKoiq2bt8DpvxS",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T20:49:39.218Z",
+      "updatedAt": "2026-09-21T20:49:39.218Z"
+    }
+  ],
+  "activeVersion": null
+}

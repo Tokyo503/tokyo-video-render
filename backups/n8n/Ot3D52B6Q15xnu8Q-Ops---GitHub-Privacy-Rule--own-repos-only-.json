@@ -1,0 +1,261 @@
+{
+  "id": "Ot3D52B6Q15xnu8Q",
+  "name": "Ops — GitHub Privacy Rule (own repos only)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:36:39.741Z",
+  "updatedAt": "2026-10-01T08:07:28.881Z",
+  "isArchived": false,
+  "versionId": "0a207e86-eb44-4879-81cb-34dea0df0c7e",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "2cb08823-b9fb-4a2d-a7d4-e7ca055d645c",
+      "name": "Daily 06:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 6,
+              "triggerAtMinute": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "636a8f5d-9759-4cfd-a0a4-93bb040db491",
+      "name": "List Public Owned Repos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/user/repos?visibility=public&affiliation=owner&per_page=100",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "936c03f7-7439-4363-b1fd-e5e5853a77a3",
+      "name": "Pick Targets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all().map(i => i.json || {});\n// GitHub يرجع مصفوفة على المستوى الأعلى فيقسمها n8n إلى عنصر لكل مستودع.\nconst repos = items.filter(r => r && r.full_name);\n// 2026-09-30: فشل النداء (اعتماد محذوف، 401، شبكة) كان يمرّ PRIVACY-OK — الاعتماد حُذف 09-28 وبقي الحارس «سليماً» يومين.\nconst failed = repos.length === 0 && items.some(r => r && (r.error !== undefined || r.message !== undefined));\n\n// الاستثناء الوحيد: الـforks. مشاريع الآخرين ليست ملكك لتخصيصها.\nconst targets = repos.filter(r => r.fork !== true);\nconst forks = repos.filter(r => r.fork === true);\n\nconst verdict = failed ? 'PRIVACY-UNREACHABLE' : (targets.length > 0 ? 'PRIVACY-BREACH' : 'PRIVACY-OK');\n\nreturn [{ json: {\n  verdict,\n  publicOwned: repos.length,\n  toFlip: targets.length,\n  targets: targets.map(r => ({ repo: r.full_name, created: r.created_at, stars: r.stargazers_count })),\n  skippedForks: forks.map(r => r.full_name),\n  error: failed ? String((items[0].error && items[0].error.message) || items[0].message || items[0].error || '').slice(0, 200) : ''\n} }];"
+      }
+    },
+    {
+      "id": "87465b25-68e2-4248-bfec-bc4d89fd124b",
+      "name": "Write t2-ghprivacy",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-ghprivacy"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-ghprivacy",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ public_owned: $json.publicOwned, to_flip: $json.toFlip, targets: $json.targets, skipped_forks: $json.skippedForks, rule: \"كل مستودع عام تملكه وليس fork يُحوَّل إلى خاص — بلا قائمة استثناء\", warning: \"لو أردت مستودعاً عاماً عمداً، عطّل هذا الحارس أولاً\" }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "75ad4448-353c-496d-abc8-2cefb4cf633e",
+      "name": "Flip To Private",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://api.github.com/repos/{{ $json.repo }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ private: true }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "jrd0b6newWr1yBhZ",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": false,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "382a35c8-cafa-42bf-90e6-b3b61680e1a8",
+      "name": "Explode Targets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        160
+      ],
+      "parameters": {
+        "jsCode": "// 2026-09-30: كانت عقدة القلب تستقبل صف ops_state (بلا repo) فتنادي repos/undefined — ما كانت لتقلب شيئاً أبداً.\n// الآن: عنصر لكل مستودع مستهدف، ولا شيء إن لم يكن هناك خرق.\nconst p = $('Pick Targets').first().json;\nif (p.verdict !== 'PRIVACY-BREACH') return [];\nreturn (p.targets || []).filter(t => t && t.repo).map(t => ({ json: { repo: t.repo } }));",
+        "mode": "runOnceForAllItems"
+      }
+    }
+  ],
+  "connections": {
+    "Daily 06:15": {
+      "main": [
+        [
+          {
+            "node": "List Public Owned Repos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Public Owned Repos": {
+      "main": [
+        [
+          {
+            "node": "Pick Targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Targets": {
+      "main": [
+        [
+          {
+            "node": "Write t2-ghprivacy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write t2-ghprivacy": {
+      "main": [
+        [
+          {
+            "node": "Explode Targets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Targets": {
+      "main": [
+        [
+          {
+            "node": "Flip To Private",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 06:15": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Ot3D52B6Q15xnu8Q",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:36:39.745Z",
+      "updatedAt": "2026-09-12T03:36:39.745Z"
+    }
+  ],
+  "activeVersion": null
+}

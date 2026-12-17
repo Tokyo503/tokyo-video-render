@@ -1,0 +1,100 @@
+{
+  "id": "IJlZMUXkwxZ50zVP",
+  "name": "Ops — فتح مفتاح النشر (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T16:30:50.464Z",
+  "updatedAt": "2026-09-16T22:26:50.000Z",
+  "isArchived": true,
+  "versionId": "b4ccd7a6-64b8-4e62-b61e-78dfe0e2c505",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "b973a066-0859-4295-b7a9-0bd21ce14b4b",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "5e8669ee-4ca4-4492-8bbf-f2dce3844b70",
+      "name": "Set switch ON",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "switch"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "switch",
+            "verdict": "ON",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "{\"reason\":\"opened after 2026-09-16 audit: drafts published, disclosure added, stock clean\",\"set_by\":\"claude-by-owner-order\"}"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Set switch ON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "IJlZMUXkwxZ50zVP",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T16:30:50.466Z",
+      "updatedAt": "2026-09-16T16:30:50.466Z"
+    }
+  ],
+  "activeVersion": null
+}

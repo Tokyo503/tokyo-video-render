@@ -1,0 +1,151 @@
+{
+  "id": "2SwWdCpkMaMOdabv",
+  "name": "Ops — تحديث render.yml لنداء n8n (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T16:20:11.685Z",
+  "updatedAt": "2026-09-17T20:31:15.000Z",
+  "isArchived": true,
+  "versionId": "4015aaf8-235c-42ea-8501-d7ac03c50058",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "daf0adde-4bc1-4054-8dfb-04c2714c788b",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "34ef032e-4ecc-401d-bc67-72937aa1cc52",
+      "name": "Get Current render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "87919b26-9732-4d69-8b01-017e10f4e548",
+      "name": "Patch In Memory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const f = $input.first().json;\nconst cur = Buffer.from(String(f.content || '').replace(/\\n/g, ''), 'base64').toString('utf8');\nconst SUCC = \"      - name: Notify n8n\\n        if: success()\\n        continue-on-error: true\\n        env:\\n          VIDEO_URL: ${{ steps.publish.outputs.video_url }}\\n          THUMB_URL: ${{ steps.publish.outputs.thumb_url }}\\n          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\\n        run: |\\n          jq -n \\\\\\n            --arg event_id \\\"render:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:success\\\" \\\\\\n            --arg video_url \\\"$VIDEO_URL\\\" \\\\\\n            --arg thumb_url \\\"$THUMB_URL\\\" \\\\\\n            --arg slot_id \\\"$SAFE_SLOT\\\" \\\\\\n            --arg record_id \\\"$SAFE_RECORD\\\" \\\\\\n            --arg duration \\\"$DURATION\\\" \\\\\\n            --arg size_mb \\\"$SIZE_MB\\\" \\\\\\n            --arg run_url \\\"$RUN_URL\\\" \\\\\\n            '{ok:true,event_id:$event_id,video_url:$video_url,thumb_url:$thumb_url,slot_id:$slot_id,record_id:$record_id,duration:$duration,size_mb:$size_mb,run_url:$run_url}' \\\\\\n            > n8n-success.json\\n          code=$(curl -sS --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 \\\\\\n            --retry 2 --retry-delay 3 -o /dev/null -w '%{http_code}' \\\\\\n            -X POST -H 'Content-Type: application/json' --data @n8n-success.json \\\\\\n            \\\"https://tokyo503.app.n8n.cloud/webhook/tokyo-render-callback\\\" 2>/dev/null || echo 000)\\n          echo \\\"n8n success callback HTTP ${code} (the harvester is the fallback if this fails)\\\"\\n\\n\";\nconst FAIL = \"  notify-n8n-failure:\\n    needs: [render, publish]\\n    if: ${{ always() && (needs.render.result != 'success' || needs.publish.result != 'success') }}\\n    permissions: {}\\n    runs-on: ubuntu-latest\\n    timeout-minutes: 5\\n    env:\\n      SAFE_SLOT: ${{ needs.render.outputs.safe_slot || 'unknown' }}\\n      SAFE_RECORD: ${{ needs.render.outputs.safe_record }}\\n      RENDER_RESULT: ${{ needs.render.result }}\\n      PUBLISH_RESULT: ${{ needs.publish.result }}\\n      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\\n    steps:\\n      - name: Notify n8n on failure\\n        continue-on-error: true\\n        run: |\\n          jq -n \\\\\\n            --arg event_id \\\"render:${GITHUB_RUN_ID}:${GITHUB_RUN_ATTEMPT}:failure\\\" \\\\\\n            --arg slot_id \\\"$SAFE_SLOT\\\" \\\\\\n            --arg record_id \\\"$SAFE_RECORD\\\" \\\\\\n            --arg run_url \\\"$RUN_URL\\\" \\\\\\n            --arg detail \\\"render_${RENDER_RESULT}_publish_${PUBLISH_RESULT}\\\" \\\\\\n            '{ok:false,event_id:$event_id,slot_id:$slot_id,record_id:$record_id,error:$detail,run_url:$run_url}' \\\\\\n            > n8n-fail.json\\n          code=$(curl -sS --proto '=https' --tlsv1.2 --connect-timeout 10 --max-time 30 \\\\\\n            --retry 2 --retry-delay 3 -o /dev/null -w '%{http_code}' \\\\\\n            -X POST -H 'Content-Type: application/json' --data @n8n-fail.json \\\\\\n            \\\"https://tokyo503.app.n8n.cloud/webhook/tokyo-render-callback\\\" 2>/dev/null || echo 000)\\n          echo \\\"n8n failure callback HTTP ${code}\\\"\\n\\n\";\nif (cur.indexOf('Notify n8n') !== -1) throw new Error('already patched');\nconst a = cur.indexOf('      - name: Notify Make\\n'); const b = cur.indexOf('\\n  notify-failure:\\n');\nif (a < 0 || b < 0) throw new Error('anchors not found — file changed');\nlet out = cur.slice(0, a) + SUCC + cur.slice(a);\nconst b2 = out.indexOf('\\n  notify-failure:\\n') + 1;\nout = out.slice(0, b2) + FAIL + out.slice(b2);\nreturn [{ json: { len: out.length, body: { message: 'render.yml: notify n8n on success and failure (Make webhook is dead; harvester stays as fallback)', sha: f.sha, branch: 'main', content: Buffer.from(out, 'utf8').toString('base64') } } }];"
+      }
+    },
+    {
+      "id": "d1d14b8f-7b11-4216-9c54-9808704961a0",
+      "name": "Commit render.yml",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/render.yml",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "disabled": false
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Get Current render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Current render.yml": {
+      "main": [
+        [
+          {
+            "node": "Patch In Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Patch In Memory": {
+      "main": [
+        [
+          {
+            "node": "Commit render.yml",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "2SwWdCpkMaMOdabv",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T16:20:11.688Z",
+      "updatedAt": "2026-09-17T16:20:11.688Z"
+    }
+  ],
+  "activeVersion": null
+}

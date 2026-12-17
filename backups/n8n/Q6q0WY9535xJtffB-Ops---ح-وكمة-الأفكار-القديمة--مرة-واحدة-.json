@@ -1,0 +1,186 @@
+{
+  "id": "Q6q0WY9535xJtffB",
+  "name": "Ops — حَوكمة الأفكار القديمة (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T21:37:14.716Z",
+  "updatedAt": "2026-09-22T17:16:34.000Z",
+  "isArchived": true,
+  "versionId": "5a25226f-f782-4560-b026-eb15d94abbfb",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "d0682ccf-5a7e-4e8f-b089-5237e50b7336",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "be0ea98f-2712-4d67-8433-7d170771d04a",
+      "name": "Read Snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "2d5d97e1-9955-4019-87a0-a3d4bb3a9eba",
+      "name": "Build Batches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const row = $input.first() ? $input.first().json : null;\nlet snap = null;\ntry { snap = JSON.parse((row && row.payload) || 'null'); } catch (e) { snap = null; }\nif (!snap || !Array.isArray(snap.slots)) { throw new Error('snapshot unreadable'); }\n// سلوتات أنشأتها البذّارات بلا لقطة SMC. تُعالج الأفكار وحدها: ما دخل الإنتاج وهو غير محكوم شأن حارس الاتساق لا تنظيف جماعي.\nconst targets = snap.slots.filter(s => s.st === 'Idea' && (!s.sn || s.dr === 'UNGOVERNED'));\nconst records = targets.map(s => ({ id: s.i, fields: { fldGVVqG5dix7YxNE: 'Idea', fldGvsHu1DgCRyKIy: 'OK', fld5rp9cRPH4WoVLU: 'n8n:govern-backfill' } }));\nconst batches = [];\nfor (let i = 0; i < records.length; i += 10) batches.push({ typecast: true, records: records.slice(i, i + 10) });\nreturn [{ json: { found: targets.length, slots: targets.map(s => s.s).slice(0, 60), batches, batchCount: batches.length } }];"
+      }
+    },
+    {
+      "id": "7a9b5b81-5bc0-4155-ac51-d4579ca931ae",
+      "name": "One Item Per Batch",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return $('Build Batches').first().json.batches.map(b => ({ json: { body: b } }));"
+      }
+    },
+    {
+      "id": "40d59fee-7005-4a1d-837f-8800d8dc13b1",
+      "name": "Apply Governance",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "PATCH",
+        "url": "https://api.airtable.com/v0/apph9fDzXbIki9FPk/tblXgWRSxkVYrdMHb",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "airtableTokenApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "tN1RDVJ18iURr3hJ",
+          "name": "Airtable Personal Access Token account"
+        }
+      },
+      "disabled": false
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Read Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Build Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Batches": {
+      "main": [
+        [
+          {
+            "node": "One Item Per Batch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One Item Per Batch": {
+      "main": [
+        [
+          {
+            "node": "Apply Governance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Q6q0WY9535xJtffB",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T21:37:14.718Z",
+      "updatedAt": "2026-09-17T21:37:14.718Z"
+    }
+  ],
+  "activeVersion": null
+}

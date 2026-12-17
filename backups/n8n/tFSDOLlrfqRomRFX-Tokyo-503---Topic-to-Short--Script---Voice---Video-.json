@@ -1,0 +1,446 @@
+{
+  "id": "tFSDOLlrfqRomRFX",
+  "name": "Tokyo 503 — Topic to Short (Script + Voice + Video)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T20:41:43.122Z",
+  "updatedAt": "2026-09-23T04:34:11.000Z",
+  "isArchived": true,
+  "versionId": "3394d7cb-6ecc-4659-bb12-e6e27db30ae5",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "c3c59dda-0a34-4691-af6d-6bc668c87d55",
+      "name": "From Other Workflow",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        192
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "topic",
+              "type": "string"
+            },
+            {
+              "name": "pillar",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "3ce40f45-6b72-4858-bcbc-d9daaf91048d",
+      "name": "Write Script",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "=الموضوع: {{ $json.topic }}\nالقسم: {{ $json.pillar || \"gaming\" }}"
+            }
+          ]
+        },
+        "simplify": true,
+        "jsonOutput": true,
+        "options": {
+          "temperature": 0.9,
+          "maxOutputTokens": 6000,
+          "systemMessage": "أنت كاتب سكربتات شورتس لقناة \"طوكيو\" العربية (قيمنق، أنمي، زراعة منزلية) لجمهور خليجي عمره 16-35.\nاكتب سكربت فويس أوفر واحد بلهجة خليجية بيضاء مفهومة، مدته 35-50 ثانية (90-130 كلمة).\nالقواعد:\n- أول جملة هوك قوي يشد خلال ثانيتين.\n- جمل قصيرة، إيقاع سريع، بدون حشو.\n- لا تخترع أرقام أو تواريخ أو أخبار. إذا ما أنت متأكد من معلومة، خلها عامة.\n- بدون إيموجي، بدون هاشتاقات، بدون تشكيل، بدون أقواس أو رموز داخل السكربت، لأنه بيتقرأ بصوت آلي.\n- اختم بسؤال للمشاهد يحفّز التعليق.\n- image_prompt: وصف بالإنجليزي لصورة خلفية عمودية تعبّر عن الموضوع بشكل عام. ممنوع أي شخصية أو شعار أو علامة تجارية حقيقية أو من لعبة أو أنمي معروف، وممنوع أي نص داخل الصورة.\nرجّع JSON فقط بهذا الشكل بالضبط:\n{\"title\":\"عنوان قصير جذاب أقل من 60 حرف\",\"script\":\"نص السكربت\",\"description\":\"وصف من سطرين\",\"hashtags\":[\"#هاشتاق1\",\"#هاشتاق2\",\"#هاشتاق3\"],\"image_prompt\":\"english scene description\"}"
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "d5ad7001-f83f-480a-9e60-73fa7d3d07ac",
+      "name": "Parse Script",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "language": "javaScript",
+        "jsCode": "function extractJson(t) {\n  t = String(t).replace(/```json|```/g, '');\n  const s = t.indexOf('{');\n  if (s < 0) throw new Error('No JSON in model output');\n  let depth = 0, inStr = false, esc = false;\n  for (let i = s; i < t.length; i++) {\n    const c = t[i];\n    if (inStr) { if (esc) esc = false; else if (c === '\\\\') esc = true; else if (c === '\"') inStr = false; continue; }\n    if (c === '\"') inStr = true;\n    else if (c === '{') depth++;\n    else if (c === '}') { depth--; if (depth === 0) return JSON.parse(t.slice(s, i + 1)); }\n  }\n  throw new Error('Unbalanced JSON in model output');\n}\nconst j = $json;\nlet obj;\nif (j && typeof j.script === 'string') obj = j;\nelse if (j && j.content && typeof j.content === 'object' && typeof j.content.script === 'string') obj = j.content;\nelse {\n  let t = '';\n  if (j && j.content && Array.isArray(j.content.parts)) t = j.content.parts.map(p => p.text || '').join('');\n  else if (typeof j.content === 'string') t = j.content;\n  else if (typeof j.text === 'string') t = j.text;\n  else t = JSON.stringify(j);\n  obj = extractJson(t);\n}\nconst script = String(obj.script || '').replace(/[#*_`\\[\\]{}<>]/g, '').replace(/[\\u064B-\\u0652]/g, '').replace(/\\s+/g, ' ').trim();\nif (script.split(' ').length < 30) throw new Error('Script too short: ' + script);\nconst imagePrompt = String(obj.image_prompt || 'cinematic moody gaming setup with neon lights').slice(0, 600);\nreturn { json: { title: String(obj.title || '').slice(0, 95), script, description: obj.description || '', hashtags: Array.isArray(obj.hashtags) ? obj.hashtags : [], image_prompt: imagePrompt } };\n"
+      }
+    },
+    {
+      "id": "e8f888bb-84c5-4d1e-a4c8-065846a716b1",
+      "name": "Make Short",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        896,
+        96
+      ],
+      "parameters": {
+        "mode": "each",
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "UIbtjaYwXN2fRwW0",
+          "cachedResultName": "Tokyo 503 — Make Short (Voice + Video)"
+        },
+        "workflowInputs": {
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false,
+          "mappingMode": "defineBelow",
+          "matchingColumns": [],
+          "schema": [
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "text",
+              "id": "text",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "voice",
+              "id": "voice",
+              "required": false,
+              "type": "string"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "images",
+              "id": "images",
+              "required": false,
+              "type": "array"
+            },
+            {
+              "canBeUsedToMatch": true,
+              "defaultMatch": false,
+              "display": true,
+              "displayName": "image_b64",
+              "id": "image_b64",
+              "required": false,
+              "type": "string"
+            }
+          ],
+          "value": {
+            "image_b64": "={{ $json.image_b64 }}",
+            "images": "={{ [] }}",
+            "text": "={{ $('Parse Script').item.json.script }}",
+            "voice": "ar-SA-HamedNeural"
+          }
+        },
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      }
+    },
+    {
+      "id": "5be5bf60-9f4e-4029-a325-f7b61cefbe51",
+      "name": "Package",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1120,
+        96
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "title",
+              "value": "={{ $('Parse Script').item.json.title }}",
+              "type": "string"
+            },
+            {
+              "id": "p2",
+              "name": "script",
+              "value": "={{ $('Parse Script').item.json.script }}",
+              "type": "string"
+            },
+            {
+              "id": "p3",
+              "name": "description",
+              "value": "={{ $('Parse Script').item.json.description }}\n\n{{ $('Parse Script').item.json.hashtags.join(' ') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "includeBinary": true
+        }
+      }
+    },
+    {
+      "id": "b6f6af6f-80bf-4a66-8a43-c4d7b93bd112",
+      "name": "Manual Test",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ad95005e-b009-4a66-8139-4b6d852d5370",
+      "name": "Test Topic",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t1",
+              "name": "topic",
+              "value": "ليش لعبة ماينكرافت ما تموت رغم إنها قديمة",
+              "type": "string"
+            },
+            {
+              "id": "t2",
+              "name": "pillar",
+              "value": "gaming",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "dded4238-62cf-4a6b-84e7-ff3813dfab4b",
+      "name": "Generate Background",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1000,
+        300
+      ],
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3.1-flash-image-preview"
+        },
+        "operation": "generate",
+        "options": {
+          "binaryPropertyOutput": "bg"
+        },
+        "prompt": "={{ $json.image_prompt }}. Vertical 9:16 portrait composition, cinematic lighting, vibrant colors, high detail. Absolutely no text, no letters, no logos, no watermark.",
+        "resource": "image"
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "id": "86b67518-5747-4bb5-bd10-66a8527320f0",
+      "name": "Background To Base64",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        300
+      ],
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst out = [];\nfor (let i = 0; i < items.length; i++) {\n  let b64 = '';\n  try {\n    const bin = items[i].binary || {};\n    const key = bin.bg ? 'bg' : Object.keys(bin)[0];\n    if (key) {\n      const buf = await this.helpers.getBinaryDataBuffer(i, key);\n      b64 = buf.toString('base64');\n    }\n  } catch (e) { b64 = ''; }\n  out.push({ json: { image_b64: b64, has_image: b64.length > 0 } });\n}\nreturn out;",
+        "language": "javaScript",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "ebc46c68-35dd-463f-ba2c-c8e98463b583",
+      "name": "Upload to YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        1880,
+        300
+      ],
+      "parameters": {
+        "binaryProperty": "video",
+        "categoryId": "20",
+        "operation": "upload",
+        "options": {
+          "description": "={{ $('Parse Script').item.json.description }}\n\n{{ $('Parse Script').item.json.hashtags.join(' ') }} #Shorts",
+          "notifySubscribers": false,
+          "privacyStatus": "private",
+          "selfDeclaredMadeForKids": false,
+          "tags": "={{ $('Parse Script').item.json.hashtags.map(h => h.replace('#','')).join(',') }}"
+        },
+        "regionCode": "SA",
+        "resource": "video",
+        "title": "={{ $('Parse Script').item.json.title }}"
+      },
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "7CRKmONoqvWzpKia",
+          "name": "YouTube account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "From Other Workflow": {
+      "main": [
+        [
+          {
+            "node": "Write Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Script": {
+      "main": [
+        [
+          {
+            "node": "Parse Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make Short": {
+      "main": [
+        [
+          {
+            "node": "Package",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Upload to YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Test": {
+      "main": [
+        [
+          {
+            "node": "Test Topic",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Test Topic": {
+      "main": [
+        [
+          {
+            "node": "Write Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Script": {
+      "main": [
+        [
+          {
+            "node": "Generate Background",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Background": {
+      "main": [
+        [
+          {
+            "node": "Background To Base64",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Background To Base64": {
+      "main": [
+        [
+          {
+            "node": "Make Short",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "tFSDOLlrfqRomRFX",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T20:41:43.124Z",
+      "updatedAt": "2026-09-22T20:41:43.124Z"
+    }
+  ],
+  "activeVersion": null
+}

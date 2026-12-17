@@ -1,0 +1,683 @@
+{
+  "id": "G5q7BYum6Zihdy6l",
+  "name": "Ops — المعتمِد الآلي (Scripted → Approved)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:53:36.337Z",
+  "updatedAt": "2026-10-01T07:36:25.000Z",
+  "isArchived": true,
+  "versionId": "2aaf5e4e-3d7f-4f78-956c-4d9d6a9e5e8a",
+  "triggerCount": 2,
+  "nodes": [
+    {
+      "id": "16b8a92a-207b-4b3e-b162-a4ce9ea6d982",
+      "name": "Daily 03:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 3,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "ee902e10-c3e8-452e-b86d-b97dff97bd28",
+      "name": "Read Preflight",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "latest"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "67a5a68b-8a6d-4eeb-928d-a2c64d59cfd2",
+      "name": "Open Gate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst pre = j('Read Preflight');\nconst preVerdict = String(pre.verdict || '');\nconst preAge = pre.checked_at ? (Date.now() - new Date(String(pre.checked_at).replace(' ', 'T') + '+03:00').getTime()) / 3600000 : null;\nconst preOk = preVerdict !== '' && preVerdict !== 'BLOCKED' && preAge !== null && preAge <= 30;\n\nconst all = $input.all().map(i => i.json || {}).filter(r => r.slot_id);\nconst reach = all.length > 0;\nconst stock = reach ? all.filter(r => r.status === 'Approved').length : -1;\nconst stockOk = stock >= 0 && stock < 30;\n\nconst L = v => String(v || '').length;\nconst S = v => String(v == null ? '' : v).trim();\n// المنطوق هو المعتمَد: لا يُعتمد سلوت إلا وتعليقه الصوتي مكتوب لنفس نسخة السكربت (البصمة).\nconst sig = s => { const x = S(s); return x.length + ':' + x.slice(0, 40); };\nconst narrated = r => L(r.narration) > 60 && S(r.narration_for) === sig(r.script);\nconst waitingNarration = all.filter(r => r.status === 'Scripted' && !narrated(r)).length;\nconst cands = all.filter(r => r.status === 'Scripted' && L(r.hook) >= 25 && L(r.script) >= 150 && L(r.caption) >= 25 && L(r.hashtags) >= 25 && narrated(r)).slice(0, 10);\n\nconst rows = cands.map(r => ({\n  slot: r.slot_id,\n  pillar: r.pillar || '',\n  title: r.title_seo || '',\n  text: 'العنوان: ' + S(r.title_seo) + ' || المنطوق (يُقال حرفياً في الفيديو): ' + S(r.narration).slice(0, 600) + ' || السكربت: ' + String(r.script || '').slice(0, 2000) + ' || الكابشن: ' + String(r.caption || '').slice(0, 300) + ' || النص المرئي: ' + String(r.onscreen_text || '').slice(0, 200)\n}));\n\n// 2026-09-22 (الدور 11، البند 3): مرجع التكرار — آخر 80 عنواناً معتمداً أو مُنتجاً أو منشوراً (دفعة ar- القديمة مستثناة).\nconst POOL = ['Approved', 'Produced', 'Scheduled', 'Published'];\nconst recentRows = all.filter(r => POOL.indexOf(r.status) !== -1 && S(r.slot_id).indexOf('ar-') !== 0 && S(r.slot_id).indexOf('probe-') !== 0 && (S(r.title_seo) || S(r.hook)))\n  .sort((a, b) => S(b.slot_id).localeCompare(S(a.slot_id))).slice(0, 80);\nconst recent = recentRows.map(r => r.slot_id + ' | ' + r.status + ' | ' + (S(r.title_seo) || S(r.hook)).slice(0, 110)).join('\\n');\n\nconst blocked = !preOk ? 'preflight' : (!stockOk ? 'stock' : (!reach ? 'store' : null));\nconst block = rows.map(r => 'SLOT: ' + r.slot + '\\n' + r.text).join('\\n\\n---\\n\\n');\n\nreturn [{ json: {\n  gateOpen: blocked === null && rows.length > 0,\n  blocked, preVerdict, preAgeHours: preAge === null ? null : Math.round(preAge),\n  stock, candidates: rows.length, waitingNarration, rows, block: block || '(لا مرشحين)',\n  recent: recent || '(لا شيء)', recentIds: recentRows.map(r => r.slot_id)\n} }];"
+      }
+    },
+    {
+      "id": "5bf36cd4-9093-4d68-abbe-071a14f16374",
+      "name": "Copyright Screen",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "content": "=أنت بوابة امتثال وجودة آلية لقناة عربية على يوتيوب وتيك توك وفيسبوك. قرارك يُنفّذ آلياً بلا مراجعة بشرية.\n\nحقيقة الإنتاج — اقرأها قبل أي حكم:\nكل فيديو يُرندَر آلياً: صوت مولّد ينطق «المنطوق» حرفياً، فوق مرئيات لا تحمل أي مادة من العمل المذكور: للأنمي والألعاب صور أصلية مولّدة بالذكاء الاصطناعي (لا شخصيات ولا شعارات معروفة)، وللزراعة لقطات ستوك مرخّصة، مع موسيقى مرخّصة وتعليقات متزامنة. المولّد لا يستطيع أصلاً عرض أي لقطة من أنمي أو لعبة أو فيلم.\nالمنطوق هو ما يسمعه الجمهور — احكم عليه أولاً، ثم العنوان والكابشن والنص المرئي، والسكربت مرجع للسياق.\n\nلكل سلوت أصدِر حكمين:\n\nأولاً — الحقوق (risk):\n**خطر (high):** المنطوق أو النص يوجّه إلى عرض لقطة أو مشهد من عمل محمي أو لا يُفهم إلا برؤيته («شوفوا هذا المشهد»، «اللقطة اللي قدامكم»)، أو يطلب موسيقى أو سينماتيك مملوكة، أو يعد بشيء لا يُنفّذ آلياً («اكتب كذا وبرسلك الرابط»)، أو ينسب كلاماً أو فعلاً لشخص حقيقي مسمّى بصيغة خبر مؤكد بلا أساس.\n**ليس خطراً (none) — وهذا مهم:** الحديث عن أنمي أو لعبة مسمّاة بالكلام: قصة، رأي، مقارنة، ترتيب، تحليل شخصية، نظرية، نصيحة لعب، خبر. ذكر الأسماء تعليق ونقد مشروع، والمرئيات مولّدة لا تحمل شيئاً من العمل. الخطر في ما يطلب النص عرضه، لا في موضوعه.\n\nثانياً — التكرار (dup_of):\nتحت «المنشور والمعتمد حديثاً» قائمة بما هو في القناة أو في طريقه إليها. إذا كان سلوت مرشح يعيد الفكرة نفسها لعنصر في القائمة — نفس الوعد أو النصيحة أو الادعاء بصياغة مختلفة (مثال: زراعة النعناع من عود في الماء مرتين، إعدادات تصويب كول أوف ديوتي مرتين) — ضع معرّف ذلك العنصر في dup_of. وكذلك إذا تكررت الفكرة بين مرشحَين في هذه الدفعة: اترك الأول بلا dup_of وضع معرّف الأول في dup_of الثاني.\nليس تكراراً: نفس اللعبة أو الأنمي بزاوية مختلفة فعلاً (شخصية أخرى، تحدٍ آخر، نظرية أخرى)، أو نفس النبتة بمشكلة مختلفة. عند الشك اترك dup_of فارغاً.\n\nأخرج JSON خاماً فقط، بلا أي نص قبله أو بعده وبلا علامات ماركداون:\n[{\"slot\":\"المعرّف\",\"risk\":\"high|none\",\"reason\":\"سبب بأقل من 12 كلمة\",\"dup_of\":\"معرّف المكرّر أو فارغ\"}]\n\nأدرج كل سلوت مرشح مرة واحدة. لا تخترع معرّفاً غير موجود.\n\nالمنشور والمعتمد حديثاً (معرّف | حالة | عنوان):\n{{ $json.recent }}\n\nالمرشحون:\n{{ $json.block }}",
+              "role": "user"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 0
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "4c3ce5ed-16fe-4c95-946d-58b07a802a8f",
+      "name": "Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\n\nconst g = j('Open Gate');\nlet raw = '';\ntry { raw = String(j('Copyright Screen').content.parts[0].text || '').trim(); } catch (e) { raw = ''; }\n\nlet parsed = null;\ntry { parsed = JSON.parse(raw.replace(/```json/g, '').replace(/```/g, '').trim()); } catch (e) { parsed = null; }\n\nconst rows = Array.isArray(g.rows) ? g.rows : [];\nconst byId = {};\nif (Array.isArray(parsed)) { for (const p of parsed) { if (p && p.slot) byId[String(p.slot)] = p; } }\n\n// التكرار يُقبل فقط إذا أشار إلى معرّف حقيقي (في القائمة الحديثة أو مرشح آخر) — معرّف مختلَق يُهمل.\nconst known = new Set((g.recentIds || []).concat(rows.map(r => r.slot)));\nconst approve = [];\nconst quarantine = [];\nconst duplicate = [];\nconst unjudged = [];\n\nfor (const r of rows) {\n  const p = byId[r.slot];\n  if (!p || !p.risk) { unjudged.push(r.slot); quarantine.push(r.slot); continue; }\n  if (String(p.risk).toLowerCase() !== 'none') { quarantine.push(r.slot); continue; }\n  const d = String(p.dup_of || '').trim();\n  if (d && d !== r.slot && known.has(d)) { duplicate.push({ slot: r.slot, dup_of: d }); continue; }\n  approve.push(r.slot);\n}\n\nconst screenOk = Array.isArray(parsed);\nconst canAct = g.gateOpen && screenOk;\n\nlet verdict;\nif (!g.gateOpen) { verdict = 'APPROVER-GATE-CLOSED'; }\nelse if (!screenOk) { verdict = 'APPROVER-SCREEN-FAILED'; }\nelse { verdict = 'APPROVER-RAN'; }\n\nreturn [{ json: {\n  verdict, canAct,\n  blocked: g.blocked, preVerdict: g.preVerdict, stock: g.stock, candidates: g.candidates, waitingNarration: g.waitingNarration,\n  approveCount: canAct ? approve.length : 0,\n  quarantineCount: canAct ? quarantine.length : 0,\n  duplicateCount: canAct ? duplicate.length : 0,\n  duplicates: duplicate,\n  unjudged,\n  decisions: rows.map(r => ({ slot: r.slot, pillar: r.pillar, risk: byId[r.slot] ? byId[r.slot].risk : 'unjudged', dup_of: byId[r.slot] ? (byId[r.slot].dup_of || '') : '', reason: byId[r.slot] ? byId[r.slot].reason : 'لم يحكم عليه الفرز' })),\n  approveSlots: canAct ? approve : [],\n  quarantineSlots: canAct ? quarantine : [],\n  duplicateSlots: canAct ? duplicate.map(d => d.slot) : []\n} }];"
+      }
+    },
+    {
+      "id": "6c95d30e-6af0-41ff-813c-4ccfb0646ccc",
+      "name": "Write t2-approver",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-approver"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-approver",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ blocked: $json.blocked, preflight: $json.preVerdict, stock: $json.stock, candidates: $json.candidates, waiting_narration: $json.waitingNarration, approved: $json.approveCount, quarantined: $json.quarantineCount, duplicates: $json.duplicates, unjudged: $json.unjudged, rule: \"فشل الفرز يعني حجراً لا اعتماداً — الغموض لا يمرّ. التكرار يُحجر بوسم n8n:approver:duplicate\", decisions: $json.decisions }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "92fe851e-d6bc-4545-adf7-d771e79b09a3",
+      "name": "Has Approvals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        -160
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Decide').first().json.approveSlots.length > 0 }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          }
+        }
+      }
+    },
+    {
+      "id": "17c259c3-378e-4797-a1ee-359657a13129",
+      "name": "Has Quarantine?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        160
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $('Decide').first().json.quarantineSlots.length > 0 }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          }
+        }
+      }
+    },
+    {
+      "id": "1bd12f36-778d-4d8a-b527-0ca1e86e606b",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      }
+    },
+    {
+      "id": "cc5ccab0-41d7-4a6d-a095-46e0ec70b0a2",
+      "name": "Explode Approvals",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        -160
+      ],
+      "parameters": {
+        "jsCode": "return $('Decide').first().json.approveSlots.map(s => ({ json: { slot_id: s, status: 'Approved' } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "167c0f02-2eb0-4f0b-9c7e-3d6b4923978e",
+      "name": "Explode Quarantine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        160
+      ],
+      "parameters": {
+        "jsCode": "return ($('Decide').first().json.quarantineSlots || []).map(s => ({ json: { slot_id: s, status: 'Quarantined', by: 'n8n:approver:risk' } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "b11b2b57-1661-490b-ade4-4986d76d56aa",
+      "name": "Apply Approvals",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        -160
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "slot_id": "={{ $json.slot_id }}",
+            "status": "Approved",
+            "updated_by": "n8n:approver"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "e2e19cb3-b135-4221-b3fe-7782f9e26a3e",
+      "name": "Apply Quarantine",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        160
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "dirty": true,
+            "slot_id": "={{ $json.slot_id }}",
+            "status": "Quarantined",
+            "updated_by": "={{ $json.by }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "506397b0-172d-4c73-a591-1565162f30a9",
+      "name": "Has Duplicates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1560,
+        360
+      ],
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ ($('Decide').first().json.duplicateSlots || []).length > 0 }}",
+              "operator": {
+                "operation": "true",
+                "singleValue": true,
+                "type": "boolean"
+              }
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          }
+        }
+      }
+    },
+    {
+      "id": "2b660917-1409-4884-a3be-f8bd5b653e7c",
+      "name": "Explode Duplicates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1780,
+        360
+      ],
+      "parameters": {
+        "jsCode": "// 2026-09-22 (الدور 12، البند 3): المكرر لا يُدفن — يرجع بذرة آلية بملاحظة «زاوية مختلفة عن …»\n// فيكتب له محوّل البذور (الأربعاء والسبت) خطّافاً جديداً من نفس الموضوع بزاوية أخرى.\nconst S = v => String(v == null ? '' : v).trim();\nconst d = $('Decide').first().json;\nconst all = {}; $('Read All Slots').all().forEach(i => { const r = i.json || {}; if (r.slot_id) all[r.slot_id] = r; });\nreturn (d.duplicates || []).map(x => {\n  const me = all[x.slot] || {}; const orig = all[x.dup_of] || {};\n  const origTitle = S(orig.title_seo) || S(orig.hook) || x.dup_of;\n  const hook = '[بذرة آلية — تحتاج مراجعة] زاوية مختلفة تماماً عن فيديو موجود: «' + origTitle.slice(0, 120) + '» (' + x.dup_of + '). الموضوع الأصلي لهذه الفكرة: ' + S(me.hook).replace(/^\\[بذرة آلية[^\\]]*\\]\\s*/, '').slice(0, 200) + '\\n\\nملاحظة: احتجزها المعتمِد كتكرار — اكتب خطّافاً بمشكلة أو نتيجة أو زاوية لم تُذكر في ذلك الفيديو.';\n  return { json: { slot_id: x.slot, hook } };\n});",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "9897f89f-9b59-4595-b93a-216a351beca5",
+      "name": "Apply Duplicate Recycle",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        360
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "caption": "",
+            "dirty": true,
+            "hashtags": "",
+            "hook": "={{ $json.hook }}",
+            "narration": "",
+            "narration_for": "",
+            "script": "",
+            "slot_id": "={{ $json.slot_id }}",
+            "status": "Idea",
+            "title_seo": "",
+            "updated_by": "n8n:approver:duplicate-recycle"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slot_id }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    },
+    {
+      "id": "3e7e176c-f0f4-45dd-8ee3-3f0ad3059f08",
+      "name": "Retry 10:30 (after Gemini quota reset)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "30 10 * * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Daily 03:00": {
+      "main": [
+        [
+          {
+            "node": "Read Preflight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open Gate": {
+      "main": [
+        [
+          {
+            "node": "Copyright Screen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Copyright Screen": {
+      "main": [
+        [
+          {
+            "node": "Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide": {
+      "main": [
+        [
+          {
+            "node": "Write t2-approver",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Approvals?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Quarantine?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Has Duplicates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Preflight": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Open Gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Approvals?": {
+      "main": [
+        [
+          {
+            "node": "Explode Approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Approvals": {
+      "main": [
+        [
+          {
+            "node": "Apply Approvals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Quarantine?": {
+      "main": [
+        [
+          {
+            "node": "Explode Quarantine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Quarantine": {
+      "main": [
+        [
+          {
+            "node": "Apply Quarantine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Duplicates?": {
+      "main": [
+        [
+          {
+            "node": "Explode Duplicates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Explode Duplicates": {
+      "main": [
+        [
+          {
+            "node": "Apply Duplicate Recycle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry 10:30 (after Gemini quota reset)": {
+      "main": [
+        [
+          {
+            "node": "Read Preflight",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 03:00": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Retry 10:30 (after Gemini quota reset)": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "G5q7BYum6Zihdy6l",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:53:36.339Z",
+      "updatedAt": "2026-09-12T03:53:36.339Z"
+    }
+  ],
+  "activeVersion": null
+}

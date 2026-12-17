@@ -1,0 +1,40 @@
+name: yt-auth
+
+# Round 23 #8: one-time YouTube sign-in for the GitHub agents (agents/yt_auth.py), Google's device flow.
+# Manual only. Puts the link + short code in ops-state yt-auth/pending.json, waits up to 30 min for the approval at
+# google.com/device, proves the token (channel must be @tokyo_503; a YouTube Analytics query is tried) and stores it in
+# Supabase Vault as yt_refresh_token. The token is never printed. Needs repo secrets YT_CLIENT_ID / YT_CLIENT_SECRET.
+run-name: yt-auth
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: expected channel handle
+        required: false
+        default: '@tokyo_503'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yt-auth
+  cancel-in-progress: true
+
+jobs:
+  auth:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: YouTube sign-in (device flow)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          EXPECT_CHANNEL: ${{ inputs.channel || '@tokyo_503' }}
+        run: python3 yt_auth.py

@@ -1,0 +1,44 @@
+name: zernio
+
+# Round 58: YouTube + TikTok through Zernio (zernio.com) in place of Upload-Post. Manual only.
+#   probe = list the connected Zernio accounts into ops_state t2-zernio-accounts (posts nothing)
+#   post  = the supervised first post: one slot to YouTube + TikTok now, recorded the way the publisher records it
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "probe | post | health | playlists | ttmetrics | besttime (ttmetrics with slot = probe: print only)"
+        required: true
+        default: "probe"
+      slot:
+        description: "slot id (action = post only)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-publish
+  cancel-in-progress: false
+
+jobs:
+  zernio:
+    runs-on: ${{ vars.RUNNER || (vars.SLIM_MORE == 'off' && 'ubuntu-latest' || vars.LIGHT_RUNNER || 'ubuntu-slim') }}   # 2026-12-05: on the 1-vCPU slim runner (a third of the price; the slim watch flips LIGHT_RUNNER if slim stalls) to keep Actions inside the free minutes; SLIM_MORE=off rolls back (not 0: an unset variable equals '0' in Actions' loose compare)
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Zernio
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          UPLOAD_POST_API_KEY: ${{ secrets.UPLOAD_POST_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: "0"
+          ACTION: ${{ github.event.inputs.action }}
+          SLOT: ${{ github.event.inputs.slot }}
+        run: python3 zernio.py "$ACTION" "$SLOT"

@@ -1,0 +1,105 @@
+{
+  "id": "WwlPpZeRcm8fXhZa",
+  "name": "Ops — تصحيح سلوت شبح مرندَر عالق في Idea (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-22T18:02:32.414Z",
+  "updatedAt": "2026-09-22T18:02:42.000Z",
+  "isArchived": true,
+  "versionId": "b772efb3-7a43-4ea1-8168-7c3e5011ebb7",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "2a6cb670-99c3-4757-b683-1e742cf0238d",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "29aaad6d-df5c-4233-ab51-86283713a14b",
+      "name": "Fix Ghost Slot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "2026-07-TT-7"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "2026-07-TT-7",
+            "status": "Produced",
+            "title_seo": "أنمي: أجمل لحظة تعطيك قشعريرة من شدة الإبداع",
+            "caption": "لحظة وحدة في الأنمي تكفي تقلب مزاجك وتعطيك قشعريرة. وش اللحظة اللي ما نسيتها لين الحين؟",
+            "hashtags": "#انمي #اوتاكو_الخليج #Anime #أنميات #لحظات_انمي #اوتاكو",
+            "cta": "اكتب لنا أجمل لحظة شفتها في التعليقات",
+            "scheduled_at": "",
+            "dirty": true,
+            "updated_by": "claude:ghost-fix"
+          }
+        }
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fix Ghost Slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "WwlPpZeRcm8fXhZa",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-22T18:02:32.416Z",
+      "updatedAt": "2026-09-22T18:02:32.416Z"
+    }
+  ],
+  "activeVersion": null
+}

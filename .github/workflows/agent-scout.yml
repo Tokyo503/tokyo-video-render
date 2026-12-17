@@ -1,0 +1,50 @@
+name: agent-scout
+run-name: scout${{ inputs.ack && ' ack' || '' }}${{ inputs.dry_run != '0' && ' (dry)' || '' }}
+
+# Round 36: the weekly scout (agents/scout.py) - standing rule from the owner, 2026-10-06: search every week for additions
+# that help the content production. Gemini grounded on Google Search; the report goes to ops_state t2-scout and one
+# e-mail. Dispatched by the Supabase clock on Sunday 09:30 Riyadh (no GitHub cron). Manual runs are dry unless dry_run=0.
+# Round 76 (2026-10-18): the rule now names GitHub - the scout also searches GitHub repos (GH_TOKEN) every Sunday.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = print only (default), 0 = write t2-scout and send the e-mail"
+        required: false
+        default: "1"
+      ack:
+        description: "round 39 #3: Claude's note after checking this week's warnings - marks t2-scout SCOUT-CHECKED-OK (no search, no e-mail)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write   # repository_dispatch n8n-alert = the weekly scout e-mail
+
+concurrency:
+  group: agent-scout
+  cancel-in-progress: false
+
+jobs:
+  scout:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 20   # round 37 #5: four searches and their page checks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Weekly scout
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          GEMINI_FREE_MODEL: ${{ vars.GEMINI_FREE_MODEL }}
+          SCOUT_FREE_KEY: ${{ vars.SCOUT_FREE_KEY }}   # 2026-12-06: free key + free model first in free mode; 0 rolls back
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # round 45
+          GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run || '1' }}
+          ACK: ${{ inputs.ack || '' }}   # round 39 #3
+        run: python3 scout.py

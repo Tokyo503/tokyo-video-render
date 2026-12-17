@@ -1,0 +1,348 @@
+{
+  "id": "hCrNSS36V1o6H3jH",
+  "name": "Ops — تدوير الأفكار القديمة (بذور بزاوية جديدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-23T04:55:04.681Z",
+  "updatedAt": "2026-10-01T07:35:47.000Z",
+  "isArchived": true,
+  "versionId": "7cf3b58c-8450-4b53-a8cf-31057b5351bd",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "7b536f9b-8abd-4625-aa7d-e499a61c347f",
+      "name": "Wed+Sat 08:15",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "15 8 * * 3,6"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "eef17c3f-b97a-47cf-90ab-451141bfb906",
+      "name": "Read All Slots",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "returnAll": true
+      }
+    },
+    {
+      "id": "ff673464-90cd-48ba-8b82-0c7e327f4d47",
+      "name": "Pick Old Ideas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// الدور 13، البند 7: الفكرة التي تجاوزت 60 يوماً يحجبها الكاتب ولا تُكتب أبداً. بدل أن تموت،\n// تُنشأ منها بذرة «بذرة آلية — تحتاج مراجعة» بزاوية جديدة يحوّلها محوّل البذور (08:30)، والأصل يُحجب Blocked.\n// حد 6 في الدورة، الأقدم أولاً، بلا مسابير ولا دفعة التعريب ولا بذور.\nconst LIMIT = 6, AGE = 60;\nconst now = Date.now();\nconst t = v => String(v == null ? '' : v).trim();\nconst ageOf = r => { const m = t(r.slot_id).match(/^(\\d{4})-(\\d{2})(?:-(\\d{2}))?/); const ts = m ? Date.parse(m[1] + '-' + m[2] + '-' + (m[3] || '01') + 'T00:00:00Z') : NaN; return isNaN(ts) ? -1 : (now - ts) / 86400000; };\nconst rows = $input.all().map(i => i.json || {});\nconst old = rows.filter(r => t(r.status) === 'Idea' && t(r.slot_id).indexOf('probe-') !== 0 && !/^ar-/i.test(t(r.slot_id)) && !/-AR-/.test(t(r.slot_id))\n  && t(r.hook).length > 15 && t(r.hook).indexOf('بذرة آلية') === -1 && t(r.hook).indexOf('[مكررة]') === -1 && ageOf(r) > AGE)\n  .sort((a, b) => ageOf(b) - ageOf(a)).slice(0, LIMIT);\nconst stamp = new Date(now + 3 * 3600000).toISOString().slice(0, 16).replace(/[-:T]/g, '').replace(/^(\\d{4})(\\d{2})(\\d{2})(\\d{4})$/, '$1-$2-$3-$4');\nreturn old.map((r, i) => ({ json: {\n  oldId: t(r.slot_id),\n  newId: stamp + '-' + (t(r.platform) === 'YouTube' ? 'YT' : 'TT') + '-R' + (i + 1),\n  pillar: t(r.pillar) || 'Gaming',\n  platform: t(r.platform) || 'TikTok',\n  month: new Date(now + 3 * 3600000).toISOString().slice(0, 7),\n  seed: '[بذرة آلية — تحتاج مراجعة] زاوية جديدة لفكرة قديمة (من ' + t(r.slot_id) + '، عمرها ' + Math.round(ageOf(r)) + ' يوماً): ' + t(r.hook).slice(0, 400) + '\\n\\nاكتب خطّافاً بزاوية مختلفة تناسب الوقت الحالي — لا تكرر الصياغة القديمة، ولو فقد الموضوع مناسبته تماماً اختر زاوية دائمة منه.'\n} }));"
+      }
+    },
+    {
+      "id": "1ef09620-30d5-4ac0-b256-0dbb7168d699",
+      "name": "Create Seed",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.newId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.newId }}",
+            "status": "Idea",
+            "pillar": "={{ $json.pillar }}",
+            "platform": "={{ $json.platform }}",
+            "format": "short",
+            "hook": "={{ $json.seed }}",
+            "month": "={{ $json.month }}",
+            "owner": "unclaimed",
+            "updated_by": "n8n:recycle-old",
+            "version": 1,
+            "dirty": true,
+            "needs_text_backfill": false
+          }
+        }
+      }
+    },
+    {
+      "id": "dd091119-ac75-4cf5-be9f-513075b6953c",
+      "name": "Block Old Idea",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "slot_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Pick Old Ideas').item.json.oldId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $('Pick Old Ideas').item.json.oldId }}",
+            "status": "Blocked",
+            "updated_by": "={{ 'n8n:recycle-old → ' + $('Pick Old Ideas').item.json.newId }}",
+            "dirty": true
+          }
+        }
+      }
+    },
+    {
+      "id": "7a4cb1bb-b2db-4ad9-ab54-373251700e73",
+      "name": "Write t2-recycle",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-recycle"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-recycle",
+            "verdict": "RECYCLE-OK",
+            "needs_action": "no",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ recycled: $('Pick Old Ideas').all().map(i => i.json.oldId + ' → ' + i.json.newId), note: 'فكرة عمرها فوق 60 يوماً تحوّلت لبذرة بزاوية جديدة، والأصل Blocked' }) }}"
+          }
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "292fd30c-1f20-4dbc-80a2-19d4888e7bcc",
+      "name": "Pick Expired Blocked",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        560,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// الدور 14، البند 8: الأصل المحجوب بعد التدوير يُحذف بعد 30 يوماً — نسخته محفوظة في مرآة Supabase. لا يلمس أي Blocked آخر.\nconst t = v => String(v == null ? '' : v).trim();\nconst cut = Date.now() - 30 * 86400000;\nreturn $input.all().map(i => i.json || {})\n  .filter(r => t(r.status) === 'Blocked' && t(r.updated_by).indexOf('n8n:recycle-old') === 0 && t(r.published_url) === '' && t(r.video_url) === '' && new Date(t(r.updatedAt)).getTime() < cut)\n  .slice(0, 20)\n  .map(r => ({ json: { slotId: t(r.slot_id) } }));",
+        "mode": "runOnceForAllItems"
+      }
+    },
+    {
+      "id": "d97f2fd2-feea-4dda-b812-86b40461ab1a",
+      "name": "Delete Expired Blocked",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        300
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "deleteRows",
+        "resource": "row"
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Wed+Sat 08:15": {
+      "main": [
+        [
+          {
+            "node": "Read All Slots",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Slots": {
+      "main": [
+        [
+          {
+            "node": "Pick Old Ideas",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pick Expired Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Old Ideas": {
+      "main": [
+        [
+          {
+            "node": "Create Seed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Seed": {
+      "main": [
+        [
+          {
+            "node": "Block Old Idea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Block Old Idea": {
+      "main": [
+        [
+          {
+            "node": "Write t2-recycle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Expired Blocked": {
+      "main": [
+        [
+          {
+            "node": "Delete Expired Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": {
+    "node:Wed+Sat 08:15": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "hCrNSS36V1o6H3jH",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-23T04:55:04.683Z",
+      "updatedAt": "2026-09-23T04:55:04.683Z"
+    }
+  ],
+  "activeVersion": null
+}

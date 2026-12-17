@@ -1,0 +1,50 @@
+name: agent-comments
+
+# Round 59 #5 (built in round 60): the channel answers viewer comments (agents/comments.py).
+# Facebook + Instagram through his Meta app's Page token; YouTube read and drafted through Zernio's inbox (never posted
+# until publish_config comment_replies_yt = on); TikTok's API cannot read comments.
+# Dispatched by the Supabase clock (job comments-reply: 10:40 / 16:40 / 22:40 Riyadh) with dry_run=0. Whether replies
+# are posted or only drafted is the switch publish_config comment_replies (on = post). Manual runs are dry unless dry_run=0.
+run-name: comments${{ inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 1 = print only (default), 0 = for real
+        required: false
+        default: '1'
+      old_days:
+        description: 'round 60 #4: one-time pass - answer YouTube comments up to this many days old (blank = 7)'
+        required: false
+        default: ''
+      max_replies:
+        description: 'replies a run may post (blank = 6)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-comments
+  cancel-in-progress: false
+
+jobs:
+  comments:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER)
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Comments (comments.py)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ZERNIO_API_KEY: ${{ secrets.ZERNIO_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run || '1' }}
+          OLD_DAYS: ${{ inputs.old_days }}
+          MAX_REPLIES: ${{ inputs.max_replies }}
+        run: python3 comments.py

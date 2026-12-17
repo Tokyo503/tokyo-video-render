@@ -1,0 +1,605 @@
+{
+  "id": "a0EnIZAkntnZhL3u",
+  "name": "Ops — إصلاح المحاذي + رندر تجريبي + تنظيف (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T14:47:27.027Z",
+  "updatedAt": "2026-09-21T14:51:57.000Z",
+  "isArchived": true,
+  "versionId": "24ebd819-f69c-492d-9c63-be3af1e027e8",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "aed40b9c-726b-4595-87b7-ab0b16b5858f",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "e7ff9068-f772-41d2-89e4-79780cf88704",
+      "name": "Fetch align_words",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/align_words.py?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "b4a0ca73-949a-4b56-a30c-4730d92dea4a",
+      "name": "Prepare align v2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function fnv(s){let h=0x811c9dc5;const b=Buffer.from(s,\"utf8\");for(const c of b){h^=c;h=Math.imul(h,0x01000193)>>>0;}return h;}\nconst A = \"IyEvdXNyL2Jpbi9lbnYgcHl0aG9uMwoiIiJBbGlnbiB0aGUga25vd24gbmFycmF0aW9uIHRleHQgdG8gdGhlIHN5bnRoZXNpemVkIHZvaWNlIHRyYWNrLgoKVXNhZ2U6IGFsaWduX3dvcmRzLnB5IHZvaWNlLm1wMyAibmFycmF0aW9uIHRleHQiIHdvcmRzLmpzb24KClRoZSBzY3JpcHQgdGV4dCBpcyB0aGUgc291cmNlIG9mIHRydXRoIGZvciB3aGF0IGlzIHNob3duIG9uIHNjcmVlbjsgb25seSB0aGUKVElNSU5HUyBjb21lIGZyb20gc3BlZWNoIHJlY29nbml0aW9uLiBmYXN0ZXItd2hpc3BlciB0cmFuc2NyaWJlcyB0aGUgYXVkaW8gd2l0aAp3b3JkIHRpbWVzdGFtcHMsIHRoZSByZWNvZ25pc2VkIHdvcmRzIGFyZSBzZXF1ZW5jZS1tYXRjaGVkIHRvIHRoZSBzY3JpcHQgd29yZHMKKGFmdGVyIEFyYWJpYyBub3JtYWxpc2F0aW9uKSwgYW5kIGFueSBzY3JpcHQgd29yZCB3aXRob3V0IGEgbWF0Y2ggaXMKaW50ZXJwb2xhdGVkIGJldHdlZW4gaXRzIG5lYXJlc3QgbWF0Y2hlZCBuZWlnaGJvdXJzLiBUaGUgb3V0cHV0IGlzIGEgSlNPTiBsaXN0Cm9mIHt3b3JkLCBzdGFydCwgZW5kfSBpbiBzY3JpcHQgb3JkZXIuCgpFeGl0IGNvZGUgaXMgbm9uLXplcm8gb24gYW55IGZhaWx1cmUgc28gdGhlIGNhbGxlciBjYW4gZmFsbCBiYWNrIHRvIHRoZQpjaGFyYWN0ZXItd2VpZ2h0IHRpbWluZyBpbiBtYWtlX3N1YnMucHk7IGEgYnJva2VuIGFsaWduZXIgbXVzdCBuZXZlciBicmVhayBhCnJlbmRlci4KIiIiCmltcG9ydCBqc29uCmltcG9ydCBvcwppbXBvcnQgcmUKaW1wb3J0IHN5cwppbXBvcnQgdGltZQpmcm9tIGRpZmZsaWIgaW1wb3J0IFNlcXVlbmNlTWF0Y2hlcgoKYXVkaW9fcGF0aCwgbmFycmF0aW9uLCBvdXRfcGF0aCA9IHN5cy5hcmd2WzFdLCBzeXMuYXJndlsyXSwgc3lzLmFyZ3ZbM10KCiMgYG9yYCByYXRoZXIgdGhhbiBhIGRlZmF1bHQgYXJnOiBhbiB1bnNldCBHaXRIdWIgcmVwbyB2YXJpYWJsZSBhcnJpdmVzIGFzICIiLgpNT0RFTCA9IG9zLmVudmlyb24uZ2V0KCJBTElHTl9NT0RFTCIpIG9yICJzbWFsbCIKREVWSUNFID0gb3MuZW52aXJvbi5nZXQoIkFMSUdOX0RFVklDRSIpIG9yICJjcHUiCkNPTVBVVEUgPSBvcy5lbnZpcm9uLmdldCgiQUxJR05fQ09NUFVURSIpIG9yICJpbnQ4IgpNSU5fTUFUQ0hfUkFUSU8gPSBmbG9hdChvcy5lbnZpcm9uLmdldCgiQUxJR05fTUlOX01BVENIIikgb3IgIjAuNTUiKQoKRElBQ1JJVElDUyA9IHJlLmNvbXBpbGUociJbXHUwNjEwLVx1MDYxQVx1MDY0Qi1cdTA2NUZcdTA2NzBcdTA2RDYtXHUwNkVEXHUwNjQwXSIpClBVTkNUID0gcmUuY29tcGlsZShyIlteXHdcdTA2MDAtXHUwNkZGXSsiKQoKCmRlZiBub3JtYWxpemUod29yZDogc3RyKSAtPiBzdHI6CiAgICB3ID0gRElBQ1JJVElDUy5zdWIoIiIsIHdvcmQpCiAgICB3ID0gUFVOQ1Quc3ViKCIiLCB3KQogICAgdyA9IHJlLnN1YigiW9il2KPYotmxXSIsICLYpyIsIHcpCiAgICB3ID0gdy5yZXBsYWNlKCLYqSIsICLZhyIpLnJlcGxhY2UoItmJIiwgItmKIikucmVwbGFjZSgi2KQiLCAi2YgiKS5yZXBsYWNlKCLYpiIsICLZiiIpCiAgICByZXR1cm4gdy5sb3dlcigpCgoKc2NyaXB0X3dvcmRzID0gW3cgZm9yIHcgaW4gbmFycmF0aW9uLnNwbGl0KCkgaWYgd10KaWYgbm90IHNjcmlwdF93b3JkczoKICAgIHJhaXNlIFN5c3RlbUV4aXQoImVtcHR5IG5hcnJhdGlvbiIpCgp0MCA9IHRpbWUudGltZSgpCmZyb20gZmFzdGVyX3doaXNwZXIgaW1wb3J0IFdoaXNwZXJNb2RlbCAgIyBpbXBvcnRlZCBsYXRlIHNvIGEgbWlzc2luZyBwYWNrYWdlIGZhaWxzIGNsZWFubHkKCm1vZGVsID0gV2hpc3Blck1vZGVsKE1PREVMLCBkZXZpY2U9REVWSUNFLCBjb21wdXRlX3R5cGU9Q09NUFVURSkKc2NyaXB0X25vcm0gPSBbbm9ybWFsaXplKHcpIGZvciB3IGluIHNjcmlwdF93b3Jkc10KCgpkZWYgdHJhbnNjcmliZSgqKm9wdHMpOgogICAgIiIiUmV0dXJuIHRoZSByZWNvZ25pc2VkIHdvcmRzIGFzIChub3JtYWxpc2VkLCBzdGFydCwgZW5kKSBwbHVzIHRoZSBsYW5ndWFnZSBwcm9iYWJpbGl0eS4iIiIKICAgIHNlZ21lbnRzLCBpbmZvID0gbW9kZWwudHJhbnNjcmliZSgKICAgICAgICBhdWRpb19wYXRoLAogICAgICAgIGxhbmd1YWdlPSJhciIsCiAgICAgICAgd29yZF90aW1lc3RhbXBzPVRydWUsCiAgICAgICAgYmVhbV9zaXplPTUsCiAgICAgICAgdGVtcGVyYXR1cmU9MC4wLAogICAgICAgIGNvbmRpdGlvbl9vbl9wcmV2aW91c190ZXh0PUZhbHNlLAogICAgICAgICoqb3B0cywKICAgICkKICAgIHdvcmRzID0gW10KICAgIGZvciBzZWcgaW4gc2VnbWVudHM6CiAgICAgICAgZm9yIHcgaW4gc2VnLndvcmRzIG9yIFtdOgogICAgICAgICAgICBpZiB3LndvcmQgYW5kIHcud29yZC5zdHJpcCgpOgogICAgICAgICAgICAgICAgd29yZHMuYXBwZW5kKChub3JtYWxpemUody53b3JkKSwgZmxvYXQody5zdGFydCksIGZsb2F0KHcuZW5kKSkpCiAgICByZXR1cm4gd29yZHMsIGluZm8ubGFuZ3VhZ2VfcHJvYmFiaWxpdHkKCgpkZWYgYWxpZ24oaGVhcmQpOgogICAgIiIiTWF0Y2ggcmVjb2duaXNlZCB3b3JkcyB0byB0aGUgc2NyaXB0OyByZXR1cm4gKHRpbWluZ3MsIG1hdGNoZWQgY291bnQpLiIiIgogICAgdGltaW5ncyA9IFtOb25lXSAqIGxlbihzY3JpcHRfd29yZHMpCiAgICBtYXRjaGVyID0gU2VxdWVuY2VNYXRjaGVyKGE9c2NyaXB0X25vcm0sIGI9W2hbMF0gZm9yIGggaW4gaGVhcmRdLCBhdXRvanVuaz1GYWxzZSkKICAgIG1hdGNoZWQgPSAwCiAgICBmb3IgdGFnLCBpMSwgaTIsIGoxLCBqMiBpbiBtYXRjaGVyLmdldF9vcGNvZGVzKCk6CiAgICAgICAgaWYgdGFnID09ICJlcXVhbCIgb3IgKHRhZyA9PSAicmVwbGFjZSIgYW5kIChpMiAtIGkxKSA9PSAoajIgLSBqMSkpOgogICAgICAgICAgICAjIEVxdWFsLWxlbmd0aCAicmVwbGFjZSIgYmxvY2tzIGFyZSB0cmVhdGVkIGFzIHNwZWxsaW5nIG1pc21hdGNoZXMuCiAgICAgICAgICAgIGZvciBrIGluIHJhbmdlKGkyIC0gaTEpOgogICAgICAgICAgICAgICAgdGltaW5nc1tpMSArIGtdID0gKGhlYXJkW2oxICsga11bMV0sIGhlYXJkW2oxICsga11bMl0pCiAgICAgICAgICAgICAgICBtYXRjaGVkICs9IDEKICAgIHJldHVybiB0aW1pbmdzLCBtYXRjaGVkCgoKIyBOZXZlciBmZWVkIHRoZSBzY3JpcHQgaXRzZWxmIGFzIGluaXRpYWxfcHJvbXB0OiB3aGlzcGVyIHRyZWF0cyB0aGUgcHJvbXB0IGFzCiMgdGV4dCBpdCBoYXMgYWxyZWFkeSBlbWl0dGVkIGFuZCBtYXkgc2tpcCBtb3N0IG9mIHRoZSBhdWRpbyAoc2VlbiBpbiBwcm9kdWN0aW9uOgojIDYgd29yZHMgaGVhcmQgb3V0IG9mIDQ3KS4gSW5zdGVhZCB0cnkgYSBwbGFpbiBwYXNzIGZpcnN0LCB0aGVuIGEgVkFELWdhdGVkIHBhc3MuCkFUVEVNUFRTID0gWwogICAgKCJwbGFpbiIsIGRpY3QodmFkX2ZpbHRlcj1GYWxzZSkpLAogICAgKCJ2YWQiLCBkaWN0KHZhZF9maWx0ZXI9VHJ1ZSwgdmFkX3BhcmFtZXRlcnM9ZGljdChtaW5fc2lsZW5jZV9kdXJhdGlvbl9tcz0yNTAsIHNwZWVjaF9wYWRfbXM9MzAwKSkpLApdCmhlYXJkLCB0aW1pbmdzLCBtYXRjaGVkLCByYXRpbyA9IFtdLCBbXSwgMCwgMC4wCmZvciBsYWJlbCwgb3B0cyBpbiBBVFRFTVBUUzoKICAgIGhlYXJkLCBsYW5nX3Byb2IgPSB0cmFuc2NyaWJlKCoqb3B0cykKICAgIHRpbWluZ3MsIG1hdGNoZWQgPSBhbGlnbihoZWFyZCkgaWYgaGVhcmQgZWxzZSAoW05vbmVdICogbGVuKHNjcmlwdF93b3JkcyksIDApCiAgICByYXRpbyA9IG1hdGNoZWQgLyBsZW4oc2NyaXB0X3dvcmRzKQogICAgcHJpbnQoZiJ3aGlzcGVyW3tsYWJlbH1dOiBtb2RlbD17TU9ERUx9IGxhbmdfcHJvYj17bGFuZ19wcm9iOi4yZn0gaGVhcmQ9e2xlbihoZWFyZCl9IHdvcmRzICIKICAgICAgICAgIGYibWF0Y2hlZD17bWF0Y2hlZH0ve2xlbihzY3JpcHRfd29yZHMpfSAoe3JhdGlvOi4wJX0pIGluIHt0aW1lLnRpbWUoKSAtIHQwOi4xZn1zIikKICAgIGlmIHJhdGlvID49IE1JTl9NQVRDSF9SQVRJTzoKICAgICAgICBicmVhawoKcHJpbnQoZiJhbGlnbm1lbnQ6IHttYXRjaGVkfS97bGVuKHNjcmlwdF93b3Jkcyl9IHNjcmlwdCB3b3JkcyBtYXRjaGVkICh7cmF0aW86LjAlfSkiKQppZiBub3QgaGVhcmQ6CiAgICByYWlzZSBTeXN0ZW1FeGl0KCJubyB3b3JkcyByZWNvZ25pc2VkIikKaWYgcmF0aW8gPCBNSU5fTUFUQ0hfUkFUSU86CiAgICByYWlzZSBTeXN0ZW1FeGl0KCJtYXRjaCByYXRpbyBiZWxvdyB0aHJlc2hvbGQ7IHJlZnVzaW5nIHRvIGVtaXQgdW5yZWxpYWJsZSB0aW1pbmdzIikKCmF1ZGlvX2VuZCA9IG1heChoWzJdIGZvciBoIGluIGhlYXJkKQoKIyBJbnRlcnBvbGF0ZSBnYXBzOiBzcHJlYWQgdW5tYXRjaGVkIHdvcmRzIGV2ZW5seSBiZXR3ZWVuIHRoZSBuZWlnaGJvdXJpbmcKIyBtYXRjaGVkIGFuY2hvcnMgKG9yIGJldHdlZW4gMCAvIGF1ZGlvX2VuZCBhdCB0aGUgZWRnZXMpLgppID0gMApuID0gbGVuKHRpbWluZ3MpCndoaWxlIGkgPCBuOgogICAgaWYgdGltaW5nc1tpXSBpcyBub3QgTm9uZToKICAgICAgICBpICs9IDEKICAgICAgICBjb250aW51ZQogICAgaiA9IGkKICAgIHdoaWxlIGogPCBuIGFuZCB0aW1pbmdzW2pdIGlzIE5vbmU6CiAgICAgICAgaiArPSAxCiAgICBsZWZ0ID0gdGltaW5nc1tpIC0gMV1bMV0gaWYgaSA+IDAgZWxzZSAwLjAKICAgIHJpZ2h0ID0gdGltaW5nc1tqXVswXSBpZiBqIDwgbiBlbHNlIGF1ZGlvX2VuZAogICAgaWYgcmlnaHQgPD0gbGVmdDoKICAgICAgICByaWdodCA9IGxlZnQgKyAwLjI1ICogKGogLSBpKQogICAgc3BhbiA9IChyaWdodCAtIGxlZnQpIC8gKGogLSBpKQogICAgZm9yIGsgaW4gcmFuZ2UoaSwgaik6CiAgICAgICAgdGltaW5nc1trXSA9IChsZWZ0ICsgKGsgLSBpKSAqIHNwYW4sIGxlZnQgKyAoayAtIGkgKyAxKSAqIHNwYW4pCiAgICBpID0gagoKIyBFbmZvcmNlIG1vbm90b25pYywgbm9uLW92ZXJsYXBwaW5nLCBtaW5pbXVtLWxlbmd0aCB3b3Jkcy4KTUlOX1dPUkQgPSAwLjEyCmN1cnNvciA9IDAuMAp3b3JkcyA9IFtdCmZvciB3b3JkLCAoc3RhcnQsIGVuZCkgaW4gemlwKHNjcmlwdF93b3JkcywgdGltaW5ncyk6CiAgICBzdGFydCA9IG1heChzdGFydCwgY3Vyc29yKQogICAgZW5kID0gbWF4KGVuZCwgc3RhcnQgKyBNSU5fV09SRCkKICAgIHdvcmRzLmFwcGVuZCh7IndvcmQiOiB3b3JkLCAic3RhcnQiOiByb3VuZChzdGFydCwgMyksICJlbmQiOiByb3VuZChlbmQsIDMpfSkKICAgIGN1cnNvciA9IGVuZAoKd2l0aCBvcGVuKG91dF9wYXRoLCAidyIsIGVuY29kaW5nPSJ1dGYtOCIpIGFzIGZoOgogICAganNvbi5kdW1wKHdvcmRzLCBmaCwgZW5zdXJlX2FzY2lpPUZhbHNlKQoKcHJpbnQoZiJ3cm90ZSB7bGVuKHdvcmRzKX0gdGltZWQgd29yZHM7IGZpcnN0PXt3b3Jkc1swXX0gbGFzdD17d29yZHNbLTFdfSIpCg==\";\nif (A.length !== 7188 || fnv(A) !== 774478619) throw new Error(\"align_words v2 transcription corrupted\");\nconst b = $input.first().json;\nreturn [{ json: { body: { message: \"align_words v2: never pass the script as initial_prompt (whisper skipped most of the audio in production run #83: 6/47), add a VAD-gated retry pass\", content: A, branch: \"main\", sha: b.sha } } }];"
+      }
+    },
+    {
+      "id": "b41271fa-e4a4-44b9-bc75-1e84d3a163a4",
+      "name": "Put align_words",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "PUT",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/align_words.py",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.body) }}"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "5b28983d-5968-48e6-80e7-be9b1faad0a5",
+      "name": "Wait 20s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "amount": 20,
+        "unit": "seconds"
+      },
+      "webhookId": "8e6eef5a-a9e6-4811-95a6-d968d9db819a"
+    },
+    {
+      "id": "34cb52fb-147f-439c-91f8-29917a56a469",
+      "name": "Dispatch test render",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"ref\":\"main\",\"inputs\":{\"hook\":\"بدون شحن ريال واحد.. هكذا بنيت تشكيلة المستحيل\",\"narration\":\"بدون شحن ريال واحد هكذا بنيت تشكيلة المستحيل التي أرعبت الجميع في فيفا دمرت أقوى الفرق بالذكاء واستغلال تحديات البناء وتداول السوق بمهارة فالصبر هو سلاحك لتحويل اللاعبين المجانيين لوحوش تكتسح الملعب وتذل الخصوم مهما دفعوا فمتعة الانتصار بالتعب لا تضاهى فهل تكفي المهارة وحدها لهزيمة المال\",\"query\":\"gaming cinematic\",\"slot_id\":\"cap-test-align-3\",\"callout\":\"تشكيلة الصفر ضد الملايين\"}}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "9ccd3ac5-0646-4895-90ef-c49e6fe2a513",
+      "name": "Wait 170s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "amount": 170,
+        "unit": "seconds"
+      },
+      "webhookId": "5c0c39b4-4ecf-42d0-b1cd-51889d0b0c04"
+    },
+    {
+      "id": "6798c9ae-a4e3-493f-b761-7aaa5c4cb24d",
+      "name": "Latest dispatch run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/runs?event=workflow_dispatch&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "178c04a9-2e69-42ad-a80a-1757150b526b",
+      "name": "Pick run",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = ($input.first().json.workflow_runs || [])[0] || {};\nreturn [{ json: { id: r.id, run: r.run_number, status: r.status, conclusion: r.conclusion, sha: (r.head_sha || \"\").slice(0, 7), tag: \"v-cap-test-align-3-\" + r.run_number } }];"
+      }
+    },
+    {
+      "id": "e93ba328-425c-49df-a9e2-ff65369fb483",
+      "name": "Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs/\" + $json.id + \"/jobs\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "4d792b94-8bd2-4089-b351-618a1b2f7ad0",
+      "name": "Render job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2240,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const js = $input.first().json.jobs || [];\nconst j = js.find(x => x.name === \"render\") || {};\nconst p = js.find(x => x.name === \"publish\") || {};\nreturn [{ json: { job_id: j.id, render: j.conclusion, publish: p.conclusion } }];"
+      }
+    },
+    {
+      "id": "63e4f76b-0149-4ac3-83fa-fb1635bdb183",
+      "name": "Log redirect",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2464,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/jobs/\" + $json.job_id + \"/logs\" }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          },
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "e6233069-6d0d-4d24-b05b-073a564f01ed",
+      "name": "Fetch log blob",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2688,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.headers.location }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "9fef0d65-5d72-4ef2-9594-b0f9a422ac2f",
+      "name": "Extract",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2912,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = String($input.first().json.data || \"\");\nconst keys = [\"Cache restored\", \"Cache not found\", \"whisper[\", \"alignment:\", \"wrote \", \"subtitle track\", \"voice=\", \"silence trim\", \"caption_mode=\", \"Traceback\", \"fall back\"];\nconst lines = raw.split(\"\\n\").filter(l => keys.some(k => l.includes(k)) && !l.includes(\"[36;1m\")).map(l => l.replace(/^\\S+\\s/, \"\").slice(0, 220)).slice(0, 25);\nreturn [{ json: { run: $(\"Pick run\").first().json, jobs: $(\"Render job\").first().json, lines, tag: $(\"Pick run\").first().json.tag } }];"
+      }
+    },
+    {
+      "id": "92b939f4-40ff-4aef-95d9-6f9d7a3c4ac4",
+      "name": "Get test release",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3136,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/tags/\" + $json.tag }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "6f075790-4894-4569-882c-4aa00b2dc9a7",
+      "name": "Delete test release",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3360,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/releases/\" + ($json.body && $json.body.id) }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "0ac71a66-ca92-4cb5-8743-aa39811203dd",
+      "name": "Delete test tag",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3584,
+        0
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "={{ \"https://api.github.com/repos/Tokyo503/tokyo-video-render/git/refs/tags/\" + $(\"Extract\").first().json.tag }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "d31b313d-be4a-4e47-b50d-3c25e4eead6f",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3808,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const e = $(\"Extract\").first().json;\nreturn [{ json: { commit: ($(\"Put align_words\").first().json.commit || {}).sha, run: e.run, jobs: e.jobs, lines: e.lines, release_notes: ($(\"Get test release\").first().json.body || {}).body, cleanup: { release: $(\"Delete test release\").first().json.statusCode, tag: $input.first().json.statusCode } } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Fetch align_words",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch align_words": {
+      "main": [
+        [
+          {
+            "node": "Prepare align v2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare align v2": {
+      "main": [
+        [
+          {
+            "node": "Put align_words",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Put align_words": {
+      "main": [
+        [
+          {
+            "node": "Wait 20s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 20s": {
+      "main": [
+        [
+          {
+            "node": "Dispatch test render",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch test render": {
+      "main": [
+        [
+          {
+            "node": "Wait 170s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 170s": {
+      "main": [
+        [
+          {
+            "node": "Latest dispatch run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest dispatch run": {
+      "main": [
+        [
+          {
+            "node": "Pick run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick run": {
+      "main": [
+        [
+          {
+            "node": "Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Jobs": {
+      "main": [
+        [
+          {
+            "node": "Render job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render job": {
+      "main": [
+        [
+          {
+            "node": "Log redirect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log redirect": {
+      "main": [
+        [
+          {
+            "node": "Fetch log blob",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch log blob": {
+      "main": [
+        [
+          {
+            "node": "Extract",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract": {
+      "main": [
+        [
+          {
+            "node": "Get test release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get test release": {
+      "main": [
+        [
+          {
+            "node": "Delete test release",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete test release": {
+      "main": [
+        [
+          {
+            "node": "Delete test tag",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Delete test tag": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "a0EnIZAkntnZhL3u",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T14:47:27.030Z",
+      "updatedAt": "2026-09-21T14:47:27.030Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,538 @@
+{
+  "id": "b0zT31Yaio0FV0ff",
+  "name": "Ops — Preflight الإنتاج",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-10T20:35:15.262Z",
+  "updatedAt": "2026-10-01T07:34:05.000Z",
+  "isArchived": true,
+  "versionId": "2034b67b-3e5d-4982-aa88-b429ee596210",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "827dec95-ae58-4f26-bbe9-97876971f3c5",
+      "name": "Daily 01:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 1,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "9f266353-5053-4697-98dc-142c31be62cd",
+      "name": "Read Prior latest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "latest"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "73228b9e-7c4f-48fb-a8c3-cd15c30deba5",
+      "name": "Read live-latest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "live-latest"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "783d8984-0988-41ea-8de8-2a6bc77d8a87",
+      "name": "Gemini Ping",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "resource": "text",
+        "operation": "message",
+        "modelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "models/gemini-3-flash-preview"
+        },
+        "simplify": true,
+        "messages": {
+          "values": [
+            {
+              "role": "user",
+              "content": "PING"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "37e6fa67-0b04-44ae-bcef-82534160621c",
+      "name": "GitHub Render Workflows",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "070583b3-3cb7-4694-8154-e8952c68b87c",
+      "name": "List Backup Folders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/Tokyo503/contents/make-backups",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "a60f6d57-fe9d-4f05-860a-7b8d1f5ddcd2",
+      "name": "Compute Verdict",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "function j(n) { try { return $(n).first().json; } catch (e) { return {}; } }\nfunction count(n) { try { return $(n).all().length; } catch (e) { return 0; } }\nconst t = (v) => String(v == null ? '' : v).trim();\n\nlet geminiText = '';\ntry { geminiText = String(j('Gemini Ping').content.parts[0].text || ''); } catch (e) { geminiText = ''; }\nconst g = geminiText.length > 0 ? 'OK' : 'FAIL';\n\n// 2026-09-22: نموذج الصور — نفس مرشّح gen_visuals.py (اسم فيه gemini وimage، ليس embedding، يدعم generateContent).\n// FAIL فقط حين ترجع القائمة 200 بلا نموذج صور (تقاعد النموذج)؛ غير 200 = UNKNOWN ولا يُنزل الحكم، لأن المفتاح الميت يلتقطه Gemini Ping أصلاً.\nconst im = j('Gemini Image Models');\nconst imStatus = im.statusCode != null ? im.statusCode : 0;\nlet imageModels = [];\ntry {\n  const models = (im.body && im.body.models) || [];\n  imageModels = models\n    .map(m => String(m.name || '').replace('models/', ''))\n    .filter((n, idx) => n.indexOf('image') !== -1 && n.indexOf('gemini') !== -1 && n.indexOf('embedding') === -1 && ((models[idx].supportedGenerationMethods || []).indexOf('generateContent') !== -1));\n} catch (e) { imageModels = []; }\nconst i = imStatus === 200 ? (imageModels.length > 0 ? 'OK' : 'FAIL') : 'UNKNOWN';\nconst flashImage = imageModels.filter(n => n.indexOf('flash-image') !== -1)[0] || imageModels[0] || '';\n\n// مخزن التشغيل صار جدول slots في n8n منذ 2026-09-18 — Airtable مرآة بشرية فقط،\n// فصحته لم تعد شرطاً لتشغيل خط الإنتاج. البوابة الآن على المخزن الحقيقي.\nlet rows = [];\ntry { rows = $('Read Slots Store').all().map(i => i.json || {}).filter(r => r && t(r.slot_id) !== ''); } catch (e) { rows = []; }\nconst real = rows.filter(r => t(r.slot_id).indexOf('probe-') !== 0);\nconst a = rows.length > 0 ? 'OK' : 'FAIL';\n\nconst gh = j('GitHub Render Workflows');\nconst httpStatus = gh.statusCode != null ? gh.statusCode : 0;\nconst h = httpStatus === 200 ? 'OK' : 'FAIL';\n\nconst backlog = real.filter(r => t(r.status) === 'Approved').length;\nconst published = real.filter(r => t(r.published_url) !== '').length;\n\n// GitHub contents API returns a top-level array, which n8n splits into one item per\n// entry — so the folder count is the item count, not a field on the first item.\nconst folderFirst = j('List Backup Folders');\nconst folders = (folderFirst && folderFirst.name) ? count('List Backup Folders') : 0;\n\n// Gemini أو المخزن فاشل ← BLOCKED. GitHub فاشل أو نموذج الصور غائب ← DEGRADED (الرندر يقرأ payload.github وحده، فالستوك يبقى يعمل).\nlet verdict = 'BLOCKED';\nif (g === 'OK') { if (a === 'OK') { verdict = (h === 'OK' && i !== 'FAIL') ? 'PASSED' : 'DEGRADED'; } }\n\nconst prior = j('Read Prior latest');\nlet priorPayload = {};\ntry { priorPayload = JSON.parse(prior.payload || '{}'); } catch (e) { priorPayload = {}; }\n\nconst live = j('Read live-latest');\nconst liveChecked = live.checked_at ? String(live.checked_at) : '';\nlet liveAge = 'STALE';\nif (liveChecked) {\n  const ts = new Date(liveChecked.replace(' ', 'T') + '+03:00').getTime();\n  if (!isNaN(ts) && (Date.now() - ts) < 30 * 3600000) { liveAge = 'FRESH'; }\n}\n\nreturn [{ json: {\n  g: g, a: a, h: h, httpStatus: httpStatus,\n  i: i, imageStatus: imStatus, imageModel: flashImage, imageModels: imageModels.slice(0, 5),\n  rows: real.length,\n  backlog: backlog, published: published, folders: folders,\n  verdict: verdict,\n  priorBacklog: priorPayload.backlog != null ? priorPayload.backlog : 'لا يوجد',\n  priorPublished: priorPayload.published != null ? priorPayload.published : 'لا يوجد',\n  priorFolders: priorPayload.folders != null ? priorPayload.folders : 'لا يوجد',\n  tapBlocked: priorPayload.published != null && published === priorPayload.published,\n  backlogPiling: backlog > 60,\n  newBackup: priorPayload.folders != null && folders !== priorPayload.folders,\n  liveVerdict: live.verdict ? String(live.verdict) : 'لا يوجد',\n  liveAge: liveAge\n} }];"
+      }
+    },
+    {
+      "id": "07ae2e3c-ecad-4ccd-9cd6-d98d691ed679",
+      "name": "Write latest",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2200,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "latest"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "latest",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ gemini: $json.g, store: $json.a, github: $json.h, http_status: $json.httpStatus, image_model: $json.i, image_model_name: $json.imageModel, rows: $json.rows, backlog: $json.backlog, published: $json.published, folders: $json.folders }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "58462204-361c-4b16-8def-6fe186271ed2",
+      "name": "DM Preflight Report",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        2420,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "user",
+        "user": {
+          "__rl": true,
+          "mode": "id",
+          "value": "U0BFB80C2FL"
+        },
+        "messageType": "text",
+        "text": "=:shield: *Preflight الإنتاج — Tokyo 503* (n8n)\n\n*القدرة*\nGemini: *{{ $(\"Compute Verdict\").first().json.g }}* · Airtable: *{{ $(\"Compute Verdict\").first().json.a }}* · GitHub: *{{ $(\"Compute Verdict\").first().json.h }}* (HTTP {{ $(\"Compute Verdict\").first().json.httpStatus }})\n\n{{ $(\"Compute Verdict\").first().json.verdict === \"PASSED\" ? \":large_green_circle: *الحكم: PASSED*\" : ($(\"Compute Verdict\").first().json.verdict === \"DEGRADED\" ? \":large_yellow_circle: *الحكم: DEGRADED* — مسار الرندر معطّل\" : \":red_circle: *الحكم: BLOCKED* — لا تشغّل خط الإنتاج\") }}\n\n*النتائج* (بين قوسين قيمة الفحص السابق)\nمخزون Approved: *{{ $(\"Compute Verdict\").first().json.backlog }}* ({{ $(\"Compute Verdict\").first().json.priorBacklog }})\nمنشور تراكمياً: *{{ $(\"Compute Verdict\").first().json.published }}* ({{ $(\"Compute Verdict\").first().json.priorPublished }})\nمجلدات النسخ: *{{ $(\"Compute Verdict\").first().json.folders }}* ({{ $(\"Compute Verdict\").first().json.priorFolders }})\n\n{{ $(\"Compute Verdict\").first().json.tapBlocked ? \":warning: لم يُنشر شيء منذ الفحص السابق — الصنبور مسدود.\" : \"\" }}\n{{ $(\"Compute Verdict\").first().json.backlogPiling ? \":warning: تكدّس — المخزون تجاوز 60 فتحة.\" : \"\" }}\n{{ $(\"Compute Verdict\").first().json.newBackup ? \":white_check_mark: نسخة احتياطية جديدة ظهرت.\" : \"\" }}\n\n*الحراسة*\n{{ $(\"Compute Verdict\").first().json.liveVerdict === \"لا يوجد\" ? \"_مدقق الحيوية غير منقول إلى n8n — لا توجد حراسة على هذا النظام. المدقق في Make يراقب نبضات سيناريوهات Make وحدها._\" : (\"مدقق الحيوية: *\" + $(\"Compute Verdict\").first().json.liveVerdict + \"* · نبضته: *\" + $(\"Compute Verdict\").first().json.liveAge + \"*\\n\" + ($(\"Compute Verdict\").first().json.liveAge === \"FRESH\" ? ($(\"Compute Verdict\").first().json.liveVerdict === \"ALL-ALIVE\" ? \"\" : \":rotating_light: المدقق يبلّغ عن نبضة مفقودة — افتح سلاك.\") : \":rotating_light: المدقق نفسه لم يكتب منذ أكثر من 30 ساعة — الحارس بلا حارس.\")) }}",
+        "otherOptions": {
+          "mrkdwn": true,
+          "includeLinkToWorkflow": false
+        }
+      },
+      "credentials": {
+        "slackApi": {
+          "id": "coYmKkqOVbiGk7A7",
+          "name": "Slack account"
+        }
+      },
+      "webhookId": "c5b0a7a5-6fbf-4ca8-9ea3-00205506d07f",
+      "onError": "continueRegularOutput",
+      "disabled": true
+    },
+    {
+      "id": "35401317-cd05-4a33-a3a6-5676dc5bee6d",
+      "name": "Sticky Note 5ff27e24",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## هذا الـ workflow يفتح بوابتين\nيكتب مفتاح latest في ops_state، وهو ما يقرأه:\n· كاتب السكربت nWTqqUIkp4FMZfpJ — بوابته تشترط verdict موجوداً وليس BLOCKED\n· الرندر vVfxMPJDQT4SfZBZ — بوابته تقرأ payload.github وتشترط ألا يكون FAIL\nبدون هذا الـ workflow، الاثنان محجوبان إلى الأبد.\nمنقول من Make 6087325 (سيناريو Ops، خارج نطاق النقل الأصلي، نُقل بطلب صريح).",
+        "color": 5
+      }
+    },
+    {
+      "id": "f74af4d3-86d7-4114-ba33-43056e8d55cf",
+      "name": "Sticky Note 90881f2a",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## live-latest غير موجود في n8n\nقسم «الحراسة» يقرأ مفتاح live-latest الذي يكتبه «مدقق الحيوية» 6107476 في Make — ولم يُنقل.\nالنتيجة المتوقعة: liveAge = STALE دائماً، ورسالة «الحارس بلا حارس» في كل تقرير.\nهذا صحيح حرفياً — لا يوجد مدقق حيوية في n8n.\nلو أزعجك التنبيه المتكرر، إما تنقل 6107476 أيضاً، أو تحذف قسم الحراسة من رسالة سلاك.",
+        "color": 2
+      }
+    },
+    {
+      "id": "b5b9a500-61e2-45d1-8066-9170d5bcf8cf",
+      "name": "Sticky Note 57349a37",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## فحوص القدرة تفشل مفتوحة عمداً\nكل عقد الفحص عليها alwaysOutputData و neverError، فلا تتوقف السلسلة عند فشل أي منها — بل يُسجّل الفشل كـ FAIL ويُحسب في الحكم.\nهذا مقابل Resume في Make.\nالحكم: Gemini فاشل أو مخزن slots فاشل ← BLOCKED. GitHub فاشل أو نموذج صور Gemini غائب (2026-09-22) ← DEGRADED.\nفحص نموذج الصور يلتقط تقاعد النموذج عند 01:30 بدل اكتشافه في رندر 14:15؛ الرندر لا يُحجب لأنه يسقط للستوك تلقائياً. تعذّر قراءة القائمة نفسها = UNKNOWN بلا أثر.",
+        "color": 4
+      }
+    },
+    {
+      "id": "5c9a99d6-3ea6-4206-a3a5-f586cce4ab82",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "e3a25cff-d8a4-44e1-80f5-2c64c0179e05",
+      "name": "Gemini Image Models",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        770,
+        160
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "googlePalmApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 30000
+        },
+        "url": "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200"
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "tBPfGSFW2kf4TyB5",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      },
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Daily 01:30": {
+      "main": [
+        [
+          {
+            "node": "Read Prior latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Prior latest": {
+      "main": [
+        [
+          {
+            "node": "Read live-latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read live-latest": {
+      "main": [
+        [
+          {
+            "node": "Gemini Ping",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Backup Folders": {
+      "main": [
+        [
+          {
+            "node": "Compute Verdict",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Verdict": {
+      "main": [
+        [
+          {
+            "node": "Write latest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write latest": {
+      "main": [
+        [
+          {
+            "node": "DM Preflight Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "GitHub Render Workflows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GitHub Render Workflows": {
+      "main": [
+        [
+          {
+            "node": "List Backup Folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Ping": {
+      "main": [
+        [
+          {
+            "node": "Gemini Image Models",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Image Models": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 01:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "b0zT31Yaio0FV0ff",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-10T20:35:15.265Z",
+      "updatedAt": "2026-09-10T20:35:15.265Z"
+    }
+  ],
+  "activeVersion": null
+}

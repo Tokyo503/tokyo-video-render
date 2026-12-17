@@ -1,0 +1,196 @@
+{
+  "id": "Ww7QpjHkf70lksKX",
+  "name": "Ops — راصد المحتوى المبتور (إبلاغ فقط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-12T03:02:25.032Z",
+  "updatedAt": "2026-10-01T07:36:41.000Z",
+  "isArchived": true,
+  "versionId": "6859592c-e16b-4177-8173-5cf5da4d0b4f",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "c07f3e58-129a-403a-855e-cf27f8c87055",
+      "name": "Every 2d 13:45",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "expression": "45 13 */2 * *",
+              "field": "cronExpression"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "38f8dbda-fd12-40e9-bfd1-68fd3f9db600",
+      "name": "Judge Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// يقرأ من لقطة Slots اليومية (12:00) — بلا نداء Airtable خاص.\nconst row = $input.first() ? $input.first().json : null;\nlet snap = null;\ntry { snap = JSON.parse((row && row.payload) || 'null'); } catch (e) { snap = null; }\nconst reachable = !!(snap && Array.isArray(snap.slots));\nconst all = reachable ? snap.slots : [];\nconst ageH = (() => { if (!snap || !snap.taken_at) return null; const t = new Date(String(snap.taken_at).replace(' ', 'T') + '+03:00').getTime(); return isNaN(t) ? null : (Date.now() - t) / 3600000; })();\nconst stale = ageH === null || ageH > 30;\n\nconst INPROD = ['Scripted', 'Approved', 'Produced', 'Scheduled'];\nconst LABEL = { '###': '\\u062a\\u0631\\u0648\\u064a\\u0633\\u0627\\u062a ###', '**': '\\u062a\\u0646\\u0633\\u064a\\u0642 **', '(00:': '\\u062a\\u0648\\u0642\\u064a\\u062a\\u0627\\u062a \\u0645\\u0634\\u0627\\u0647\\u062f', '\\u0625\\u0644\\u064a\\u0643': '\\u062f\\u064a\\u0628\\u0627\\u062c\\u0629 \\u0627\\u0644\\u0646\\u0645\\u0648\\u0630\\u062c' };\n\nconst malformed = [];\nconst truncated = [];\nfor (const s of all) {\n  if (!s.s) continue;\n  // نفس نطاق الفلتر القديم: دخل الإنتاج ولمّا يُصرف عليه رندر.\n  if (INPROD.indexOf(s.st) === -1) continue;\n  if (s.vid || s.rid) continue;\n  const m = Array.isArray(s.mal) ? s.mal : [];\n  if (m.length) { malformed.push(s.s + ' (' + s.st + ': ' + m.map(x => LABEL[x] || x).join('\\u060c ') + ')'); continue; }\n  const short = [];\n  if ((s.ho || 0) < 25) short.push('Hook');\n  if ((s.sc || 0) < 150) short.push('Script');\n  if ((s.ca || 0) < 25) short.push('Caption');\n  if ((s.ha || 0) < 25) short.push('Hashtags');\n  if (short.length) truncated.push(s.s + ' (' + s.st + ': ' + short.join('\\u060c ') + ')');\n}\n\nconst count = malformed.length + truncated.length;\nconst verdict = !reachable ? 'CONTENT-UNREACHABLE' : (stale ? 'CONTENT-SNAPSHOT-STALE' : (malformed.length ? 'CONTENT-MALFORMED' : (truncated.length ? 'CONTENT-TRUNCATED' : 'CONTENT-OK')));\nconst slots = malformed.concat(truncated);\n\nreturn [{ json: { verdict, count, truncated: false, reachable, slots: slots.slice(0, 25), malformedCount: malformed.length, truncatedCount: truncated.length, scanned: all.length, snapshotAgeHours: ageH === null ? null : Math.round(ageH * 10) / 10 } }];"
+      }
+    },
+    {
+      "id": "f5c10df6-55d7-47de-9f92-c6c221ee827e",
+      "name": "Write t2-content",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-content"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-content",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ JSON.stringify({ count: $json.count, malformed: $json.malformedCount, truncated: $json.truncatedCount, scanned: $json.scanned, snapshot_age_hours: $json.snapshotAgeHours, source: 'slots-snapshot', thresholds: \"Hook 25 · Script 150 · Caption 25 · Hashtags 25 · مشوّه = ### أو ** أو (00: أو يبدأ بـإليك\", note: \"إبلاغ فقط. المشوّه أخطر من المبتور: التعليق الصوتي سيقرأ تعليمات التصوير\", slots: $json.slots }) }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "697d72b6-3792-4f65-9408-1b4baa24bdc7",
+      "name": "Read Snapshot",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "alwaysOutputData": true,
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "state_key",
+              "keyValue": "slots-snapshot"
+            }
+          ]
+        },
+        "limit": 1,
+        "matchType": "allConditions",
+        "operation": "get",
+        "resource": "row",
+        "returnAll": false
+      }
+    }
+  ],
+  "connections": {
+    "Judge Content": {
+      "main": [
+        [
+          {
+            "node": "Write t2-content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 2d 13:45": {
+      "main": [
+        [
+          {
+            "node": "Read Snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Snapshot": {
+      "main": [
+        [
+          {
+            "node": "Judge Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Daily 13:45": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Every 2d 13:45": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "Ww7QpjHkf70lksKX",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-12T03:02:25.034Z",
+      "updatedAt": "2026-09-12T03:02:25.034Z"
+    }
+  ],
+  "activeVersion": null
+}

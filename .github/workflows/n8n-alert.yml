@@ -1,0 +1,160 @@
+name: n8n alert
+run-name: ${{ github.event_name == 'workflow_dispatch' && 'publish digest' || 'n8n-alert' }}
+
+# Alerts reach the owner as GitHub's failure e-mail: a red run = an e-mail.
+# Round 28 #1: every alert is also stored in the Supabase table public.alerts, so it can be read with SQL (no n8n).
+# Round 30 #3: the 14:00 guard brief is stored green too and travels in the 21:30 e-mail, unless it brings a bad
+#   verdict / stalled heartbeat the previous brief did not have (then it is red at once).
+# Round 28 #3: a publish notice ("✅ نُشر — <slot>") no longer turns the run red on its own. It is stored and the run
+#   ends green; the clock fires this workflow at 21:30 Riyadh (workflow_dispatch) and that one red run carries all of
+#   the day's publish notices (YouTube links + the Kwai files) as a single e-mail. Anything else stays an immediate
+#   red run. If the store cannot be written, a publish notice falls back to the old immediate e-mail.
+on:
+  repository_dispatch:
+    types: [n8n-alert]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "digest = send the day's publish notices as one e-mail"
+        required: false
+        default: "digest"
+      dry_run:
+        description: "1 = show the digest without sending or marking it"
+        required: false
+        default: "0"
+permissions: {}
+jobs:
+  alert:
+    runs-on: ${{ vars.RUNNER || (vars.SLIM_MORE == 'off' && 'ubuntu-latest' || vars.LIGHT_RUNNER || 'ubuntu-slim') }}   # 2026-12-05: on the 1-vCPU slim runner (a third of the price; the slim watch flips LIGHT_RUNNER if slim stalls) to keep Actions inside the free minutes; SLIM_MORE=off rolls back (not 0: an unset variable equals '0' in Actions' loose compare)
+    timeout-minutes: 3
+    steps:
+      - name: Record, then deliver
+        env:
+          EVENT: ${{ github.event_name }}
+          TITLE: ${{ github.event.client_payload.title }}
+          BODY: ${{ github.event.client_payload.body }}
+          DRY: ${{ inputs.dry_run }}
+          SB_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, sys, urllib.request, urllib.error
+          URL = 'https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/'
+          KEY = os.environ.get('SB_KEY', '').strip()
+          SUMMARY = os.environ.get('GITHUB_STEP_SUMMARY', '/dev/null')
+
+          def sb(method, path, body=None, prefer='return=representation'):
+              if not KEY:
+                  raise RuntimeError('SUPABASE_SERVICE_KEY missing')
+              req = urllib.request.Request(URL + path, method=method,
+                                           data=None if body is None else json.dumps(body).encode('utf-8'),
+                                           headers={'apikey': KEY, 'Authorization': 'Bearer ' + KEY,
+                                                    'Content-Type': 'application/json', 'Prefer': prefer})
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  t = r.read().decode('utf-8', 'replace')
+              return json.loads(t) if t.strip() else None
+
+          def bad_keys(text):
+              # the guard brief lists every bad verdict / stalled heartbeat as "- <key>: …"; healthy ones share one line
+              out = set()
+              for l in (text or '').splitlines():
+                  if l.startswith('- ') and ':' in l:
+                      out.add(l[2:].split(':', 1)[0].strip())
+              return out
+
+          def deliver(title, body, red=True):
+              with open(SUMMARY, 'a', encoding='utf-8') as f:
+                  f.write('## %s\n\n%s\n' % (title, body))
+              if red:
+                  print('::error title=n8n alert::' + title.replace('\n', ' ')[:200])
+                  sys.exit(1)
+              print('stored, no e-mail: ' + title[:200])
+
+          if os.environ.get('EVENT') == 'workflow_dispatch':
+              dry = os.environ.get('DRY', '0').strip() == '1'
+              rows = sb('GET', 'alerts?kind=eq.publish&digest_at=is.null&order=at.asc&limit=50') or []
+              briefs = sb('GET', 'alerts?kind=eq.brief&digest_at=is.null&order=at.asc&limit=5') or []   # round 30 #3
+              if not rows:
+                  title, body = '⚠️ ما انتشر ولا فيديو اليوم', 'ما وصل ولا إشعار نشر من آخر ملخص. شيّك ملخص الحرّاس.'
+              else:
+                  title = '📦 نشر اليوم — %d فيديو' % len(rows)
+                  body = 'كل إشعار تحت يقول من وين نزل الفيديو على كل منصة — لا ترفع شي يدوياً.\n\n' + \
+                         '\n\n---\n\n'.join('### %s\n\n%s' % (r.get('title') or '', r.get('body') or '') for r in rows)
+              # round 31 #1 / #4: one line each from the agents that know - the Instagram check and the night's writer
+              try:
+                  extra = []
+                  for k in sorted(sb('GET', 'ops_state?select=state_key,checked_at,payload&state_key=in.(t2-writer,t2-instagram)') or [],
+                                  key=lambda x: x.get('state_key') or ''):
+                      try:
+                          p = json.loads(k.get('payload') or '{}')
+                      except ValueError:
+                          p = {}
+                      if isinstance(p, dict) and p.get('digest_line'):
+                          extra.append('• %s (%s)' % (p['digest_line'], k.get('checked_at') or '?'))
+                  if extra:
+                      body += '\n\n---\n\n' + '\n'.join(extra)
+              except Exception as e:  # noqa: BLE001 - the e-mail still goes out without them
+                  print('could not read the digest lines: %s' % e)
+              if briefs:
+                  b = briefs[-1]
+                  bt, bb = b.get('title') or '', b.get('body') or ''
+                  # round 65 #1: the brief was written at 14:00. A bad verdict whose guard has written a healthy one since
+                  # (read again now) is marked solved instead of reaching the owner as if it still stood - on 2026-10-15 an
+                  # already-fixed «pay Upload-Post» alarm went out in the 21:30 e-mail this way.
+                  solved = []
+                  try:
+                      t0 = datetime.datetime.fromisoformat(str(b.get('at') or '').replace('Z', '+00:00'))
+                      since = (t0 + datetime.timedelta(hours=3)).strftime('%Y-%m-%d %H:%M')   # checked_at is Riyadh time
+                      keys = sorted(k for k in bad_keys(bb) if k and all(c.isalnum() or c in '-_.' for c in k))
+                      now = {}
+                      if keys:
+                          for s_ in sb('GET', 'ops_state?select=state_key,verdict,needs_action,checked_at&state_key=in.(%s)' % ','.join(keys)) or []:
+                              now[s_.get('state_key')] = s_
+                      out = []
+                      for l in bb.splitlines():
+                          k = l[2:].split(':', 1)[0].strip() if l.startswith('- ') and ':' in l else ''
+                          s_ = now.get(k)
+                          if s_ and (s_.get('needs_action') or '') != 'yes' and (s_.get('checked_at') or '') > since:
+                              solved.append(k)
+                              l = '- ✅ %s: انحل بعد موجز الظهر — الحين %s (%s)' % (k, s_.get('verdict') or '?', s_.get('checked_at') or '?')
+                          out.append(l)
+                      bb = '\n'.join(out)
+                  except Exception as e:  # noqa: BLE001 - the brief still goes out as written
+                      print('could not re-read the brief verdicts: %s' % e)
+                  title += ' · الحرّاس: ' + (bt.split('— ', 1)[1] if '— ' in bt else bt) + (' (انحل منها %d)' % len(solved) if solved else '')
+                  body += '\n\n---\n\n## %s\n\n%s' % (bt, bb)
+              if dry:
+                  print('[dry-run] %s (%d notice(s))' % (title, len(rows)))
+                  deliver(title, body, red=False)
+                  sys.exit(0)
+              if rows or briefs:
+                  sb('PATCH', 'alerts?id=in.(%s)' % ','.join(str(r['id']) for r in rows + briefs),
+                     {'digest_at': datetime.datetime.now(datetime.timezone.utc).isoformat()}, prefer='return=minimal')
+              try:
+                  sb('POST', 'alerts', {'kind': 'digest', 'title': title, 'body': body[:20000]}, prefer='return=minimal')
+              except Exception as e:  # noqa: BLE001 - the e-mail still goes out
+                  print('could not record the digest: %s' % e)
+              deliver(title, body)
+
+          title, body = os.environ.get('TITLE', ''), os.environ.get('BODY', '')
+          kind = 'publish' if title.startswith('✅ نُشر') else ('brief' if title.startswith('🛡️ موجز الحرّاس') else 'alert')
+          # round 30 #3: the 14:00 guard brief rides in the 21:30 e-mail, unless it names a bad verdict or a stalled
+          # heartbeat that the previous brief did not have — then it still goes out at once
+          fresh_bad = []
+          if kind == 'brief':
+              try:
+                  prev = sb('GET', 'alerts?kind=eq.brief&order=at.desc&limit=1') or []
+                  fresh_bad = sorted(bad_keys(body) - bad_keys((prev[0].get('body') if prev else '') or ''))
+              except Exception as e:  # noqa: BLE001 - unsure = send it now
+                  print('could not read the previous brief: %s' % e)
+                  fresh_bad = ['?']
+          try:
+              sb('POST', 'alerts', {'kind': kind, 'title': title, 'body': body}, prefer='return=minimal')
+              stored = True
+          except Exception as e:  # noqa: BLE001 - never lose an alert because the store is down
+              print('could not store the alert: %s' % e)
+              stored = False
+          quiet = stored and (kind == 'publish' or (kind == 'brief' and not fresh_bad))
+          if kind == 'brief' and fresh_bad and fresh_bad != ['?']:
+              title += ' — جديد: ' + '، '.join(fresh_bad)
+          deliver(title, body, red=not quiet)
+          PY

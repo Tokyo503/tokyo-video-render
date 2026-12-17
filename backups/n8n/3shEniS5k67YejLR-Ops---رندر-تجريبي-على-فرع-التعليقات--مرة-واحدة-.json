@@ -1,0 +1,176 @@
+{
+  "id": "3shEniS5k67YejLR",
+  "name": "Ops — رندر تجريبي على فرع التعليقات (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-21T02:07:33.602Z",
+  "updatedAt": "2026-09-21T02:18:48.000Z",
+  "isArchived": true,
+  "versionId": "94629ce5-08ca-4163-bb95-b73f57126c2e",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "c589e42e-7a2b-4e38-8efb-ac3219fc211e",
+      "name": "تشغيل يدوي",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "eae046e9-8e5b-4ec1-a4cd-dd198222d9be",
+      "name": "Dispatch render.yml (branch)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/workflows/render.yml/dispatches",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ ref: \"captions-karaoke\", inputs: { hook: \"هذي اللعبة سرقت نومي\", narration: \"أول لعبة تخليك تسهر للفجر وما تحس بالوقت. القصة تبدأ بسيطة، بس كل قرار تاخذه يغيّر النهاية. جرّبت أدخل بس نص ساعة، وطلعت الساعة أربعة الفجر. لو تبي لعبة تنسيك الدنيا، هذي هي.\", query: \"gaming neon controller\", slot_id: \"cap-test-karaoke-2\" } }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "df78425a-3701-4409-afe7-80591800bdba",
+      "name": "Wait 25s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "amount": 25,
+        "unit": "seconds"
+      },
+      "webhookId": "5d193e94-495c-40ab-8672-efa2ac6dc074"
+    },
+    {
+      "id": "45c156bd-74e8-4248-b296-80fc141f496d",
+      "name": "Latest branch run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/actions/runs?branch=captions-karaoke&event=workflow_dispatch&per_page=1",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "948f5415-f808-4d41-89c3-f4005f612c7e",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = ($input.first().json.workflow_runs || [])[0] || {};\nreturn [{ json: { run_id: r.id, run_number: r.run_number, status: r.status, conclusion: r.conclusion, html_url: r.html_url, created_at: r.created_at, head_sha: r.head_sha } }];"
+      }
+    }
+  ],
+  "connections": {
+    "تشغيل يدوي": {
+      "main": [
+        [
+          {
+            "node": "Dispatch render.yml (branch)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dispatch render.yml (branch)": {
+      "main": [
+        [
+          {
+            "node": "Wait 25s",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 25s": {
+      "main": [
+        [
+          {
+            "node": "Latest branch run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest branch run": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "3shEniS5k67YejLR",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-21T02:07:33.604Z",
+      "updatedAt": "2026-09-21T02:07:33.604Z"
+    }
+  ],
+  "activeVersion": null
+}

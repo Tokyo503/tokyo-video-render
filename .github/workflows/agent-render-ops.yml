@@ -1,0 +1,42 @@
+name: agent-render-ops
+
+# Stage 5: render housekeeping on Actions (agents/render_ops.py) — ports of the n8n
+#   unstick       «فكّ علوق رندر GitHub» (MfRadzEwPyNUJdc4) — daily 04:30 Riyadh, frees renders stuck > 24 h without a video
+#   rerender_old  «إعادة رندر القديمة بمرئيات مولّدة» (2sldjMANqGjx0vrT) — daily 13:00 Riyadh, two stock videos → -RR slots
+# Manual runs are a dry plan unless dry_run=0.
+run-name: render-ops-${{ github.event_name == 'schedule' && (github.event.schedule == '0 10 * * *' && 'rerender_old' || 'unstick') || inputs.job || 'unstick' }}${{ github.event_name == 'workflow_dispatch' && inputs.dry_run != '0' && ' (dry)' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "unstick | rerender_old"
+        required: false
+        default: "unstick"
+      dry_run:
+        description: "1 = plan only (default), 0 = write for real"
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-render-ops
+  cancel-in-progress: false
+
+jobs:
+  render-ops:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render housekeeping
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          JOB: ${{ github.event_name == 'schedule' && (github.event.schedule == '0 10 * * *' && 'rerender_old' || 'unstick') || inputs.job || 'unstick' }}
+          DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
+        run: python3 render_ops.py

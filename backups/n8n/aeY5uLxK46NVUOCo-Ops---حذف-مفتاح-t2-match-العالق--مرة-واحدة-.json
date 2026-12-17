@@ -1,0 +1,88 @@
+{
+  "id": "aeY5uLxK46NVUOCo",
+  "name": "Ops — حذف مفتاح t2-match العالق (مرة واحدة)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T23:04:57.287Z",
+  "updatedAt": "2026-09-16T23:05:28.000Z",
+  "isArchived": true,
+  "versionId": "f752fd5b-764d-4699-8ae4-6778c4a286a5",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "54b0f0dc-79b2-48f8-ad86-70d01816619e",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "01405432-ba5a-4a27-a3b5-981b0cb98838",
+      "name": "Delete t2-match",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "deleteRows",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-match"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Delete t2-match",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "aeY5uLxK46NVUOCo",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T23:04:57.290Z",
+      "updatedAt": "2026-09-16T23:04:57.290Z"
+    }
+  ],
+  "activeVersion": null
+}

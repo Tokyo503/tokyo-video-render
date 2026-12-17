@@ -1,0 +1,173 @@
+{
+  "id": "r2DVzAEklQ0di4x1",
+  "name": "Ops — قراءة مستودع الرندر (قراءة فقط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-16T22:42:40.259Z",
+  "updatedAt": "2026-09-16T22:44:15.000Z",
+  "isArchived": true,
+  "versionId": "229e28b0-e282-4f9f-aad8-97fa32a5721a",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "274462e1-d2ca-4381-97be-ab6f67a3bf55",
+      "name": "Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "44a08448-e88f-4279-b6f3-63e26787d513",
+      "name": "Repo Tree",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/.github/workflows/workflow-security.yml?ref=main",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        },
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.raw"
+            }
+          ]
+        },
+        "sendHeaders": true
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    },
+    {
+      "id": "cad6f7be-28a7-4f00-abc7-dddf3f24d88c",
+      "name": "Paths",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "return [{ json: { security_yml: String($('Repo Tree').first().json.data || ''), policy: String($('Render Script').first().json.data || '') } }];"
+      }
+    },
+    {
+      "id": "175ae141-53af-4e85-a60d-27c602e1ca65",
+      "name": "Render Script",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        200
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Accept",
+              "value": "application/vnd.github.raw"
+            }
+          ]
+        },
+        "method": "GET",
+        "nodeCredentialType": "githubOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "text"
+            }
+          }
+        },
+        "sendHeaders": true,
+        "url": "https://api.github.com/repos/Tokyo503/tokyo-video-render/contents/TOKYO503-REPO-POLICY.md?ref=main"
+      },
+      "credentials": {
+        "githubOAuth2Api": {
+          "id": "vcrSCWEhha14Gwqv",
+          "name": "GitHub account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Repo Tree",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repo Tree": {
+      "main": [
+        [
+          {
+            "node": "Render Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Script": {
+      "main": [
+        [
+          {
+            "node": "Paths",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "r2DVzAEklQ0di4x1",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-16T22:42:40.262Z",
+      "updatedAt": "2026-09-16T22:42:40.262Z"
+    }
+  ],
+  "activeVersion": null
+}

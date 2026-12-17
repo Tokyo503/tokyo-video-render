@@ -1,0 +1,222 @@
+{
+  "id": "gp7VXXwLDnVagnGw",
+  "name": "Ops — مسبار Supabase (قراءة المخطط)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-18T02:54:52.311Z",
+  "updatedAt": "2026-09-22T17:16:23.000Z",
+  "isArchived": true,
+  "versionId": "88c4da77-5847-417b-a9ec-c10354d4fe92",
+  "triggerCount": 0,
+  "nodes": [
+    {
+      "id": "c5589530-1aec-4019-b563-5e166b47ce0e",
+      "name": "Run Probe",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "5f008d0c-30f1-48eb-895e-3ed1c910823b",
+      "name": "Read Supabase Schema",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5eaf9c3f-58f4-47c9-8e4b-2aaba9ae6c60",
+      "name": "List Tables",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const j = $input.first().json || {};\nconst defs = Object.keys(j.definitions || {});\nconst paths = Object.keys(j.paths || {}).filter(p => p !== '/');\nreturn [{ json: {\n  tablesSeenByApi: defs,\n  pathsSeenByApi: paths.slice(0, 40),\n  rawKeys: Object.keys(j).slice(0, 20),\n  note: 'ما تراه واجهة REST فعلياً في مخطط public'\n} }];"
+      }
+    },
+    {
+      "id": "b90a73f9-7faf-44c5-8bda-279453c7be4d",
+      "name": "Write Test Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        80
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "contentType": "json",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Prefer",
+              "value": "resolution=merge-duplicates,return=minimal"
+            }
+          ]
+        },
+        "jsonBody": "={{ JSON.stringify([{ slot_id: '__selftest__', status: 'SelfTest', pillar: 'Gaming', version: 1, updated_by: 'n8n:selftest' }]) }}",
+        "method": "POST",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "sendBody": true,
+        "sendHeaders": true,
+        "specifyBody": "json",
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slots"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "id": "2e31d146-d293-4eb6-a431-faf81aa397b4",
+      "name": "Read Test Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        80
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "GET",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slots?slot_id=eq.__selftest__&select=slot_id,status,version,updated_by,synced_at"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "id": "4b3630aa-74f4-464b-8ccb-a6e8edd71a7b",
+      "name": "Delete Test Row",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        80
+      ],
+      "parameters": {
+        "authentication": "predefinedCredentialType",
+        "method": "DELETE",
+        "nodeCredentialType": "supabaseApi",
+        "options": {},
+        "url": "https://ghornzlhvqnzbijagvwy.supabase.co/rest/v1/slots?slot_id=eq.__selftest__"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "yljkJr9kJ6uTD51K",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Run Probe": {
+      "main": [
+        [
+          {
+            "node": "Read Supabase Schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Supabase Schema": {
+      "main": [
+        [
+          {
+            "node": "List Tables",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List Tables": {
+      "main": [
+        [
+          {
+            "node": "Write Test Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Test Row": {
+      "main": [
+        [
+          {
+            "node": "Read Test Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Test Row": {
+      "main": [
+        [
+          {
+            "node": "Delete Test Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "gp7VXXwLDnVagnGw",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-18T02:54:52.312Z",
+      "updatedAt": "2026-09-18T02:54:52.312Z"
+    }
+  ],
+  "activeVersion": null
+}

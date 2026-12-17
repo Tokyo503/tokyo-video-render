@@ -1,0 +1,416 @@
+{
+  "id": "7gWvyST4bv1HOHzB",
+  "name": "Content — مقاييس تيك توك (Upload-Post → Slots)",
+  "active": false,
+  "activeVersionId": null,
+  "createdAt": "2026-09-17T03:58:02.459Z",
+  "updatedAt": "2026-10-01T07:36:06.000Z",
+  "isArchived": true,
+  "versionId": "8cd9be6f-00f9-4bf1-99ba-f0c8ac57c136",
+  "triggerCount": 1,
+  "nodes": [
+    {
+      "id": "c3bc6057-2b5c-45b3-b595-d4c29a007539",
+      "name": "Daily 06:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 6 * * *"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "39fead1e-8d5f-4dcb-90ad-8c981183006a",
+      "name": "Split",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const t = function (v) { return String(v == null ? '' : v); };\n\n// المصدر صار جدول slots في n8n. لا يوجد عمود لمعرّف منشور تيك توك،\n// لكن المعرّف هو آخر مقطع من tiktok_url — فيُشتقّ منه بدل إضافة عمود مكرر.\nconst rows = $input.all().map(function (i) { return i.json || {}; }).filter(function (r) { return r && t(r.slot_id).trim() !== '' && t(r.slot_id).indexOf('probe-') !== 0; });\n\nconst out = rows.map(function (r) {\n  const url = t(r.tiktok_url).trim().split('?')[0].replace(/\\/$/, '');\n  const parts = url.split('/');\n  const ttId = t(parts[parts.length - 1]).trim();\n  return { json: { empty: false, slotId: t(r.slot_id), ttId: ttId, pillar: t(r.pillar) } };\n}).filter(function (x) { return /^[0-9]{10,}$/.test(x.json.ttId); });\n\nreturn out.length ? out : [{ json: { empty: true } }];"
+      }
+    },
+    {
+      "id": "c13ac405-13e4-4c6d-8f3c-3d5eed79af01",
+      "name": "Has Posts?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.empty }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "39ba102d-8da8-4727-b223-3c0d7c38db10",
+      "name": "TikTok Post Analytics",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "=https://api.upload-post.com/api/uploadposts/post-analytics?platform=tiktok&user=default&platform_post_id={{ $json.ttId }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpCustomAuth",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "batching": {
+            "batch": {
+              "batchSize": 5,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "credentials": {
+        "httpCustomAuth": {
+          "id": "W7aQjOZ5yzqV3imj",
+          "name": "Custom Auth account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "1fad7803-5fdb-463d-8644-5304e803ccdf",
+      "name": "Build Updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const slots = $('Split').all().map(function (i) { return i.json; });\nconst res = $input.all().map(function (i) { return i.json || {}; });\nconst updates = [];\nconst rows = [];\nconst failed = [];\nfor (let k = 0; k < slots.length; k++) {\n  const s = slots[k];\n  const r = res[k] || {};\n  const m = (((r.platforms || {}).tiktok) || {}).post_metrics;\n  if (!m || typeof m.views !== 'number') { failed.push(s.slotId); continue; }\n  let hold3 = null;\n  if (Array.isArray(m.retention)) { const p = m.retention.find(function (x) { return String(x.second) === '3'; }); if (p && typeof p.percentage === 'number') { hold3 = p.percentage; } }\n  updates.push({\n    slotId: s.slotId,\n    views: m.views,\n    avg: typeof m.average_time_watched === 'number' ? m.average_time_watched : null,\n    hold3: hold3\n  });\n  rows.push({ slot: s.slotId, pillar: s.pillar, views: m.views, avg: m.average_time_watched, hold3: hold3, fyp: ((m.impression_sources || []).find(function (x) { return x.impression_source === 'For You'; }) || {}).percentage });\n}\nrows.sort(function (a, b) { return b.views - a.views; });\nconst report = { measured: rows.length, failed: failed, top: rows.slice(0, 5) };\n// الكتابة في n8n مجانية — صف لكل سلوت بدل دفعات العشرة.\nif (!updates.length) { return [{ json: { body: null, report: report } }]; }\nreturn updates.map(function (u, i) { return { json: Object.assign({ body: 'row' }, u, i === 0 ? { report: report } : {}) }; });"
+      }
+    },
+    {
+      "id": "32a1eb36-0e3e-49a0-a44e-257869c40e53",
+      "name": "Has Updates?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body }}",
+              "operator": {
+                "operation": "notEmpty",
+                "singleValue": true,
+                "type": "string"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "3adc0f6b-7985-4772-8f3e-4a89ef59aa82",
+      "name": "Summarize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const r = $('Build Updates').first().json.report;\n// لا يوجد statusCode بعد نقل الكتابة إلى n8n — التحقق صار بعدد الصفوف المكتوبة مقابل المقاسة.\nlet written = 0;\ntry { written = $input.all().length; } catch (e) { written = 0; }\nconst writeOk = written === r.measured;\nconst verdict = !writeOk ? 'TT-METRICS-WRITE-FAIL' : (r.measured === 0 ? 'TT-METRICS-DEGRADED' : 'TT-METRICS-OK');\nreturn [{ json: { verdict: verdict, payload: JSON.stringify({ measured: r.measured, written: written, failed: r.failed, top: r.top, store: 'n8n:slots', fields: 'tiktok_views · tiktok_avg_watch (ث) · tiktok_hold3 (نسبة 0-1)' }) } }];"
+      }
+    },
+    {
+      "id": "e82aa4bc-c2fa-4b58-8092-f2d624af5d55",
+      "name": "Write t2-ttmetrics",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "ALoKnXrmbEWNFhOW"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "state_key",
+              "condition": "eq",
+              "keyValue": "t2-ttmetrics"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "state_key"
+          ],
+          "value": {
+            "state_key": "t2-ttmetrics",
+            "verdict": "={{ $json.verdict }}",
+            "checked_at": "={{ $now.setZone('Asia/Riyadh').toFormat('yyyy-MM-dd HH:mm') }}",
+            "payload": "={{ $json.payload }}"
+          }
+        }
+      }
+    },
+    {
+      "id": "2a985221-fe25-456d-b444-bfe05bcd91dd",
+      "name": "Read Slots Store",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "operation": "get",
+        "resource": "row",
+        "returnAll": true
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "id": "1f055dfb-b687-46e9-832f-e1bc9ef748f3",
+      "name": "Write TikTok Metrics",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "slot_id"
+          ],
+          "value": {
+            "slot_id": "={{ $json.slotId }}",
+            "tiktok_avg_watch": "={{ $json.avg }}",
+            "tiktok_hold3": "={{ $json.hold3 }}",
+            "tiktok_views": "={{ $json.views }}"
+          }
+        },
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "qNJsnQQumsn1QDId"
+        },
+        "filters": {
+          "conditions": [
+            {
+              "condition": "eq",
+              "keyName": "slot_id",
+              "keyValue": "={{ $json.slotId }}"
+            }
+          ]
+        },
+        "matchType": "allConditions",
+        "operation": "upsert",
+        "resource": "row"
+      }
+    }
+  ],
+  "connections": {
+    "Split": {
+      "main": [
+        [
+          {
+            "node": "Has Posts?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Posts?": {
+      "main": [
+        [
+          {
+            "node": "TikTok Post Analytics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok Post Analytics": {
+      "main": [
+        [
+          {
+            "node": "Build Updates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Updates": {
+      "main": [
+        [
+          {
+            "node": "Has Updates?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize": {
+      "main": [
+        [
+          {
+            "node": "Write t2-ttmetrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Slots Store": {
+      "main": [
+        [
+          {
+            "node": "Split",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Updates?": {
+      "main": [
+        [
+          {
+            "node": "Write TikTok Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write TikTok Metrics": {
+      "main": [
+        [
+          {
+            "node": "Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Daily 06:30": {
+      "main": [
+        [
+          {
+            "node": "Read Slots Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "nodeGroups": [],
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true,
+    "errorWorkflow": "Hc0OPEgI5KIz2qpR",
+    "timezone": "Asia/Riyadh"
+  },
+  "staticData": {
+    "node:Every 2d 06:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    },
+    "node:Daily 06:30": {
+      "recurrenceRules": [
+        null
+      ],
+      "recurrenceRuleSignatures": [
+        null
+      ]
+    }
+  },
+  "pinData": null,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "tags": [],
+  "shared": [
+    {
+      "role": "workflow:owner",
+      "workflowId": "7gWvyST4bv1HOHzB",
+      "projectId": "pkO7oI5sQxgEGhTp",
+      "createdAt": "2026-09-17T03:58:02.461Z",
+      "updatedAt": "2026-09-17T03:58:02.461Z"
+    }
+  ],
+  "activeVersion": null
+}

@@ -1,0 +1,41 @@
+name: agent-approver
+
+# Round 25 #1: second daily pass of the approver (Scripted -> Approved) at 10:30 Riyadh, fired by the Supabase clock
+# (t503-approver-retry). If the 00:15 chain's approver failed (on 2026-10-02 Gemini timed out three times and the
+# night's three scripts waited a day), this pass approves them before the 14:15 render. Idempotent: with nothing
+# waiting it logs "no candidates" and exits green. The clock passes dry_run=0; a manual run is dry unless dry_run=0.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "1 = print what would change, write nothing"
+        default: "1"
+
+permissions:
+  contents: read
+
+# same group as agent-writer: the two never judge the same slots at the same time
+concurrency:
+  group: agent-writer
+  cancel-in-progress: false
+
+jobs:
+  approve:
+    runs-on: ${{ vars.RUNNER || vars.LIGHT_RUNNER || 'ubuntu-slim' }}   # round 34 #6: one switch (repo variable LIGHT_RUNNER) - the Supabase slim watch flips it to ubuntu-latest if slim stalls
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Approver (Supabase)
+        working-directory: agents
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          STATE_SQL_READ: ${{ vars.STATE_SQL_READ }}   # 2026-12-04: ops_state read from the SQL mirror in one request; 0 rolls back
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
+          FREE_TEXT: ${{ vars.FREE_TEXT }}
+          DUP_RETIRE: ${{ vars.DUP_RETIRE }}   # 2026-11-28: retire a slot after N duplicate recycles (default 2, 0 rolls back)
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          DRY_RUN: ${{ inputs.dry_run || '1' }}
+        run: python3 approver.py
