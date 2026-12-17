@@ -816,10 +816,11 @@ if [ "$COVER_OK" = "1" ]; then
   COVER_IN=(-framerate 30 -loop 1 -t 4.6 -i cover.png)
   COVER_LINK="[${CI}:v]format=rgba,fade=t=in:st=0:d=0.3:alpha=1,fade=t=out:st=4.1:d=0.5:alpha=1[cv];[vg][cv]overlay=x=(W-w)/2:y=955-h/2:eof_action=pass[vc];[vc]"
 fi
-# 2026-12-17: the bar width is evaluated once before the first frame with t=NaN; ffmpeg 5.1 (Debian bookworm, the
-# Hugging Face fallback Space) rejected that ("Position, size or thickness out of range") and every render there failed.
-# if(isnan(t),1,...) keeps a valid 1 px width then; from the first frame on it is the same iw*t/DUR as before.
-VIDEO_CHAIN="${SRC}[v0][v1]xfade=transition=fade:duration=${XF}:offset=${OFF1}[x1];[x1][v2]xfade=transition=fade:duration=${XF}:offset=${OFF2}[x2];[x2]eq=brightness=-0.04:saturation=1.10,unsharp=5:5:0.4[vg];${COVER_LINK}ass=subs.ass:fontsdir=/usr/share/fonts/truetype:shaping=${CAPTION_SHAPING}[vs];[vs]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='Tokyo 503':fontsize=38:fontcolor=0xFFD400:borderw=3:bordercolor=black@0.85:x=(w-text_w)/2:y=h-118[vw];[vw]drawbox=x=0:y=ih-10:w='if(isnan(t),1,max(1,iw*t/${DUR}))':h=10:color=0xFFD400@0.95:t=fill[vp];[vp]fade=t=in:d=0.35,fade=t=out:st=${VFO}:d=0.5[vout]"
+# 2026-12-17: inside drawbox, 't' is the box THICKNESS (t=fill), not time, and drawbox evaluates w only once - so
+# w='iw*t/DUR' never grew: on ffmpeg 6.1 (GitHub runner) it clipped to a full-width line on every frame. ffmpeg 7.1 (the
+# Hugging Face fallback Space) rejects the overflowing width ("Position, size or thickness out of range") and every render
+# there failed. w=iw draws the same full-width line (frames byte-identical on 6.1) and works on both.
+VIDEO_CHAIN="${SRC}[v0][v1]xfade=transition=fade:duration=${XF}:offset=${OFF1}[x1];[x1][v2]xfade=transition=fade:duration=${XF}:offset=${OFF2}[x2];[x2]eq=brightness=-0.04:saturation=1.10,unsharp=5:5:0.4[vg];${COVER_LINK}ass=subs.ass:fontsdir=/usr/share/fonts/truetype:shaping=${CAPTION_SHAPING}[vs];[vs]drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:text='Tokyo 503':fontsize=38:fontcolor=0xFFD400:borderw=3:bordercolor=black@0.85:x=(w-text_w)/2:y=h-118[vw];[vw]drawbox=x=0:y=ih-10:w=iw:h=10:color=0xFFD400@0.95:t=fill[vp];[vp]fade=t=in:d=0.35,fade=t=out:st=${VFO}:d=0.5[vout]"
 
 # Round 109 #1: the delivered file is normalised to the platforms' -14 LUFS (YouTube/TikTok; it was -16 and only the voice
 # was normalised, so the music mix drifted). Repository variable RENDER_LUFS rolls it back (-16) without a code change.

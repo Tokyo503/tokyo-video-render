@@ -81,7 +81,7 @@ from act_queue order by id desc limit 20;`
 | first live day: every render failed, `act_queue.note` said only "Job failed" | `runner.py` keeps the failed step + the 20 lines before it (secrets blanked); `act_finish` keeps 4000 chars (was 500, cut the excerpt) |
 | Gradio Space runs Python 3.10; `requirements-render.txt` needs >= 3.11 (numpy 2.5, av 18) | `python_version: "3.12"` in the Space README (same as the GitHub runner); av 18.1.0 was yanked, now 18.1.1 |
 | `n8n-heartbeat` raised "live=0" as a fault while the fallback carried the fleet | `clock_health` returns `act_runner`; the heartbeat accepts live=0 with act_runner=1 and flags both on |
-| Space ffmpeg is 5.1 (Debian bookworm); the progress bar `drawbox w='iw*t/DUR'` is evaluated with t=NaN before the first frame and 5.1 rejects it ("Position, size or thickness out of range") | `w='if(isnan(t),1,max(1,iw*t/DUR))'`; same frames on ffmpeg 6.1 (md5 equal) |
+| Space ffmpeg is 7.1 (python:3.12 image = Debian trixie), GitHub's is 6.1; the progress bar `drawbox w='iw*t/DUR'` overflows (`t` is drawbox's thickness, not time) and 7.1 rejects it ("Position, size or thickness out of range"). The `isnan(t)` try (#9) did not help | `w=iw`: the same full-width line 6.1 always drew (md5 equal). Compare ffmpeg versions first when a filter fails only on the Space |
 | missing Space secrets fail their jobs fast (vault 64 ms: `VAULT_DEPLOY_KEY`; scriptmatch: `GROQ_API_KEY`) | copy every secret the workflows read (`grep -rhoE 'secrets\.[A-Z0-9_]+' .github/workflows`) — not only the short list |
 
 ## 6b. Run in parallel (owner rule, 2026-12-17)
