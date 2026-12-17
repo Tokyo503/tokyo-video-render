@@ -1,0 +1,78 @@
+---
+name: actions-fallback
+description: Keep the Tokyo 503 fleet running when GitHub Actions is down for the account (billing lock, minutes used up, outage) by running the fleet's own workflow files with nektos/act on free cloud machines - Oracle Always Free primary, private Hugging Face Space backup - fed by the Supabase act_queue. Covers diagnosis, setup, testing, switching on/off and rollback. Use when the owner says 'GitHub واقف', 'الحساب مقفل', 'بديل GitHub Actions', 'شغال سحابي', or every run ends "not started".
+---
+
+# Actions fallback (act cloud runner)
+
+## 1. Diagnose first (never guess)
+- Read the failed check's annotation: `gh api repos/<o>/<r>/check-runs/<id>/annotations --jq '.[].message'`.
+  "The job was not started because your account is locked due to a billing issue" = **account lock**: every job on every
+  repo stops, a self-hosted GitHub runner is blocked too, and a new repo does not help.
+- The simplest fix is still the owner's billing page (failed payment → retry / new method / GitHub support). The
+  fallback is for the time in between. Free-only rule: never propose a paid top-up.
+- On a PR you own, a check that "was not started" is not the PR's fault: post **one** comment saying so, with the local
+  checks you ran instead (`verify_security_boundaries.py`, `test_security_regressions.py`, agent tests). No second
+  comment for the same cause.
+
+## 2. How it works (already built, `ops/act-runner/`, PR #2)
+| Piece | Role |
+|---|---|
+| `act_queue.sql` | `act_queue` table (RLS, no policies), `act_claim(host, min_age)` / `act_finish(id, rc, note)` for the service role only, trigger on `clock_log` that copies each `clock_fire()` while `clock_config act_runner = '1'` (retries skipped) |
+| `agents/common.py` `_req` | with `ACT_QUEUE=1` a POST to `…/dispatches` or `…/actions/workflows/<wf>/dispatches` goes to `act_queue` (all agents' chained dispatches pass here); unset = untouched |
+| `runner.py` | claims one row at a time, refreshes the repo under a lock, clones per run, runs `act <event> -W <wf> -P <label>=-self-hosted` (no Docker), `--secret-file`, `--var-file`, `--env ACT_QUEUE=1`, one artifact port per run, reports `rc`; enqueues the 3 cron lines inside workflow files with a dedupe key |
+| `setup-oracle.sh` | primary: Ubuntu 24.04 (arm64 or x86_64), packages, act v0.2.99 via `go install`, user `tokyoact`, `/etc/tokyo-act/{secrets,vars,runner}.env` (640 root:tokyoact), systemd `tokyo-act`, root-owned sudo shim |
+| `hf-space/` | backup: private Docker Space, uid 1000, `ACT_MIN_AGE=180` (takes only rows the primary left 3 min), `--from-env` writes Space secrets to the files act reads, health JSON on port 7860 |
+| sudo shim | apt packages are preinstalled, so `sudo apt-get …` in workflows is skipped; anything else runs as the runner user |
+
+Most of the fleet's timing is pg_cron → `clock_fire()` (58 jobs); only 3 crons live in workflow files. Check both
+before assuming "the schedule" is in one place.
+
+## 3. Switch on / off (Supabase SQL)
+Once: apply `act_queue.sql` (inert). On: `live = '0'` then `act_runner = '1'`. Off: `act_runner = '0'` then `live = '1'`.
+**Never both on** (every job would run twice). Watch: `select id, at, workflow, payload->>'action', claimed_by, rc, note
+from act_queue order by id desc limit 20;`
+
+## 4. What the owner does (never ask for keys in chat: «لا ترسل لي أي مفتاح سري»)
+1. Oracle Cloud Always Free sign-up (card checked, not charged) → VM Ubuntu 24.04, VM.Standard.A1.Flex.
+2. `sudo bash tokyo-video-render/ops/act-runner/setup-oracle.sh`, fill `/etc/tokyo-act/secrets.env` (repo secrets +
+   `GITHUB_TOKEN` = fine-grained token, this repo only, Contents read/write) and `vars.env` (never `RUNNER`),
+   `systemctl enable --now tokyo-act`.
+3. Hugging Face: private Space, SDK Docker, upload `hf-space/Dockerfile` + `README.md`, same secrets/variables as Space
+   secrets. On Oracle `runner.env`: `ACT_PING_URL` + `ACT_PING_TOKEN` (HF read token) so the backup never sleeps (48 h).
+
+## 5. Testing recipe (all of it ran on 2026-12-17; repeat after any change)
+- **act here:** github.com release downloads are refused for repos outside the session, so build it:
+  `GOTOOLCHAIN=auto GOBIN=$PWD go install github.com/nektos/act@v0.2.99` (sum.golang.org verifies it).
+  Start Docker if needed: `dockerd > <scratchpad>/dockerd.log 2>&1 &`; stop it (`pkill -x dockerd`) when done.
+- **Real workflow:** `act schedule -W .github/workflows/workflow-security.yml -P ubuntu-slim=-self-hosted` (197 tests, ~12 s).
+- **Cloud shapes:** the same job in `docker run --cpus N -m M` containers: Oracle 4 CPU, HF 2 CPU/16 GB, e2-micro
+  0.5 CPU/1 GB, plus a 45 s 1080×1920 ffmpeg render (results: 32 s / 53 s / 226 s → e2-micro rejected).
+  Sandbox trap: edge-tts/aiohttp use certifi, so append the sandbox proxy CA to `certifi.where()` in the test image
+  (on a real VM this is not needed).
+- **ARM:** `pip download --only-binary=:all: --platform manylinux_2_28_aarch64 --python-version 3.12 -r requirements-render.txt`.
+- **End to end:** HF-shaped image (non-root, no Docker) + a stand-in PostgREST (`/rest/v1/rpc/act_claim`, `act_finish`,
+  `clock_config`) with one row of each event type and a probe workflow that echoes `ACT_QUEUE`, `client_payload`,
+  `vars`, `secrets != ''`. The fleet's own security guard will flag a probe workflow without `persist-credentials: false`
+  - that is the guard working, not a runner bug.
+- **SQL without touching production:** one `do $t$ … execute $sql$<act_queue.sql>$sql$; <tests>; raise exception 'RESULT %', res; end $t$;`
+  through `execute_sql`; the exception rolls everything back. Then confirm `to_regclass('public.act_queue')` is null.
+- **Setup script:** run `setup-oracle.sh` in a clean `ubuntu:24.04` container with a `systemctl` stub and a pre-cloned
+  **committed** repo at `/opt/tokyo-act/repo` (uncommitted files do not survive the clone).
+
+## 6. Bugs already found (do not reintroduce)
+| Bug | Fix |
+|---|---|
+| parallel runs ran `git fetch/reset` on one checkout at once (index.lock) | `repo_lock` around refresh and per-run clone |
+| act's artifact server is always port 34567 → second run dies "address already in use" | `--artifact-server-port <free port>` and a per-run artifact dir |
+| a fetch blip at start killed the runner | refresh failure keeps the last good checkout |
+| `ubuntu:24.04` already has uid 1000 (`ubuntu`), `useradd -u 1000` failed silently | `userdel -r ubuntu; useradd -m -u 1000 user` |
+| sudo shim owned by the runner user (a run could rewrite it) | `install -o root -g root` |
+
+## 7. Limits to tell the owner
+Agents that read GitHub's own run list see no new runs while the fleet is on act; rows older than 6 h never start;
+a run is stopped after 6 h; CI checks on PRs stay "not started" until the lock is lifted.
+
+## 8. Report (Arabic, `arabic-owner-messages`)
+Summary line, a table of what was tested with numbers, what is left on the owner's side, and the switch state.
+Merge only on the owner's explicit «ادمج».
