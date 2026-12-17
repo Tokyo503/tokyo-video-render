@@ -15,8 +15,22 @@ export DEBIAN_FRONTEND=noninteractive
 
 # What the workflows install themselves on a GitHub-hosted image (ffmpeg, xvfb, GL libs) + act's own needs.
 apt-get update -qq
-apt-get install -y -qq git curl ca-certificates jq python3 python3-pip python3-yaml nodejs golang-go gh ffmpeg \
+apt-get install -y -qq git curl ca-certificates jq python3 python3-pip python3-yaml xz-utils golang-go gh ffmpeg \
   xvfb libgl1 libgl1-mesa-dri libegl1 libglx-mesa0 fonts-noto-core fonts-dejavu-core >/dev/null
+
+# Current Node LTS: the pinned actions (upload-artifact v7, download-artifact v8) need a newer node than Ubuntu's 18.
+NODE_VERSION=v26.13.1
+case "$(uname -m)" in
+  x86_64)  NODE_ARCH=x64;   NODE_SHA=5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864 ;;
+  aarch64) NODE_ARCH=arm64; NODE_SHA=89e1853138db51e8b82d3e98ba9c0d3f2956a28e5e55ea1b7e12d25aae92d5dd ;;
+  *) echo "unsupported arch $(uname -m)"; exit 1 ;;
+esac
+if ! node --version 2>/dev/null | grep -q "^${NODE_VERSION}$"; then
+  curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz"
+  echo "${NODE_SHA}  /tmp/node.tar.xz" | sha256sum -c -
+  tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 && rm /tmp/node.tar.xz
+fi
+node --version
 
 # act from source through the Go module proxy (checksums verified by sum.golang.org); GOTOOLCHAIN=auto fetches the
 # Go version act needs if Ubuntu's is older.

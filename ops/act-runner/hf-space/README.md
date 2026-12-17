@@ -3,8 +3,9 @@ title: tokyo-act-backup
 emoji: ⚙️
 colorFrom: gray
 colorTo: blue
-sdk: docker
-app_port: 7860
+sdk: gradio
+sdk_version: 6.33.1
+app_file: app.py
 pinned: false
 ---
-Tokyo 503 backup runner. Private Space; see `ops/act-runner/README.md` in Tokyo503/tokyo-video-render.
+Tokyo 503 backup runner (free Gradio Space, private). See `ops/act-runner/README.md` in Tokyo503/tokyo-video-render.
