@@ -45,6 +45,10 @@ from act_queue order by id desc limit 20;`
    `systemctl enable --now tokyo-act`.
 3. Hugging Face: private Space, SDK **Gradio** (Blank, free hardware), upload the 4 files of `hf-space/` (browser translation **off** first: Chrome's auto-translate rewrote the pasted YAML keys and Hugging Face refused it), same
    secrets/variables as Space secrets. On Oracle `runner.env`: `ACT_PING_URL` + `ACT_PING_TOKEN` (HF read token) so the backup never sleeps (48 h).
+4. `VAULT_DEPLOY_KEY` (agent-vault, Obsidian notes), made on the owner's own computer so the private key never passes
+   through the chat: `ssh-keygen -t ed25519 -N "" -C tokyo-vault-deploy -f vault_deploy`; `vault_deploy.pub` goes to
+   `Tokyo503/tokyo503-vault` → Settings → Deploy keys with **Allow write access**; the content of `vault_deploy` goes to
+   the Space secret `VAULT_DEPLOY_KEY`; then both files are deleted. Never generate a key for the owner.
 
 ## 5. Testing recipe (all of it ran on 2026-12-17; repeat after any change)
 - **act here:** github.com release downloads are refused for repos outside the session, so build it:
@@ -84,6 +88,8 @@ from act_queue order by id desc limit 20;`
 | Space ffmpeg is 7.1 (python:3.12 image = Debian trixie), GitHub's is 6.1; the progress bar `drawbox w='iw*t/DUR'` overflows (`t` is drawbox's thickness, not time) and 7.1 rejects it ("Position, size or thickness out of range"). The `isnan(t)` try (#9) did not help | `w=iw`: the same full-width line 6.1 always drew (md5 equal). Compare ffmpeg versions first when a filter fails only on the Space |
 | act 0.2.99 (the newest) artifact server rejects upload-artifact v7 ("unknown field mime_type"); renders were made and validated, then lost at the transfer | `render.yml`: under act (`env.ACT`) the render job copies `out.mp4`/`thumb.jpg` to `/tmp/act-handoff/<run_id>-<slot>` and the publish job takes them from there; the artifact steps run only on GitHub (`!env.ACT`). `arabize-pipeline.yml` still uses artifacts (same fix if it runs on the fallback) |
 | missing Space secrets fail their jobs fast (vault 64 ms: `VAULT_DEPLOY_KEY`; scriptmatch: `GROQ_API_KEY`) | copy every secret the workflows read (`grep -rhoE 'secrets\.[A-Z0-9_]+' .github/workflows`) — not only the short list |
+| `scriptmatch` stopped with "GEMINI_API_KEY missing" (the paid key) although `FREE_TEXT=1` | PR #13: under `FREE_TEXT=1` it judges with `free_llm.judge` (Groq → Cloudflare → free Gemini); any agent that still demands a paid key gets the same switch, never a paid key |
+| the free judge can call a sound title MISMATCH (2026-12-17: F4's Warzone title, though Warzone is Call of Duty); `scriptmatch` then clears `title_seo` of a `Produced` slot and the publisher refuses a slot with no title | `textfill` (`agent-content.yml`, job `textfill`, nightly 23:40Z) refills it before the next planner run; to refill at once, queue `textfill` (6c) and check the slot has a title again |
 
 ## 6b. Run in parallel (owner rule, 2026-12-17)
 - The runner claims up to `ACT_MAX_PARALLEL` rows at once (HF free 2 vCPU: 2; Oracle 4 OCPU: 3). Renders are the heavy
@@ -114,6 +120,33 @@ from act_queue order by id desc limit 20;`
   `status='Approved' and video_url is null` guard - the same write the record step makes.
 - A fix to the runner or the Space needs a Space restart (it loads `runner.py` once); a fix to workflow or render code
   does not (each run clones `main`).
+
+## 6c. The fix loop (every step done on 2026-12-17; repeat it for each failure)
+1. Read the failure from `act_queue` (columns: `id, at, source, event, workflow, payload, dedupe, claimed_by,
+   claimed_at, finished_at, rc, note`; there is no `status` column): the note names the failed step and the lines before it.
+2. Find the root cause (a missing secret, a paid-only path, a runner difference), never a retry loop.
+3. Fix it in a draft PR with a test, run the local checks (`verify_security_boundaries.py`, `test_security_regressions.py`,
+   `agents/test_agent_rules.py`, `agents/test_act_queue.py` and the new test), subscribe to the PR.
+4. CI shows "not started": read the annotation (`gh api repos/<o>/<r>/check-runs/<id>/annotations`); if it is the
+   billing lock, post ONE comment on the PR saying so, listing the local checks, with the Claude Code footer. Not again
+   for the same head.
+5. Tell the owner in Arabic that it is ready; merge only on «ادمج» (or the owner merges it).
+6. After the merge, re-queue that job at once (each run clones `main`, no Space restart unless `runner.py` changed):
+   ```sql
+   -- copy an earlier row of the same job
+   insert into act_queue(source,event,workflow,payload,dedupe)
+   select 'manual-retry', event, workflow, payload, 'retry:<job>:'||to_char(now(),'YYYYMMDDHH24MI')
+   from act_queue where id=<row> on conflict do nothing returning id;
+   -- or a new workflow_dispatch
+   insert into act_queue(source,event,workflow,payload,dedupe) values('manual-retry','workflow_dispatch',
+     '<workflow>.yml','{"inputs":{"job":"<job>","dry_run":"0"}}'::jsonb,'retry:<job>:'||to_char(now(),'YYYYMMDDHH24MI'))
+   on conflict do nothing returning id;
+   ```
+   Renders use the claim-first SQL in 6b instead.
+7. Verify twice: the row has `rc=0` and `finished_at`, AND the agent's own verdict in `ops_state` changed (for example
+   `t2-scriptmatch` = `SCRIPTMATCH-OK`). Read what the run changed (slots it wrote) and undo or heal side effects at once
+   (F4's cleared title → `textfill`).
+8. Report in Arabic: what broke, the root cause, the fix, the proof numbers, and what is left on the owner's side.
 
 ## 7. Limits to tell the owner
 Agents that read GitHub's own run list see no new runs while the fleet is on act; rows older than 6 h never start;
