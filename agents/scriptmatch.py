@@ -25,6 +25,7 @@ import urllib.request
 SUPA = "https://ghornzlhvqnzbijagvwy.supabase.co"
 KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
 GEMINI_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+FREE = os.environ.get("FREE_TEXT", "").strip() == "1"   # free judge chain (agents/free_llm.py), no paid key
 MODEL = os.environ.get("SCRIPTMATCH_MODEL", "gemini-3-flash-preview").strip()
 DRY = os.environ.get("DRY_RUN", "1").strip() != "0"
 LIMIT = int(os.environ.get("MAX_SLOTS", "0") or 0)
@@ -73,6 +74,12 @@ def outside_sync_window():
 
 def judge(slot):
     prompt = PROMPT.format(hook=slot["hook"], title=slot["title"], hashtags=slot["hashtags"], script=slot["script"])
+    if FREE:
+        # 2026-12-17: FREE_TEXT=1 -> the fleet's free judge chain (Groq gpt-oss-120b, then Cloudflare, then free Gemini),
+        # the same one factcheck and the reviewer use; the paid GEMINI_API_KEY is never needed.
+        import free_llm
+        text, provider, err = free_llm.judge(prompt, max_tokens=1024)
+        return s(text).strip().upper() if text else "ERROR " + err
     body = {"contents": [{"role": "user", "parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0}}
     url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % urllib.parse.quote(MODEL)
     last = ""
@@ -151,8 +158,8 @@ def put_state(verdict, payload):
 
 
 def main():
-    if not KEY or not GEMINI_KEY:
-        print("SUPABASE_SERVICE_KEY or GEMINI_API_KEY missing")
+    if not KEY or not (GEMINI_KEY or FREE):
+        print("SUPABASE_SERVICE_KEY or GEMINI_API_KEY missing (or set FREE_TEXT=1 for the free judges)")
         return 2
     rows = supa("GET", "slots?select=slot_id,status,pillar,hook,script,title_seo,hashtags,video_url,version&limit=5000") or []
     slots = []
