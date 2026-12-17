@@ -91,16 +91,27 @@ from act_queue order by id desc limit 20;`
 - Read every failed row at once: `select id, coalesce(workflow,payload->>'action'), rc, note from act_queue where rc<>0
   and at > now()-interval '1 day'`; group by cause (the note names the failed step and the lines before it) and fix
   the causes side by side.
-- After a fix is live, re-queue all failed runs of that kind in one insert, only for slots back to `Approved`:
+- After a fix is live, re-queue all failed runs of that kind together, only for slots back to `Approved`. First claim
+  each slot the way the dispatcher does (`owner = gh:render`, `updated_by` starting `gh:render`); without the claim the
+  render publishes the release but its "Record result in Supabase" step skips the slot ("not a GitHub claim") and it
+  stays `Approved` with no `video_url` (2026-12-17: four renders had to be recorded by hand).
   ```sql
+  with picked as (
+    select distinct on (s.slot_id) s.slot_id, q.event, q.workflow, q.payload
+    from act_queue q join slots s on s.slot_id = q.payload->'client_payload'->>'slot_id'
+    where q.payload->>'action'='render' and q.rc<>0 and q.at > now()-interval '1 day' and s.status='Approved'
+    order by s.slot_id, q.id desc),
+  claimed as (
+    update slots s set owner='gh:render', updated_by='gh:render:retry', version=s.version+1
+    from picked p where s.slot_id=p.slot_id and s.status='Approved' returning s.slot_id)
   insert into act_queue(source,event,workflow,payload,dedupe)
-  select distinct on (s.slot_id) 'manual-retry', q.event, q.workflow, q.payload,
-         'retry:'||s.slot_id||':'||to_char(now(),'YYYYMMDDHH24MI')
-  from act_queue q join slots s on s.slot_id = q.payload->'client_payload'->>'slot_id'
-  where q.payload->>'action'='render' and q.rc<>0 and q.at > now()-interval '1 day' and s.status='Approved'
-  order by s.slot_id, q.id desc
+  select 'manual-retry', p.event, p.workflow, p.payload, 'retry:'||p.slot_id||':'||to_char(now(),'YYYYMMDDHH24MI')
+  from picked p join claimed c using (slot_id)
   on conflict do nothing;
   ```
+- A render that published (release exists, `rc=0`) but left the slot `Approved`: check the URL answers 302, then set
+  `status='Produced'`, `video_url`, `owner='unclaimed'`, `updated_by='gh:render:result'`, `version+1` with a
+  `status='Approved' and video_url is null` guard - the same write the record step makes.
 - A fix to the runner or the Space needs a Space restart (it loads `runner.py` once); a fix to workflow or render code
   does not (each run clones `main`).
 
