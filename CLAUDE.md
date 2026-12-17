@@ -82,6 +82,7 @@ Production changes go through a pull request, with new behaviour behind a reposi
 | `FREE_TTS` | on (`1`) | 2026-11-27: render voice on the free Gemini key (same model and voice; paid key only if it refuses 403/429); `0` rolls back |
 | `FREE_REVIEWER` | unset | `1` = the second reviewer also runs in free mode, on Groq (stricter than Opus: 9/13 sent back in the dry run) |
 | `CF_JUDGE` | on when `CF_ACCOUNT_ID` + `CF_AI_TOKEN` are set | 2026-11-27: gpt-oss-120b on Cloudflare Workers AI's free plan is the second free judge (after Groq, before Gemini) for factcheck and the reviewer; `0` rolls back |
+| `SCRIPTMATCH_CONFIRM` | off | 2026-12-17: `1` = a title MISMATCH on a Produced/Scheduled slot is judged a second time and the title is cleared only if both verdicts agree (the free judge wiped F4's sound title) |
 | `act_runner` (Supabase `clock_config`, not a repo variable) | `0` / absent | 2026-12-17: `1` (with `live = 0`) = the fleet runs on the free cloud runner (`ops/act-runner`: Oracle primary, Hugging Face backup) through `act_queue` while GitHub Actions is locked; agents there run with `ACT_QUEUE=1`. Rollback: `act_runner = 0`, `live = 1` |
 
 ## Free publishing legs (publish_config switches in Supabase, round 110 — all off by default)
