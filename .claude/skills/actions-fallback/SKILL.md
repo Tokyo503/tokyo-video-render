@@ -81,7 +81,27 @@ from act_queue order by id desc limit 20;`
 | first live day: every render failed, `act_queue.note` said only "Job failed" | `runner.py` keeps the failed step + the 20 lines before it (secrets blanked); `act_finish` keeps 4000 chars (was 500, cut the excerpt) |
 | Gradio Space runs Python 3.10; `requirements-render.txt` needs >= 3.11 (numpy 2.5, av 18) | `python_version: "3.12"` in the Space README (same as the GitHub runner); av 18.1.0 was yanked, now 18.1.1 |
 | `n8n-heartbeat` raised "live=0" as a fault while the fallback carried the fleet | `clock_health` returns `act_runner`; the heartbeat accepts live=0 with act_runner=1 and flags both on |
+| Space ffmpeg is 5.1 (Debian bookworm); the progress bar `drawbox w='iw*t/DUR'` is evaluated with t=NaN before the first frame and 5.1 rejects it ("Position, size or thickness out of range") | `w='if(isnan(t),1,max(1,iw*t/DUR))'`; same frames on ffmpeg 6.1 (md5 equal) |
 | missing Space secrets fail their jobs fast (vault 64 ms: `VAULT_DEPLOY_KEY`; scriptmatch: `GROQ_API_KEY`) | copy every secret the workflows read (`grep -rhoE 'secrets\.[A-Z0-9_]+' .github/workflows`) — not only the short list |
+
+## 6b. Run in parallel (owner rule, 2026-12-17)
+- The runner claims up to `ACT_MAX_PARALLEL` rows at once (HF free 2 vCPU: 2; Oracle 4 OCPU: 3). Renders are the heavy
+  jobs; do not go above 2 on the free Space.
+- Read every failed row at once: `select id, coalesce(workflow,payload->>'action'), rc, note from act_queue where rc<>0
+  and at > now()-interval '1 day'`; group by cause (the note names the failed step and the lines before it) and fix
+  the causes side by side.
+- After a fix is live, re-queue all failed runs of that kind in one insert, only for slots back to `Approved`:
+  ```sql
+  insert into act_queue(source,event,workflow,payload,dedupe)
+  select distinct on (s.slot_id) 'manual-retry', q.event, q.workflow, q.payload,
+         'retry:'||s.slot_id||':'||to_char(now(),'YYYYMMDDHH24MI')
+  from act_queue q join slots s on s.slot_id = q.payload->'client_payload'->>'slot_id'
+  where q.payload->>'action'='render' and q.rc<>0 and q.at > now()-interval '1 day' and s.status='Approved'
+  order by s.slot_id, q.id desc
+  on conflict do nothing;
+  ```
+- A fix to the runner or the Space needs a Space restart (it loads `runner.py` once); a fix to workflow or render code
+  does not (each run clones `main`).
 
 ## 7. Limits to tell the owner
 Agents that read GitHub's own run list see no new runs while the fleet is on act; rows older than 6 h never start;
