@@ -45,6 +45,9 @@ mkdir -p "$BASE/bin" /etc/tokyo-act /var/tmp/tokyo-act
 for f in secrets.env vars.env runner.env; do [ -f "/etc/tokyo-act/$f" ] || : > "/etc/tokyo-act/$f"; done
 chown -R tokyoact:tokyoact "$BASE/repo" /var/tmp/tokyo-act
 install -o root -g root -m 755 "$BASE/repo/ops/act-runner/sudo-shim" "$BASE/bin/sudo"   # root-owned: a run cannot alter it
+for n in pip pip3 python3; do   # one pip install at a time across parallel runs (2026-12-17)
+  install -o root -g root -m 755 "$BASE/repo/ops/act-runner/pip-lock-shim" "$BASE/bin/$n"
+done
 chown root:tokyoact /etc/tokyo-act/*.env && chmod 640 /etc/tokyo-act/*.env
 
 cat > /etc/systemd/system/tokyo-act.service <<UNIT
