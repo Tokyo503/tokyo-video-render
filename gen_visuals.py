@@ -40,6 +40,9 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
 TEXT_MODEL = os.environ.get("VISUALS_TEXT_MODEL") or "gemini-3-flash-preview"
 TEXT_FALLBACK = "gemini-3.5-flash"   # round 37 #1: the second attempt moves here if the preview model answers 404
+# 2026-12-17: with no paid key (the act fallback runner), a refused free key moves the scene prompts to the free
+# Flash-Lite model (~500 requests/day; Flash gives ~20) on the same key instead of an empty paid key.
+FREE_TEXT_MODEL = (os.environ.get("GEMINI_FREE_MODEL") or "gemini-3.5-flash-lite").strip()
 IMAGE_MODEL = (os.environ.get("VISUALS_MODEL") or "").strip()
 FAL_KEY = (os.environ.get("FAL_KEY") or "").strip()
 FLUX = "fal:flux-schnell" if FAL_KEY and (os.environ.get("VISUALS_ENGINE") or "flux").strip().lower() != "gemini" else ""
@@ -71,8 +74,6 @@ def klein_arm():
         return False
     return int(hashlib.md5((sid + ":klein").encode("utf-8")).hexdigest()[0], 16) % 2 == 0
 
-if not KEY:
-    raise SystemExit("GEMINI_API_KEY missing")
 if not narration.strip():
     raise SystemExit("empty narration")
 
@@ -93,12 +94,16 @@ def _log_usage(path, data):
 
 FREE_KEY = (os.environ.get("GEMINI_FREE_API_KEY") or "").strip() if FREE_VISUALS else ""
 _free_text = [bool(FREE_KEY)]
+if not KEY and not FREE_KEY:   # 2026-12-17: the free key alone is enough (act fallback runner has no paid key)
+    raise SystemExit("GEMINI_API_KEY and GEMINI_FREE_API_KEY missing")
 
 
 def call(path, body, timeout=120, free=False, key_only=None):
     """free=True (the scene-prompt text call, 2026-11-27): the no-billing key first; any refusal of it moves this and
     later calls to the paid key, so the prompts never stop on a free quota."""
-    keys = [key_only] if key_only else ([FREE_KEY] if free and _free_text[0] else []) + [KEY]
+    keys = [key_only] if key_only else ([FREE_KEY] if free and _free_text[0] else []) + ([KEY] if KEY else [])
+    if not keys:   # no paid key and the free one is off: never send an empty key
+        raise urllib.error.HTTPError(f"{API}/{path}", 401, "no usable Gemini key", None, None)
     for key in keys:
         req = urllib.request.Request(
             f"{API}/{path}",
@@ -109,6 +114,8 @@ def call(path, body, timeout=120, free=False, key_only=None):
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 data = json.load(resp)
         except urllib.error.HTTPError as exc:
+            if not key_only and key == FREE_KEY and not KEY:
+                raise   # no paid key: the free key stays on; the prompt loop moves to FREE_TEXT_MODEL
             if not key_only and key == FREE_KEY and key != KEY and exc.code in (400, 402, 403, 404, 429, 500, 503):   # 2026-11-29: 402 = credit spent
                 print(f"scene prompts: free key refused (HTTP {exc.code}) - paid key")
                 _free_text[0] = False
@@ -125,7 +132,7 @@ def list_image_models():
     """Newest gemini image models first (VISUALS_MODEL wins when set)."""
     if IMAGE_MODEL:
         return [IMAGE_MODEL]
-    req = urllib.request.Request(f"{API}/models?pageSize=200", headers={"x-goog-api-key": KEY})
+    req = urllib.request.Request(f"{API}/models?pageSize=200", headers={"x-goog-api-key": KEY or FREE_KEY})
     with urllib.request.urlopen(req, timeout=60) as resp:
         models = json.load(resp).get("models", [])
     found = []
@@ -223,7 +230,9 @@ for attempt in range(0 if _given else 3):
         last_err = f"only {len(got)} scene prompts (finish {finish})"
     except urllib.error.HTTPError as exc:
         last_err = f"HTTP {exc.code} from {model}"
-        if exc.code == 404 and model != TEXT_FALLBACK:
+        if FREE_KEY and not KEY and model != FREE_TEXT_MODEL:
+            model = FREE_TEXT_MODEL
+        elif exc.code == 404 and model != TEXT_FALLBACK:
             model = TEXT_FALLBACK
     except Exception as exc:  # noqa: BLE001
         last_err = f"{type(exc).__name__} (finish {finish}, {len(text)} chars): {text[:160]!r}"
@@ -349,7 +358,7 @@ except Exception as exc:  # noqa: BLE001 - FLUX can still draw the stills
 # 2026-11-27: free engines first, per scene - Gemini image models on the no-billing key (addons-test freeimg: 9 of 9 stills
 # drawn by gemini-nano-banana-2.1 on 3 narrations, look on par with fal), then Cloudflare when its secrets exist.
 FREE_ENGINES = ([f"gfree:{gemini_models[0]}"] if FREE_VISUALS and FREE_KEY and gemini_models else []) + ([CF] if CF else [])
-models = FREE_ENGINES + ([FLUX] if FLUX else []) + gemini_models
+models = FREE_ENGINES + ([FLUX] if FLUX else []) + (gemini_models if KEY else [])   # paid image calls need the paid key
 if ONLY:   # addons_test.py freeimg: one engine only
     models = [m for m in models if m.split(":", 1)[0] == ONLY or (ONLY == "gemini" and ":" not in m)]
     FREE_ENGINES = [m for m in FREE_ENGINES if m in models]
