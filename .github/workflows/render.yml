@@ -278,7 +278,19 @@ jobs:
             echo "size_mb=$SIZE_MB"
           } >> "$GITHUB_OUTPUT"
 
+      # 2026-12-17: on the act fallback runner (ops/act-runner, env ACT=true) both jobs run on the same machine and act's
+      # artifact server rejects upload-artifact v7 ("unknown field mime_type"), so the files go through a local folder.
+      - name: Hand over render output (act fallback runner only)
+        if: ${{ env.ACT }}
+        env:
+          HANDOFF: /tmp/act-handoff/${{ github.run_id }}-${{ steps.vars.outputs.slot }}
+        run: |
+          rm -rf "$HANDOFF"; mkdir -p "$HANDOFF"
+          cp out.mp4 thumb.jpg "$HANDOFF"/
+          ls -l "$HANDOFF"
+
       - name: Transfer reviewed render output
+        if: ${{ !env.ACT }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: render-output-${{ github.run_id }}
@@ -308,7 +320,18 @@ jobs:
       MOTION_MODE: ${{ needs.render.outputs.motion_mode }}
       TTS_MODEL_USED: ${{ needs.render.outputs.tts_model }}   # round 86 #3
     steps:
+      - name: Take over render output (act fallback runner only)
+        if: ${{ env.ACT }}
+        env:
+          HANDOFF: /tmp/act-handoff/${{ github.run_id }}-${{ needs.render.outputs.safe_slot }}
+        run: |
+          mkdir -p render-output
+          mv "$HANDOFF"/out.mp4 "$HANDOFF"/thumb.jpg render-output/
+          rm -rf "$HANDOFF"
+          ls -l render-output
+
       - name: Download reviewed render output
+        if: ${{ !env.ACT }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: render-output-${{ github.run_id }}

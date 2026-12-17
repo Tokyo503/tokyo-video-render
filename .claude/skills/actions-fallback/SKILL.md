@@ -82,6 +82,7 @@ from act_queue order by id desc limit 20;`
 | Gradio Space runs Python 3.10; `requirements-render.txt` needs >= 3.11 (numpy 2.5, av 18) | `python_version: "3.12"` in the Space README (same as the GitHub runner); av 18.1.0 was yanked, now 18.1.1 |
 | `n8n-heartbeat` raised "live=0" as a fault while the fallback carried the fleet | `clock_health` returns `act_runner`; the heartbeat accepts live=0 with act_runner=1 and flags both on |
 | Space ffmpeg is 7.1 (python:3.12 image = Debian trixie), GitHub's is 6.1; the progress bar `drawbox w='iw*t/DUR'` overflows (`t` is drawbox's thickness, not time) and 7.1 rejects it ("Position, size or thickness out of range"). The `isnan(t)` try (#9) did not help | `w=iw`: the same full-width line 6.1 always drew (md5 equal). Compare ffmpeg versions first when a filter fails only on the Space |
+| act 0.2.99 (the newest) artifact server rejects upload-artifact v7 ("unknown field mime_type"); renders were made and validated, then lost at the transfer | `render.yml`: under act (`env.ACT`) the render job copies `out.mp4`/`thumb.jpg` to `/tmp/act-handoff/<run_id>-<slot>` and the publish job takes them from there; the artifact steps run only on GitHub (`!env.ACT`). `arabize-pipeline.yml` still uses artifacts (same fix if it runs on the fallback) |
 | missing Space secrets fail their jobs fast (vault 64 ms: `VAULT_DEPLOY_KEY`; scriptmatch: `GROQ_API_KEY`) | copy every secret the workflows read (`grep -rhoE 'secrets\.[A-Z0-9_]+' .github/workflows`) — not only the short list |
 
 ## 6b. Run in parallel (owner rule, 2026-12-17)
