@@ -1,0 +1,14 @@
+git
+ca-certificates
+curl
+xz-utils
+jq
+ffmpeg
+xvfb
+libgl1
+libgl1-mesa-dri
+libegl1
+libglx-mesa0
+fonts-noto-core
+fonts-dejavu-core
+gh

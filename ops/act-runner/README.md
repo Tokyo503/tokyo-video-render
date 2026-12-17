@@ -9,7 +9,7 @@ machines while GitHub Actions is unavailable (billing lock, minutes used up). No
 | `agents/common.py` | with `ACT_QUEUE=1` (set only by the runner) a GitHub dispatch call (render, n8n-alert, ...) is written to `act_queue` instead |
 | `runner.py` | claims one row at a time, refreshes the repo, runs `act <event> -W <workflow>` on the machine itself (no Docker), reports `rc` back |
 | `setup-oracle.sh` | primary: Oracle Cloud Always Free VM (Ubuntu 24.04, arm64 or x86_64), systemd service `tokyo-act` |
-| `hf-space/` | backup: private Hugging Face Space (Docker SDK); takes only rows the primary left for 3 minutes |
+| `hf-space/` | backup: private Hugging Face Space (**Gradio** SDK, free — Docker Spaces are paid); takes only rows the primary left for 3 minutes |
 
 ## 1. Primary — Oracle Cloud Always Free
 1. Sign up at oracle.com/cloud/free (the card is only checked, not charged). Create a VM: **Ubuntu 24.04**, shape
@@ -23,10 +23,12 @@ machines while GitHub Actions is unavailable (billing lock, minutes used up). No
    Never `RUNNER`.
 5. `sudo systemctl enable --now tokyo-act` and watch `journalctl -u tokyo-act -f` (it says `act_runner switch is off (idle)`).
 
-## 2. Backup — Hugging Face Space
-1. huggingface.co → New Space → SDK **Docker**, visibility **Private**, hardware **CPU basic (free)**.
-2. Upload `hf-space/Dockerfile` and `hf-space/README.md`.
+## 2. Backup — Hugging Face Space (Gradio, free)
+1. huggingface.co/new-space → SDK **Gradio**, template **Blank**, the **free** hardware, visibility **Private**.
+   Do not pick Docker: it is marked paid.
+2. Files → upload the 4 files of `hf-space/`: `app.py`, `requirements.txt`, `packages.txt`, `README.md`.
 3. Settings → Variables and secrets: add the same secrets (as **secrets**) and variables as on Oracle.
+   The page shows the runner's stage and last log lines (`act_runner switch is off (idle)` until switched on).
 4. A free Space sleeps after 48 h without visits. On Oracle, in `/etc/tokyo-act/runner.env`:
    `ACT_PING_URL=https://<user>-<space>.hf.space` and `ACT_PING_TOKEN=<a Hugging Face read token>` (the Space is
    private). The primary opens it every 6 hours; the answer shows the backup's health (`running`, `done`, `last_error`).

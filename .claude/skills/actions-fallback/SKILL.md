@@ -22,7 +22,7 @@ description: Keep the Tokyo 503 fleet running when GitHub Actions is down for th
 | `agents/common.py` `_req` | with `ACT_QUEUE=1` a POST to `…/dispatches` or `…/actions/workflows/<wf>/dispatches` goes to `act_queue` (all agents' chained dispatches pass here); unset = untouched |
 | `runner.py` | claims one row at a time, refreshes the repo under a lock, clones per run, runs `act <event> -W <wf> -P <label>=-self-hosted` (no Docker), `--secret-file`, `--var-file`, `--env ACT_QUEUE=1`, one artifact port per run, reports `rc`; enqueues the 3 cron lines inside workflow files with a dedupe key |
 | `setup-oracle.sh` | primary: Ubuntu 24.04 (arm64 or x86_64), packages, act v0.2.99 via `go install`, user `tokyoact`, `/etc/tokyo-act/{secrets,vars,runner}.env` (640 root:tokyoact), systemd `tokyo-act`, root-owned sudo shim |
-| `hf-space/` | backup: private Docker Space, uid 1000, `ACT_MIN_AGE=180` (takes only rows the primary left 3 min), `--from-env` writes Space secrets to the files act reads, health JSON on port 7860 |
+| `hf-space/` | backup: private **Gradio** Space (Docker Spaces are paid since 2026-12; never pick it). `app.py` installs act (release checksum) and Node v26 LTS (pinned sha256) into `~/bin`, then runs `runner.py --from-env` with `ACT_MIN_AGE=180`; apt packages come from `packages.txt`; the page shows stage + log tail |
 | sudo shim | apt packages are preinstalled, so `sudo apt-get …` in workflows is skipped; anything else runs as the runner user |
 
 Most of the fleet's timing is pg_cron → `clock_fire()` (58 jobs); only 3 crons live in workflow files. Check both
@@ -38,8 +38,8 @@ from act_queue order by id desc limit 20;`
 2. `sudo bash tokyo-video-render/ops/act-runner/setup-oracle.sh`, fill `/etc/tokyo-act/secrets.env` (repo secrets +
    `GITHUB_TOKEN` = fine-grained token, this repo only, Contents read/write) and `vars.env` (never `RUNNER`),
    `systemctl enable --now tokyo-act`.
-3. Hugging Face: private Space, SDK Docker, upload `hf-space/Dockerfile` + `README.md`, same secrets/variables as Space
-   secrets. On Oracle `runner.env`: `ACT_PING_URL` + `ACT_PING_TOKEN` (HF read token) so the backup never sleeps (48 h).
+3. Hugging Face: private Space, SDK **Gradio** (Blank, free hardware), upload the 4 files of `hf-space/`, same
+   secrets/variables as Space secrets. On Oracle `runner.env`: `ACT_PING_URL` + `ACT_PING_TOKEN` (HF read token) so the backup never sleeps (48 h).
 
 ## 5. Testing recipe (all of it ran on 2026-12-17; repeat after any change)
 - **act here:** github.com release downloads are refused for repos outside the session, so build it:
@@ -57,6 +57,8 @@ from act_queue order by id desc limit 20;`
   - that is the guard working, not a runner bug.
 - **SQL without touching production:** one `do $t$ … execute $sql$<act_queue.sql>$sql$; <tests>; raise exception 'RESULT %', res; end $t$;`
   through `execute_sql`; the exception rolls everything back. Then confirm `to_regclass('public.act_queue')` is null.
+- **Gradio backup:** `python:3.10-bookworm` image, apt from `packages.txt`, `pip install gradio==6.33.1 pyyaml`, uid 1000,
+  `python3 app.py` against the stand-in queue; expect HTTP 200 on 7860, `node --version` = v26.13.1, rows finished rc=0.
 - **Setup script:** run `setup-oracle.sh` in a clean `ubuntu:24.04` container with a `systemctl` stub and a pre-cloned
   **committed** repo at `/opt/tokyo-act/repo` (uncommitted files do not survive the clone).
 
@@ -68,6 +70,8 @@ from act_queue order by id desc limit 20;`
 | a fetch blip at start killed the runner | refresh failure keeps the last good checkout |
 | `ubuntu:24.04` already has uid 1000 (`ubuntu`), `useradd -u 1000` failed silently | `userdel -r ubuntu; useradd -m -u 1000 user` |
 | sudo shim owned by the runner user (a run could rewrite it) | `install -o root -g root` |
+| Ubuntu 24.04 / Debian ship Node 18; the pinned upload-artifact v7 / download-artifact v8 need newer | Node v26.13.1 LTS from nodejs.org, sha256 pinned in `setup-oracle.sh` and `app.py` |
+| Hugging Face Docker SDK became paid | Gradio Space (`app.py` + `packages.txt`), tested in a python:3.10-bookworm, uid 1000 container |
 
 ## 7. Limits to tell the owner
 Agents that read GitHub's own run list see no new runs while the fleet is on act; rows older than 6 h never start;
