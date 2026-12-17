@@ -1,0 +1,5 @@
+#!/bin/sh
+# The runner preinstalls every apt package the workflows ask for (ffmpeg, xvfb, GL libs, fonts), so apt steps are
+# skipped instead of needing root; anything else runs as the runner user.
+case " $* " in *apt*|*/etc/apt*) echo "sudo-shim: skipped (preinstalled): $*"; exit 0 ;; esac
+exec "$@"

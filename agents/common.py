@@ -8,14 +8,33 @@ models.github.ai now answers every path with a 200 text/plain "OK" stub
 (proved by models-probe v3, run 36060698519). Every provider's answer is
 validated non-empty, so a stub 200 can never pass as a completion.
 """
-import atexit, json, os, sys, time, urllib.request, urllib.parse, urllib.error
+import atexit, json, os, re, sys, time, urllib.request, urllib.parse, urllib.error
 import free_llm   # 2026-11-26: free text mode switch (repository variable FREE_TEXT)
 
 SUPABASE_URL = "https://ghornzlhvqnzbijagvwy.supabase.co"
 SB_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 sys.stdout.reconfigure(line_buffering=True)  # log lines carry their real time
 
+# 2026-12-17: on the free cloud runner (ops/act-runner, env ACT_QUEUE=1) GitHub Actions is not available, so a
+# repository_dispatch / workflow_dispatch call is written to the Supabase act_queue instead and the runner runs it.
+# Unset (every GitHub-hosted run) = the call goes to GitHub exactly as before.
+_GH_DISPATCH = re.compile(r"^https://api\.github\.com/repos/[^/]+/[^/]+/(?:actions/workflows/([^/]+)/)?dispatches$")
+
+def _act_queue(url, body):
+    wf = _GH_DISPATCH.match(url).group(1)
+    body = body or {}
+    if wf:
+        row = {"source": "agent", "event": "workflow_dispatch", "workflow": wf,
+               "payload": {"inputs": body.get("inputs") or {}}}
+    else:
+        row = {"source": "agent", "event": "repository_dispatch", "workflow": None,
+               "payload": {"action": body.get("event_type"), "client_payload": body.get("client_payload") or {}}}
+    sb("POST", "act_queue", row, prefer="return=minimal")
+    return 204, ""
+
 def _req(url, method="GET", headers=None, body=None, timeout=60):
+    if method == "POST" and os.environ.get("ACT_QUEUE") == "1" and _GH_DISPATCH.match(url):
+        return _act_queue(url, body)
     data = json.dumps(body).encode("utf-8") if body is not None else None
     r = urllib.request.Request(url, data=data, method=method, headers=headers or {})
     for attempt in range(3 if method == 'GET' else 1):

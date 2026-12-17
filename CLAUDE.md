@@ -23,6 +23,14 @@
   contact-sheet check → `assemble.py` (captions with complex shaping, ducked music, two-pass -14 LUFS, SRT) → QA (duration, loudness, frame check) → send the MP4s,
   commit only the text assets, and report in Arabic, saying honestly what the visuals are.
 
+## Actions fallback rule (owner instruction, 2026-12-17, always enforced)
+- When GitHub Actions stops for the account (billing lock, minutes used up; every job "was not started") or the owner asks
+  «بديل GitHub Actions» / «شغال سحابي», run the `actions-fallback` skill: read the check annotation first, comment once on
+  each own PR that the block is not the PR's, test every change (act on a real workflow, cloud-shaped containers, a
+  rolled-back SQL test, the setup script in a clean Ubuntu), and switch with `clock_config act_runner` / `live` — never
+  both on. Oracle Always Free is the primary, a private Hugging Face Space the backup. Keys only through the owner's own
+  settings, never in chat.
+
 ## Free-only rule (owner instruction, 2026-11-26, always enforced)
 - **Every project runs on free tiers.** No paid API top-up (Claude, Gemini, fal, ...) is proposed as the fix; the answer is a free
   provider, found with the `github-search` skill and switched in with the `tokyo-free-providers` skill.
@@ -65,6 +73,7 @@ Production changes go through a pull request, with new behaviour behind a reposi
 | `FREE_TTS` | on (`1`) | 2026-11-27: render voice on the free Gemini key (same model and voice; paid key only if it refuses 403/429); `0` rolls back |
 | `FREE_REVIEWER` | unset | `1` = the second reviewer also runs in free mode, on Groq (stricter than Opus: 9/13 sent back in the dry run) |
 | `CF_JUDGE` | on when `CF_ACCOUNT_ID` + `CF_AI_TOKEN` are set | 2026-11-27: gpt-oss-120b on Cloudflare Workers AI's free plan is the second free judge (after Groq, before Gemini) for factcheck and the reviewer; `0` rolls back |
+| `act_runner` (Supabase `clock_config`, not a repo variable) | `0` / absent | 2026-12-17: `1` (with `live = 0`) = the fleet runs on the free cloud runner (`ops/act-runner`: Oracle primary, Hugging Face backup) through `act_queue` while GitHub Actions is locked; agents there run with `ACT_QUEUE=1`. Rollback: `act_runner = 0`, `live = 1` |
 
 ## Free publishing legs (publish_config switches in Supabase, round 110 — all off by default)
 | Key | Leg | Needs |
@@ -78,4 +87,4 @@ Every leg falls back to Zernio, then Upload-Post, on any failure. n8n Cloud was 
 `addons-test` (Actions → Run workflow): `align`, `depth`, `silma`, `habibi` (Saudi voice A/B). Results go to `ops_state t2-addons-<test>`.
 
 ## Studio (manual editing toolkit)
-`studio/` holds the local editing tools: one-off shorts, remasters, channel analytics, beat-synced reels. The skills in `.claude/skills/` drive it: `video-editor-setup`, `video-style-from-references`, `channel-analytics`, `shorts-remaster`, `short-from-assets`, `ai-shorts-factory`, `beat-synced-reel`, `long-form-video` (5–8 min 16:9, scripts in `studio/scripts/long/`). Fleet maintenance: `system-check-fix` (full check + root-cause fixes). Owner messages: `arabic-owner-messages`. Finding tools: `github-search`. Media folders in `studio/` are git-ignored. The studio is not part of the automated fleet.
+`studio/` holds the local editing tools: one-off shorts, remasters, channel analytics, beat-synced reels. The skills in `.claude/skills/` drive it: `video-editor-setup`, `video-style-from-references`, `channel-analytics`, `shorts-remaster`, `short-from-assets`, `ai-shorts-factory`, `beat-synced-reel`, `long-form-video` (5–8 min 16:9, scripts in `studio/scripts/long/`). Fleet maintenance: `system-check-fix` (full check + root-cause fixes), `actions-fallback` (fleet on free cloud machines with act while GitHub Actions is down). Owner messages: `arabic-owner-messages`. Finding tools: `github-search`. Media folders in `studio/` are git-ignored. The studio is not part of the automated fleet.
