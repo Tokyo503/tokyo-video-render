@@ -195,9 +195,37 @@ def run_one(wf, event, payload, tag):
     shutil.rmtree(run_dir, ignore_errors=True)
     shutil.rmtree(os.path.join(WORK, "artifacts", tag), ignore_errors=True)
     os.remove(ev_file)
-    tail = [l.strip() for l in open(log_path, errors="replace") if "Job succeeded" in l or "Job failed" in l
-            or l.startswith("Error:")]
-    return rc, "%s rc=%d %s" % (wf, rc, " | ".join(tail[-3:]))
+    lines = open(log_path, errors="replace").read().splitlines()
+    tail = [l.strip() for l in lines if "Job succeeded" in l or "Job failed" in l or l.startswith("Error:")]
+    note = "%s rc=%d %s" % (wf, rc, " | ".join(tail[-3:]))
+    if rc != 0:
+        note += " || " + failure_excerpt(lines)
+    return rc, note
+
+
+def _secret_values():
+    vals = []
+    try:
+        for line in open(SECRET_FILE, errors="replace"):
+            v = line.partition("=")[2].strip().strip('"')
+            if len(v) >= 4:
+                vals.append(v)
+    except OSError:
+        pass
+    return sorted(vals, key=len, reverse=True)
+
+
+def failure_excerpt(lines, keep=12, limit=1500):
+    """The failed step(s) and the output lines just before the first failure, so a failed run can be
+    diagnosed from act_queue.note alone. act already masks secrets as ***; every secret value is also
+    blanked here as a second guard."""
+    failed = [l.strip() for l in lines if "Failure - " in l]
+    first = next((i for i, l in enumerate(lines) if "Failure - " in l), len(lines))
+    before = [l.strip() for l in lines[max(0, first - keep):first] if l.strip()]
+    text = "failed: %s | last output: %s" % ("; ".join(failed[:3]) or "-", " / ".join(before))
+    for v in _secret_values():
+        text = text.replace(v, "***")
+    return text[-limit:]
 
 
 def handle(row, slots):
