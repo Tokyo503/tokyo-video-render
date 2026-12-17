@@ -43,7 +43,7 @@ from act_queue order by id desc limit 20;`
 2. `sudo bash tokyo-video-render/ops/act-runner/setup-oracle.sh`, fill `/etc/tokyo-act/secrets.env` (repo secrets +
    `GITHUB_TOKEN` = fine-grained token, this repo only, Contents read/write) and `vars.env` (never `RUNNER`),
    `systemctl enable --now tokyo-act`.
-3. Hugging Face: private Space, SDK **Gradio** (Blank, free hardware), upload the 4 files of `hf-space/`, same
+3. Hugging Face: private Space, SDK **Gradio** (Blank, free hardware), upload the 4 files of `hf-space/` (browser translation **off** first: Chrome's auto-translate rewrote the pasted YAML keys and Hugging Face refused it), same
    secrets/variables as Space secrets. On Oracle `runner.env`: `ACT_PING_URL` + `ACT_PING_TOKEN` (HF read token) so the backup never sleeps (48 h).
 
 ## 5. Testing recipe (all of it ran on 2026-12-17; repeat after any change)
@@ -76,6 +76,7 @@ from act_queue order by id desc limit 20;`
 | `ubuntu:24.04` already has uid 1000 (`ubuntu`), `useradd -u 1000` failed silently | `userdel -r ubuntu; useradd -m -u 1000 user` |
 | sudo shim owned by the runner user (a run could rewrite it) | `install -o root -g root` |
 | Ubuntu 24.04 / Debian ship Node 18; the pinned upload-artifact v7 / download-artifact v8 need newer | Node v26.13.1 LTS from nodejs.org, sha256 pinned in `setup-oracle.sh` and `app.py` |
+| a new Gradio Space defaults to ZeroGPU, which stops with "No @spaces.GPU function detected" | pick **CPU basic · Free** in Space settings; `app.py` also defines a placeholder `@spaces.GPU` function |
 | Hugging Face Docker SDK became paid | Gradio Space (`app.py` + `packages.txt`), tested in a python:3.10-bookworm, uid 1000 container |
 
 ## 7. Limits to tell the owner

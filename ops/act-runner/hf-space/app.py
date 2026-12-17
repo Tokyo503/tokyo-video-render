@@ -97,6 +97,15 @@ def view():
     return "stage: %s\n\n%s" % (status["stage"], "".join(tail))
 
 
+try:   # ZeroGPU hardware refuses to start without one @spaces.GPU function; CPU basic has no `spaces` module
+    import spaces
+
+    @spaces.GPU
+    def _zerogpu_placeholder():
+        return "unused"
+except ImportError:
+    pass
+
 threading.Thread(target=run, daemon=True).start()
 with gr.Blocks(title="tokyo-act-backup") as demo:
     out = gr.Textbox(label="backup runner", lines=30, value=view)
