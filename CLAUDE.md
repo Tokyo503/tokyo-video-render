@@ -30,6 +30,10 @@
   rolled-back SQL test, the setup script in a clean Ubuntu), and switch with `clock_config act_runner` / `live` — never
   both on. Oracle Always Free is the primary, a private Hugging Face Space the backup. Keys only through the owner's own
   settings, never in chat.
+- Parallel (owner instruction «شغلها بالتوازي», 2026-12-17): on the fallback, work runs in parallel, never one at a time.
+  The runner runs `ACT_MAX_PARALLEL` jobs at once (Hugging Face free 2, Oracle 3); after a fix, every failed run of that
+  kind is re-queued together (all of today's renders, not one retry), and independent failures are diagnosed side by
+  side from `act_queue.note`. A re-queue only touches slots that are back to `Approved`.
 
 ## Free-only rule (owner instruction, 2026-11-26, always enforced)
 - **Every project runs on free tiers.** No paid API top-up (Claude, Gemini, fal, ...) is proposed as the fix; the answer is a free
