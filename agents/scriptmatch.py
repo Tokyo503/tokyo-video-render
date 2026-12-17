@@ -30,6 +30,11 @@ MODEL = os.environ.get("SCRIPTMATCH_MODEL", "gemini-3-flash-preview").strip()
 DRY = os.environ.get("DRY_RUN", "1").strip() != "0"
 LIMIT = int(os.environ.get("MAX_SLOTS", "0") or 0)
 PIPELINE = ("Scripted", "Approved", "Produced", "Scheduled")
+# 2026-12-17: a title MISMATCH on a slot whose video is already made (Produced / Scheduled) is judged once more and
+# cleared only if the second verdict agrees: the free judge called F4's sound Warzone title a mismatch and the
+# publisher then refused the slot (no title). Garbage titles are still cleared at once. Off by default.
+CONFIRM = os.environ.get("SCRIPTMATCH_CONFIRM", "").strip() == "1"
+RENDERED = ("Produced", "Scheduled")
 RIYADH = dt.timezone(dt.timedelta(hours=3))
 
 PROMPT = """السكربت هو المرجع. أجب عن سؤالين:
@@ -116,6 +121,22 @@ def decide(slots, verdicts):
     return reset, title_only, unjudged, plan
 
 
+def confirm_titles(plan, title_only, judge_fn):
+    """Second opinion for title-only clears on rendered slots; returns (plan, title_only, kept)."""
+    kept, drop = [], set()
+    for kind, sl in plan:
+        if kind != "title" or sl["status"] not in RENDERED or GARBAGE_TITLE.search(sl["title"]):
+            continue
+        again = judge_fn(sl)
+        tm = re.search(r"TITLE\s*=\s*(MISMATCH|MATCH)", again or "")
+        if not (tm and tm.group(1) == "MISMATCH"):
+            drop.add(sl["slot"])
+            kept.append({"slot": sl["slot"], "second": (again or "")[:60]})
+    plan = [(k, sl) for k, sl in plan if not (k == "title" and sl["slot"] in drop)]
+    title_only = [x for x in title_only if x["slot"] not in drop]
+    return plan, title_only, kept
+
+
 def apply(kind, sl):
     """Version-guarded write; re-reads and retries if another writer moved the row."""
     for attempt in (1, 2, 3):
@@ -174,6 +195,11 @@ def main():
         slots = slots[:LIMIT]
     verdicts = [judge(sl) if sl["script"] else "" for sl in slots]
     reset, title_only, unjudged, plan = decide(slots, verdicts)
+    kept = []
+    if CONFIRM:
+        plan, title_only, kept = confirm_titles(plan, title_only, judge)
+        for k in kept:
+            print("KEPT  title %-40s second verdict: %s" % (k["slot"], k["second"]))
 
     print("mode: %s · checked %d · reset-to-Idea %d · title-cleared %d · unjudged %d"
           % ("DRY RUN" if DRY else "LIVE", len(slots), len(reset), len(title_only), len(unjudged)))
@@ -191,7 +217,7 @@ def main():
     written = sum(1 for v in results.values() if v == "written")
     failed = [k for k, v in results.items() if v == "version-conflict"]
     verdict = "SCRIPTMATCH-WRITE-FAIL" if failed else ("SCRIPTMATCH-FAIL" if len(unjudged) > len(slots) / 2 else "SCRIPTMATCH-OK")
-    payload = {"checked": len(slots), "reset_to_idea": reset, "title_cleared": title_only, "unjudged": unjudged,
+    payload = {"checked": len(slots), "reset_to_idea": reset, "title_cleared": title_only, "title_kept": kept, "unjudged": unjudged,
                "written": written, "expected": len(plan), "skipped": {k: v for k, v in results.items() if v != "written"},
                "source": "github-actions agents/scriptmatch.py (المرحلة 5)",
                "rule": "سكربت يتكلم عن موضوع غير خطّافه يرجع Idea بسكربت فارغ فيعيد الكاتب كتابته من الخطّاف"}
