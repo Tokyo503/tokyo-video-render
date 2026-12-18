@@ -195,7 +195,8 @@ def authcheck():
     except SystemExit as e:
         problems.append(S(e.code)[:200])
     for url in (site_base() + '/', site_base() + '/privacy.html'):   # 2026-12-18: SITE_BASE
-        code, _ = http(url)
+        # Cloudflare Pages answers 403 to urllib's default User-Agent (the Groq trap again) and 308 .html -> pretty URL
+        code, _ = http(url, headers={'User-Agent': 'tokyo-fleet/1.0'})
         if code != 200:
             problems.append('%s HTTP %d' % (url, code))
     verdict = 'YTAUTH-FAIL' if problems else 'YTAUTH-OK'

@@ -34,6 +34,13 @@ class SiteBase(unittest.TestCase):
         out = self._module_value("youtube", "m.with_game_link('x https://tokyo503.github.io/oasis-falcon/ y')", "https://tokyo503.pages.dev")
         self.assertEqual(out, "None")
 
+    def test_live_requests_send_a_user_agent(self):
+        """Cloudflare Pages refuses urllib's default User-Agent with 403 (2026-12-18)."""
+        y = open(os.path.join(ROOT, "agents", "youtube.py"), encoding="utf-8").read()
+        self.assertIn("http(url, headers={'User-Agent': 'tokyo-fleet/1.0'})", y)
+        p = open(os.path.join(ROOT, "agents", "publisher.py"), encoding="utf-8").read()
+        self.assertEqual(p.count('"User-Agent": "tokyo-fleet/1.0"'), 3)   # HEAD, GET size fallback, download
+
 
 if __name__ == "__main__":
     unittest.main()

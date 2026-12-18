@@ -467,8 +467,20 @@ def site_asset(video_url, head=None):
 
 
 def _head_size(url):
-    with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60) as resp:
-        return resp.headers.get("Content-Length")
+    # 2026-12-18: Cloudflare Pages (SITE_BASE) answers 403 to urllib's default User-Agent
+    with urllib.request.urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "tokyo-fleet/1.0"}), timeout=60) as resp:
+        size = resp.headers.get("Content-Length")
+    if size:
+        return size
+    # Cloudflare Pages sends no Content-Length on a HEAD (and ignores Range): count the bytes of a GET, capped at 200 MB
+    n = 0
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "tokyo-fleet/1.0"}), timeout=300) as resp:
+        while n <= 200 * 1024 * 1024:
+            chunk = resp.read(1 << 20)
+            if not chunk:
+                break
+            n += len(chunk)
+    return n
 
 
 def release_asset(video_url):
@@ -489,7 +501,7 @@ def release_asset(video_url):
 
 def download_asset(asset_id):
     if str(asset_id).startswith("direct:" + SITE_MEDIA):   # 2026-12-01: see site_asset
-        with urllib.request.urlopen(urllib.request.Request(str(asset_id)[len("direct:"):]), timeout=300) as resp:
+        with urllib.request.urlopen(urllib.request.Request(str(asset_id)[len("direct:"):], headers={"User-Agent": "tokyo-fleet/1.0"}), timeout=300) as resp:
             return resp.read()
     # GitHub answers with a 302 to a signed storage URL; the token must NOT follow it there.
     opener = urllib.request.build_opener(_NoRedirect)
