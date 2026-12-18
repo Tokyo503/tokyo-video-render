@@ -10,6 +10,10 @@
 - When the owner asks «فحص النظام» / «فحص النظام واصلاح الاخطاء», run the `system-check-fix` skill end to end: collect,
   classify every failure (intentional / healed / guard working / real fault), fix real faults at the root with a test or a
   probe render as proof, and report in Arabic. A fix is never "done" until the next production run shows it working.
+- On the free cloud runner (owner instruction «جميع الخطوات الي سويتها ثبتها قاعدة ومهاره», 2026-12-18): collect from `act_queue`
+  and `ops_state`, never from the locked Actions API; heal lost releases (`bad-tag`) back to `Approved` in SQL; check the site at
+  `SITE_BASE`; prove each merged fix by re-queuing its job (`dry_run = "0"`) and reading both `act_queue.rc` and the guard verdict
+  (skill section 1b).
 
 ## GitHub search rule (owner instruction, always enforced)
 - When the owner asks «ابحث في github» / «بديل مجاني» / for a tool, run the `github-search` skill: official repos only, license

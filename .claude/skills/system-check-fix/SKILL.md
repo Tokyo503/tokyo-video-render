@@ -22,6 +22,27 @@ the account skill `tokyo-fleet-health`; this skill adds the run-level check and 
 7. **Who else is working.** `git log origin/main -15` and open PRs: a numbered round from another session that is already fixing
    something is reported, not touched.
 
+## 1b. When the fleet runs on the free cloud runner (`clock_config act_runner = 1`, round of 2026-12-18)
+GitHub Actions is billing-locked, so every Actions run is "not started" and the Actions API says nothing true. Collect from Supabase instead:
+- **Runs:** `act_queue` finished in the last 48 h, grouped by `coalesce(workflow, 'render:'||payload->>'action')`, with `rc` and `note`
+  (`select id, at, workflow, payload->'client_payload'->>'slot_id', rc, left(note,200) from act_queue where at > now()-interval '48 hours' and rc <> 0`).
+  A render (`workflow` null, `payload.action = 'render'`) is healed by a later `rc = 0` row of the same `client_payload.slot_id`.
+- **Guards:** `t2-render` and `t2-verify` read `act_queue` when `ACT_QUEUE=1` (PR #21). If either says RENDER-NO-RUNS or counts dozens of
+  "render failures", the guard is reading Actions again: that is the fault, not the renders.
+- **Lost releases:** the repo was recreated on 2026-12-17, so releases older than that are gone. For every Produced/Scheduled slot check
+  its release tag exists (`gh api repos/.../releases/tags/<tag>`). A missing one (render verdict `bad-tag`) is healed in SQL: status
+  `Approved`, `video_url`, `scheduled_at`, `render_id`, `render_submitted_at` null, `updated_by 'gh:render:lost-release'`, plus a
+  `slot_history` row by `claude:system-check`; skip a slot whose «آخر موعد نشر» has passed (the dispatcher skips it anyway).
+- **Public site:** the site repo is private, so it lives on Cloudflare Pages (`SITE_BASE`, PR #20). Check `<SITE_BASE>/`, `/privacy`,
+  `/terms` with a User-Agent (Cloudflare answers 403 to urllib's default) and follow the 308 from `.html`.
+- **Proof after a merge:** re-queue the job on the runner with `dry_run = "0"` (`insert into act_queue ... 'retry:<job>:'||to_char(now(),'YYYYMMDDHH24MI')`),
+  wait about 5 min, then read both `act_queue.rc` and the guard's `ops_state` verdict. A fix is proven only by both.
+- **Known classes on the runner (2026-12-18):** `n8n-alert` fails on purpose; `agent-privacy` needs `GH_ADMIN_TOKEN` (left out on purpose);
+  `agent-vault` needs `VAULT_DEPLOY_KEY` (optional, owner makes it); `agent-motion` GEMINI-BUDGET-LOW is the paid estimate, ignored under
+  `FREE_TEXT`; `agent-youtube` "client secret is invalid" = the owner replaces `YT_CLIENT_SECRET` from **TV client 1**; Zernio
+  `accounts: []` = the owner reconnects TikTok/YouTube there. These are reported as owner actions, never "fixed" by Claude.
+- **CI on own PRs** is red only from the lock: read the annotation (`check-runs/<id>/annotations`), post one comment saying so, no more.
+
 ## 2. Classify each failure
 - **Intentional** (`n8n-alert.yml` fails on purpose to send the e-mail digest) or **one-off tests** (probes, `addons-test`): report only.
 - **Already healed** (a later run of the same slot or workflow succeeded, or a merged PR fixed it): report with the healing run.
