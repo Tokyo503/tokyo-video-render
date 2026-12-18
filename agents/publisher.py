@@ -21,7 +21,7 @@ Deliberate differences from n8n, each noted where it happens:
 DRY_RUN=1 (default) reads everything, checks the release, prints the plan and writes nothing.
 """
 import json, os, re, time, uuid, urllib.parse, urllib.request, urllib.error, datetime as dt
-from common import sb, get_slots, S, DRY_RUN, _req, _avoid_sync_window, log, add_history
+from common import sb, get_slots, S, DRY_RUN, _req, _avoid_sync_window, log, add_history, site_base
 import meta_fb   # round 43: Facebook straight to the Page with the owner's own Meta app (switch: publish_config meta_fb)
 import zernio   # round 58: YouTube + TikTok through Zernio instead of the unpaid Upload-Post (switch: publish_config zernio)
 import yt_direct   # round 110: YouTube straight from the channel's own sign-in, free (switch: publish_config yt_direct)
@@ -378,7 +378,7 @@ def engage_q(r):
 # 2026-12-01 (the owner chose it): Oasis Falcon had 0 real visits because nothing pointed to it. Gaming videos get one line
 # with the game's link in the YouTube description only (TikTok/Facebook/Instagram captions are untouched, so the running
 # TikTok and Facebook experiments are not affected). Repository variable GAME_LINK=0 rolls back.
-GAME_URL = "https://tokyo503.github.io/oasis-falcon/?ref=yt"   # 2026-12-05: ?ref= tells YouTube visits apart
+GAME_URL = site_base() + "/oasis-falcon/?ref=yt"   # 2026-12-05: ?ref= tells YouTube visits apart; 2026-12-18: SITE_BASE
 GAME_LINE = "🦅 العب «صقر الواحة» مجاناً من الجوال: " + GAME_URL
 
 
@@ -450,7 +450,7 @@ def gh_get_json(path):
 
 # 2026-12-01: an extra video made outside the render (the Oasis Falcon trailer) lives on the public site, not in a render
 # release; only this one https prefix is fetched directly, everything else still needs a GitHub release.
-SITE_MEDIA = "https://tokyo503.github.io/media/"
+SITE_MEDIA = site_base() + "/media/"   # 2026-12-18: SITE_BASE
 
 
 def site_asset(video_url, head=None):
@@ -467,8 +467,20 @@ def site_asset(video_url, head=None):
 
 
 def _head_size(url):
-    with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60) as resp:
-        return resp.headers.get("Content-Length")
+    # 2026-12-18: Cloudflare Pages (SITE_BASE) answers 403 to urllib's default User-Agent
+    with urllib.request.urlopen(urllib.request.Request(url, method="HEAD", headers={"User-Agent": "tokyo-fleet/1.0"}), timeout=60) as resp:
+        size = resp.headers.get("Content-Length")
+    if size:
+        return size
+    # Cloudflare Pages sends no Content-Length on a HEAD (and ignores Range): count the bytes of a GET, capped at 200 MB
+    n = 0
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "tokyo-fleet/1.0"}), timeout=300) as resp:
+        while n <= 200 * 1024 * 1024:
+            chunk = resp.read(1 << 20)
+            if not chunk:
+                break
+            n += len(chunk)
+    return n
 
 
 def release_asset(video_url):
@@ -489,7 +501,7 @@ def release_asset(video_url):
 
 def download_asset(asset_id):
     if str(asset_id).startswith("direct:" + SITE_MEDIA):   # 2026-12-01: see site_asset
-        with urllib.request.urlopen(urllib.request.Request(str(asset_id)[len("direct:"):]), timeout=300) as resp:
+        with urllib.request.urlopen(urllib.request.Request(str(asset_id)[len("direct:"):], headers={"User-Agent": "tokyo-fleet/1.0"}), timeout=300) as resp:
             return resp.read()
     # GitHub answers with a 302 to a signed storage URL; the token must NOT follow it there.
     opener = urllib.request.build_opener(_NoRedirect)

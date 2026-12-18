@@ -65,6 +65,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}   # round 75 #1: rivals watches the first seconds with Gemini
           GEMINI_FREE_API_KEY: ${{ secrets.GEMINI_FREE_API_KEY }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SITE_BASE: ${{ vars.SITE_BASE }}   # 2026-12-18: the public site's address off GitHub Pages; empty = https://tokyo503.github.io
           FREE_TEXT: ${{ vars.FREE_TEXT }}
           JOB: ${{ github.event.schedule == '20 4 * * *' && 'authcheck' || ((github.event.schedule == '5 7 * * 1' || github.event.schedule == '5 13 * * 1') && 'titles' || (github.event_name == 'schedule' && 'retention' || inputs.job || 'retention')) }}
           RETITLE: ${{ inputs.retitle }}

@@ -57,5 +57,6 @@ jobs:
           MODE: ${{ github.event.inputs.mode || '' }}
           ONLY_SLOT: ${{ github.event.inputs.only_slot || '' }}
           GAME_LINK: ${{ vars.GAME_LINK }}   # 2026-12-01: Oasis Falcon link in Gaming YouTube descriptions (0 rolls back)
+          SITE_BASE: ${{ vars.SITE_BASE }}   # 2026-12-18: the public site's address off GitHub Pages; empty = https://tokyo503.github.io
           GAME_TOP: ${{ vars.GAME_TOP }}   # 2026-12-05: best Oasis Falcon score of the last 7 days under the game link (0 rolls back)
         run: python3 publisher.py

@@ -12,6 +12,15 @@ import atexit, json, os, re, sys, time, urllib.request, urllib.parse, urllib.err
 import free_llm   # 2026-11-26: free text mode switch (repository variable FREE_TEXT)
 
 SUPABASE_URL = "https://ghornzlhvqnzbijagvwy.supabase.co"
+
+# 2026-12-18: the public site moved off GitHub Pages (the repo went private, so Pages stopped) - repository variable
+# SITE_BASE holds its new address (e.g. https://tokyo503.pages.dev). Empty or not a bare https host = the old address.
+SITE_DEFAULT = "https://tokyo503.github.io"
+
+
+def site_base(env=None):
+    v = ((os.environ if env is None else env).get("SITE_BASE") or "").strip().rstrip("/")
+    return v if re.fullmatch(r"https://[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+", v) else SITE_DEFAULT
 SB_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
 sys.stdout.reconfigure(line_buffering=True)  # log lines carry their real time
 
