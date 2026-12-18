@@ -93,5 +93,76 @@ class RenderOnAct(unittest.TestCase):
         self.assertNotEqual(seen.get("t2-render", ("",))[0], "RENDER-NO-RUNS")
 
 
+class OwnerWait(unittest.TestCase):
+    ROWS = ROWS + [
+        {"id": 50, "at": "2026-12-17T13:00:00Z", "workflow": "agent-youtube.yml", "event": "workflow_dispatch",
+         "payload": {"inputs": {"dry_run": "0"}}, "rc": 1, "note": "authcheck: YTAUTH-FAIL - client secret is invalid"},
+        {"id": 51, "at": "2026-12-17T13:05:00Z", "workflow": "agent-vault.yml", "event": "workflow_dispatch",
+         "payload": {"inputs": {}}, "rc": 1, "note": "RuntimeError: VAULT_DEPLOY_KEY missing"},
+    ]
+
+    def verify(self, rows, env):
+        put = mock.MagicMock()
+        runs = g.act_runs("x", fetch=lambda m, p: rows)
+        with mock.patch.dict(os.environ, dict(env, ACT_QUEUE="1")), mock.patch.object(g, "put_state", put), \
+                mock.patch.object(g, "act_runs", lambda since, fetch=None: runs), \
+                mock.patch.object(g, "gh_api", side_effect=AssertionError("no gh")):
+            g.run_verify([], {})
+        return put.call_args
+
+    def test_owner_wait_listed_apart(self):
+        call = self.verify(self.ROWS, {})
+        payload = call[0][2]
+        self.assertEqual(payload["render_failures"], 1)            # only E4 is a real fault
+        self.assertEqual(payload["owner_wait_runs"], 2)
+        self.assertTrue(any("TV client 1" in w for w in payload["owner_wait"]))
+        self.assertIn("free cloud runner", payload["runner"])
+
+    def test_only_owner_wait_does_not_alarm(self):
+        rows = [r for r in self.ROWS if r["id"] != 31]
+        call = self.verify(rows, {})
+        self.assertEqual(call[0][1], "VERIFY-OWNER-WAIT")
+        self.assertEqual(call[1]["needs_action"], "no")
+
+    def test_rollback(self):
+        rows = [r for r in self.ROWS if r["id"] != 31]
+        call = self.verify(rows, {"VERIFY_OWNER_WAIT": "0"})
+        self.assertEqual(call[0][1], "VERIFY-RUNS-FAILED")
+        self.assertEqual(call[0][2]["render_failures"], 2)
+
+
+class Releases(unittest.TestCase):
+    SLOTS = [
+        {"slot_id": "A", "status": "Produced", "video_url": "https://github.com/o/r/releases/download/v-A-1/A.mp4"},
+        {"slot_id": "B", "status": "Scheduled", "video_url": "https://github.com/o/r/releases/download/v-B-1/B.mp4"},
+        {"slot_id": "C", "status": "Published", "video_url": "https://github.com/o/r/releases/download/v-C-1/C.mp4"},
+        {"slot_id": "D", "status": "Produced", "video_url": "https://example.com/D.mp4"},
+    ]
+
+    def run_it(self, env):
+        put, upd, hist = mock.MagicMock(), mock.MagicMock(), mock.MagicMock()
+        gh = lambda path: (404, {}) if "v-A-1" in path else (200, {"id": 1})
+        with mock.patch.dict(os.environ, env), mock.patch.object(g, "put_state", put), mock.patch.object(g, "gh_api", gh), \
+                mock.patch.object(g, "update_slot", upd), mock.patch.object(g, "add_history", hist):
+            os.environ.pop("RELEASE_HEAL", None) if "RELEASE_HEAL" not in env else None
+            g.run_releases(self.SLOTS, {})
+        return put.call_args, upd, hist
+
+    def test_report_only_by_default(self):
+        call, upd, _ = self.run_it({})
+        self.assertEqual(call[0][1], "RELEASES-LOST")
+        self.assertEqual(call[0][2]["lost"], ["A"])
+        self.assertEqual(call[0][2]["checked"], 2)
+        upd.assert_not_called()
+
+    def test_heal_switch(self):
+        call, upd, hist = self.run_it({"RELEASE_HEAL": "1"})
+        self.assertEqual(call[0][1], "RELEASES-HEALED")
+        sid, fields = upd.call_args[0]
+        self.assertEqual((sid, fields["status"], fields["video_url"], fields["updated_by"]),
+                         ("A", "Approved", None, "gh:render:lost-release"))
+        hist.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()
