@@ -803,9 +803,42 @@ def gh_api(path):
         return code, {}
 
 
+def act_runs(since, fetch=None):
+    """2026-12-18: on the free cloud runner (ACT_QUEUE=1) GitHub Actions runs are all "not started" (billing lock), so
+    t2-render / t2-verify read the finished act_queue rows instead, shaped like Actions runs. None = the read failed."""
+    try:
+        rows = (fetch or sb)("GET", "act_queue?select=id,at,workflow,event,payload,rc&finished_at=not.is.null&at=gte.%s"
+                             "&order=at.desc&limit=500" % since)
+    except Exception as e:  # noqa: BLE001
+        log("act_queue read failed: %s" % e)
+        return None
+    if not isinstance(rows, list):
+        return None
+    out = []
+    for r in rows:
+        pl = r.get("payload") if isinstance(r.get("payload"), dict) else {}
+        wf = S(r.get("workflow")) or ("render.yml" if S(pl.get("action")) == "render" else "dispatch-" + (S(pl.get("action")) or "unknown"))
+        dry = S(r.get("event")) == "workflow_dispatch" and S((pl.get("inputs") or {}).get("dry_run")) == "1"
+        # each render is its own slot, so its run name carries the slot: a later good render of the same slot heals it
+        cp = pl.get("client_payload") if isinstance(pl.get("client_payload"), dict) else (pl.get("inputs") or {})
+        name = wf + (":" + S(cp.get("slot_id")) if wf == "render.yml" and S(cp.get("slot_id")) else "")
+        out.append({"path": ".github/workflows/" + wf, "name": name, "conclusion": "success" if r.get("rc") == 0 else "failure",
+                    "created_at": S(r.get("at")), "html_url": "act_queue #%s" % r.get("id"), "run_number": r.get("id"),
+                    "event": S(r.get("event")), "display_title": wf + (" (dry)" if dry else "")})
+    return out
+
+
+def on_act():
+    return os.environ.get("ACT_QUEUE") == "1"
+
+
 def run_render(rows, ops):
-    code, body = gh_api("actions/workflows/render.yml/runs?per_page=1")
-    runs = body.get("workflow_runs") if code == 200 else None
+    if on_act():   # 2026-12-18: the free cloud runner's own record, not the locked Actions
+        act = act_runs((dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+        runs = None if act is None else [r for r in act if r["path"].endswith("/render.yml")][:1]
+    else:
+        code, body = gh_api("actions/workflows/render.yml/runs?per_page=1")
+        runs = body.get("workflow_runs") if code == 200 else None
     run = runs[0] if runs else None
     age = None
     if run and run.get("created_at"):
@@ -873,16 +906,24 @@ CLAUDE_TOOLS = (".github/workflows/claude-read.yml", ".github/workflows/claude-p
 
 def run_verify(rows, ops):
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=25)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    code, body = gh_api("actions/runs?status=failure&per_page=50&created=%3E%3D" + since)
-    ok = code == 200 and isinstance(body.get("total_count"), int)
-    all_runs = body.get("workflow_runs") or [] if ok else []
+    act = act_runs(since) if on_act() else None   # 2026-12-18: the free cloud runner's own record
+    if on_act():
+        ok = act is not None
+        all_runs = [r for r in act or [] if r["conclusion"] == "failure"]
+    else:
+        code, body = gh_api("actions/runs?status=failure&per_page=50&created=%3E%3D" + since)
+        ok = code == 200 and isinstance(body.get("total_count"), int)
+        all_runs = body.get("workflow_runs") or [] if ok else []
     dry = lambda r: r.get("event") == "workflow_dispatch" and "(dry)" in S(r.get("display_title"))
     failed = [r for r in all_runs if r.get("path") not in DELIBERATE + CLAUDE_TOOLS and not dry(r)]
     # round 36 #3: a failure that a later successful run of the same workflow + run name has already healed is history,
     # not a fault (2026-10-06: two slim-runner stalls and a first-run audit failure kept the brief red for a day after
     # their reruns had passed). render.yml is never healed this way - each render is a different slot.
     wins = {}
-    for p in sorted({S(r.get("path")) for r in failed if S(r.get("path")) != ".github/workflows/render.yml"}):
+    for p in sorted({S(r.get("path")) for r in failed if on_act() or S(r.get("path")) != ".github/workflows/render.yml"}):
+        if on_act():
+            wins[p] = [r for r in act or [] if r["path"] == p and r["conclusion"] == "success"]
+            continue
         c2, b2 = gh_api("actions/workflows/%s/runs?status=success&per_page=50&created=%%3E%%3D%s" % (p.rsplit("/", 1)[-1], since))
         wins[p] = (b2.get("workflow_runs") or []) if c2 == 200 else []
     healed = [r for r in failed if any(S(w.get("name")) == S(r.get("name")) and S(w.get("created_at")) > S(r.get("created_at"))
