@@ -13,7 +13,7 @@ SUPABASE_ACCESS_TOKEN, exchanged with YT_CLIENT_ID / YT_CLIENT_SECRET (pasted th
 DRY_RUN=1 reads and prints, never writes.
 """
 import datetime as dt, json, os, re, sys, urllib.error, urllib.parse, urllib.request
-from common import SUPABASE_URL, S, log, DRY_RUN
+from common import SUPABASE_URL, S, log, DRY_RUN, site_base, SITE_DEFAULT
 from state import put_state
 
 JOB = (os.environ.get("JOB") or "retention").strip()
@@ -194,7 +194,7 @@ def authcheck():
             problems.append('channels.list HTTP %d' % code)
     except SystemExit as e:
         problems.append(S(e.code)[:200])
-    for url in ('https://tokyo503.github.io/', 'https://tokyo503.github.io/privacy.html'):
+    for url in (site_base() + '/', site_base() + '/privacy.html'):   # 2026-12-18: SITE_BASE
         code, _ = http(url)
         if code != 200:
             problems.append('%s HTTP %d' % (url, code))
@@ -675,14 +675,14 @@ def thumbtest(auth):
 # to the game. JOB=channellink, manual, dry unless dry_run=0. Only the description changes: the whole brandingSettings.channel
 # block is sent back as read, so keywords/country/etc. stay. The old description is kept in ops_state t2-channellink
 # (payload.before) for an exact rollback. A description that already has the link is left alone.
-GAME_URL = "https://tokyo503.github.io/oasis-falcon/"
+GAME_URL = site_base() + "/oasis-falcon/"   # 2026-12-18: SITE_BASE
 GAME_DESC_LINE = "🦅 العب «صقر الواحة» مجاناً، لعبة من صنع القناة: " + GAME_URL
 
 
 def with_game_link(desc):
     """The channel description with the game line appended once; None when it already has the link."""
     desc = S(desc)
-    if GAME_URL.rstrip("/") in desc:
+    if GAME_URL.rstrip("/") in desc or (SITE_DEFAULT + "/oasis-falcon") in desc:   # a link from before the move counts too
         return None
     return (desc.rstrip() + "\n\n" if desc.strip() else "") + GAME_DESC_LINE
 

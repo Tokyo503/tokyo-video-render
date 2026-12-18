@@ -279,7 +279,10 @@ else:
 # the Arabic line. Short videos (< PROMO_MIN_DURATION) are left alone.
 PROMO_SECONDS = 3.2
 PROMO_MIN_DURATION = 12.0
-PROMO_TEXT = "العب صقر الواحة مجاناً\\N{\\fs56\\c&HFFFFFF&}tokyo503.github.io/play"
+# 2026-12-18: the site's host comes from SITE_BASE (repository variable; empty or not a bare https host = the old one)
+_SITE = (os.environ.get("SITE_BASE") or "").strip().rstrip("/")
+_SITE = _SITE[len("https://"):] if re.fullmatch(r"https://[a-z0-9.-]+\.[a-z]{2,}", _SITE) else "tokyo503.github.io"
+PROMO_TEXT = "العب صقر الواحة مجاناً\\N{\\fs56\\c&HFFFFFF&}" + _SITE + "/play"
 promo = (os.environ.get("GAME_PROMO_CARD") or "").strip() == "1" and duration >= PROMO_MIN_DURATION
 if promo:
     lines.append(f"Dialogue: 1,{ts(duration - PROMO_SECONDS)},{ts(duration)},Promo,,0,0,0,,{{\\fad(250,0)}}{PROMO_TEXT}\n")

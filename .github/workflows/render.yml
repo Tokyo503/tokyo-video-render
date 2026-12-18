@@ -210,6 +210,7 @@ jobs:
           # only if it refuses. Repository variable FREE_TTS=0 rolls back to the paid key.
           FREE_TTS: ${{ vars.FREE_TTS || '1' }}
           GEMINI_TTS_MODEL: ${{ vars.GEMINI_TTS_MODEL }}   # round 83: repo-wide TTS model switch; empty = the render.sh default
+          SITE_BASE: ${{ vars.SITE_BASE }}   # 2026-12-18: the public site's address off GitHub Pages; empty = https://tokyo503.github.io
           RENDER_LUFS: ${{ vars.RENDER_LUFS }}   # round 109 #1: empty = -14 (platform target); -16 rolls back
           HEARD_MIN: ${{ vars.HEARD_MIN }}       # round 109 #2: empty/0 = report heard_pct only; e.g. 60 rejects a garbled voice
           VOICE_RECHECK: ${{ vars.VOICE_RECHECK }}   # round 119 #1: 1 = hear the voice back before the pictures; a take below HEARD_MIN gets one more take in another voice
