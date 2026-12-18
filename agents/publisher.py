@@ -1284,6 +1284,19 @@ def only_slot(rows, sid):
     return None
 
 
+def fail_reason(code, text):
+    """Short, safe reason for a failed leg, kept in the run note: HTTP code + the reply's message, long tokens masked."""
+    msg = S(text)
+    try:
+        j = json.loads(msg)
+        if isinstance(j, dict):
+            msg = S(j.get("message") or j.get("error") or j.get("detail") or msg)
+    except Exception:  # noqa: BLE001
+        pass
+    msg = re.sub(r"[A-Za-z0-9_\-]{32,}", "…", re.sub(r"\s+", " ", msg)).strip()
+    return ("HTTP %d %s" % (code, msg))[:200]
+
+
 def main():
     if MODE == "fbrepost":   # round 90 #1
         return run_fb_repost()
@@ -1433,8 +1446,10 @@ def main():
                         ok = 200 <= c3 < 300 and not up_failed(t3)
                         log("  %s POST HTTP %d %s" % (which, c3, t3[:300]))
                         outcome[which] = ("%s-QUEUED" if ok else "%s-FAIL") % which.upper()
+                        if not ok:   # 2026-12-18: the run note kept only TT-FAIL, so E2's TikTok failure had no cause
+                            outcome[which + "_err"] = fail_reason(c3, t3)
                         lines.append("- %s: %s" % ({"fb": "فيسبوك", "tt": "تيك توك", "ig": "إنستقرام"}[which],
-                                                  "جُدول ✅" if ok else "فشل HTTP %d" % c3))
+                                                  "جُدول ✅" if ok else "فشل HTTP %d — %s" % (c3, fail_reason(c3, t3)[:120])))
                         if ok:
                             mark(sid, S(r.get("status")), which, {"http": c3, "reply": t3[:300]})
                     if not send_fb and meta_fb.switch_on():   # round 56 #1

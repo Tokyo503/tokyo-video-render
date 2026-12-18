@@ -48,7 +48,7 @@ JOB=reader      : port of «قارئ الحرّاس» (EsI4OKdAKjcquyd5) — 14:
                   Issue, e-mails through n8n-alert and writes guards-latest + Known-Issues to the vault. READER_LIVE=0 (shadow)
                   only writes guards-brief so the brief can be compared with n8n's before n8n's is switched off.
 """
-import datetime as dt, json, os, re
+import datetime as dt, json, os, re, urllib.parse
 from common import get_slots, sb, S, log, DRY_RUN, _gemini, _req, llm, update_slot, add_history
 import pillars
 from state import read_state, put_state
@@ -807,7 +807,7 @@ def act_runs(since, fetch=None):
     """2026-12-18: on the free cloud runner (ACT_QUEUE=1) GitHub Actions runs are all "not started" (billing lock), so
     t2-render / t2-verify read the finished act_queue rows instead, shaped like Actions runs. None = the read failed."""
     try:
-        rows = (fetch or sb)("GET", "act_queue?select=id,at,workflow,event,payload,rc&finished_at=not.is.null&at=gte.%s"
+        rows = (fetch or sb)("GET", "act_queue?select=id,at,workflow,event,payload,rc,note&finished_at=not.is.null&at=gte.%s"
                              "&order=at.desc&limit=500" % since)
     except Exception as e:  # noqa: BLE001
         log("act_queue read failed: %s" % e)
@@ -824,7 +824,7 @@ def act_runs(since, fetch=None):
         name = wf + (":" + S(cp.get("slot_id")) if wf == "render.yml" and S(cp.get("slot_id")) else "")
         out.append({"path": ".github/workflows/" + wf, "name": name, "conclusion": "success" if r.get("rc") == 0 else "failure",
                     "created_at": S(r.get("at")), "html_url": "act_queue #%s" % r.get("id"), "run_number": r.get("id"),
-                    "event": S(r.get("event")), "display_title": wf + (" (dry)" if dry else "")})
+                    "event": S(r.get("event")), "display_title": wf + (" (dry)" if dry else ""), "note": S(r.get("note"))})
     return out
 
 
@@ -851,7 +851,7 @@ def run_render(rows, ops):
               "created_at": run and run.get("created_at"), "age_hours": None if age is None else round(age),
               "freshness": "FRESH" if fresh else "STALE", "url": run and run.get("html_url") or "",
               "note": "الإنذار مشروط بأن يكون الفشل خلال 26 ساعة — فشل قديم مجمّد لا يُنذر. عند الفشل يبقى السلوت Scripted ويُعاد التقاطه",
-              "runner": "github-actions guards_ops.py (stage 5)"}, needs_action="yes" if verdict != "RENDER-OK" else "no", writer="gh:guard-render")
+              "runner": ("act_queue (free cloud runner)" if on_act() else "github-actions") + " guards_ops.py (stage 5)"}, needs_action="yes" if verdict != "RENDER-OK" else "no", writer="gh:guard-render")
     # round 36 #5: length watch - the learner found the TikTok hold falls past ~27 s and the best band is 22-24 s; the
     # narrator now caps the normal arm at 52 words (~22-23 s of voice), so a render over 25 s in the last 26 h is flagged
     now = dt.datetime.now(dt.timezone.utc)
@@ -904,6 +904,25 @@ DELIBERATE = (".github/workflows/n8n-alert.yml", ".github/workflows/guards.yml",
 CLAUDE_TOOLS = (".github/workflows/claude-read.yml", ".github/workflows/claude-patch.yml")
 
 
+# 2026-12-18: failures whose cause is a key or setting only the owner can give. They stay listed (owner_wait) but no longer
+# count as new faults every day; the guard that owns each cause (t2-ytauth, t2-ghprivacy, ...) keeps its own alarm.
+# Rollback: VERIFY_OWNER_WAIT=0.
+OWNER_WAIT = (
+    (r"YTAUTH-FAIL", "ربط يوتيوب: YT_CLIENT_ID / YT_CLIENT_SECRET من TV client 1 (t2-ytauth)"),
+    (r"VAULT_DEPLOY_KEY missing", "مفتاح VAULT_DEPLOY_KEY غير مضاف (اختياري، يصنعه المالك)"),
+    (r"GH_ADMIN_TOKEN missing", "GH_ADMIN_TOKEN غير مضاف عمداً (t2-ghprivacy)"),
+    (r"GEMINI-BUDGET-LOW", "تقدير رصيد Gemini المدفوع منخفض؛ النص على المفتاح المجاني (t2-gemini-budget)"),
+)
+
+
+def owner_wait(run):
+    """The Arabic reason when this failed run waits on the owner, else None."""
+    if os.environ.get("VERIFY_OWNER_WAIT", "1") == "0":
+        return None
+    note = S(run.get("note"))
+    return next((why for pat, why in OWNER_WAIT if re.search(pat, note)), None)
+
+
 def run_verify(rows, ops):
     since = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=25)).strftime("%Y-%m-%dT%H:%M:%SZ")
     act = act_runs(since) if on_act() else None   # 2026-12-18: the free cloud runner's own record
@@ -928,17 +947,19 @@ def run_verify(rows, ops):
         wins[p] = (b2.get("workflow_runs") or []) if c2 == 200 else []
     healed = [r for r in failed if any(S(w.get("name")) == S(r.get("name")) and S(w.get("created_at")) > S(r.get("created_at"))
                                        for w in wins.get(S(r.get("path")), []))]
-    real = [r for r in failed if r not in healed]
-    verdict = "VERIFY-FAIL" if not ok else ("VERIFY-RUNS-FAILED" if real else "VERIFY-OK")
+    waiting = [r for r in failed if r not in healed and owner_wait(r)]
+    real = [r for r in failed if r not in healed and r not in waiting]
+    verdict = "VERIFY-FAIL" if not ok else ("VERIFY-RUNS-FAILED" if real else ("VERIFY-OWNER-WAIT" if waiting else "VERIFY-OK"))
     log("verify: %s — %s real failures in 25 h (%d alert mails, %d dry runs ignored)" % (verdict, len(real) if ok else "??",
         sum(1 for r in all_runs if r.get("path") in DELIBERATE), sum(1 for r in all_runs if dry(r))))
     put_state("t2-verify", verdict, {"vault_failures": None, "render_failures": len(real) if ok else "??",
               "alert_emails_sent": sum(1 for r in all_runs if r.get("path") in DELIBERATE), "dry_runs_ignored": sum(1 for r in all_runs if dry(r)),
-              "window_hours": 25, "healed": ["%s %s" % (S(r.get("name")), S(r.get("html_url"))) for r in healed][:10], "runs": ["render: %s %s" % (S(r.get("name")), S(r.get("html_url"))) for r in real][:10],
+              "window_hours": 25, "healed": ["%s %s" % (S(r.get("name")), S(r.get("html_url"))) for r in healed][:30], "runs": ["%s %s" % (S(r.get("name")), S(r.get("html_url"))) for r in real][:30],
+              "owner_wait": sorted({"%s — %s" % (S(r.get("name")), owner_wait(r)) for r in waiting}), "owner_wait_runs": len(waiting),
               "excluded": "n8n-alert.yml — يفشل عمداً ليرسل البريد؛ والتشغيل التجريبي اليدوي (dry) لأنه لا يكتب شيئاً",
               "vault": "مستودع Tokyo503/Tokyo503 لا يُفحص من هنا (مفتاح نشر فقط، بلا صلاحية Actions)",
-              "principle": "VERIFY-FAIL يعني أن الفحص لم يُنفَّذ — وهذا ليس طمأنة", "runner": "github-actions guards_ops.py (stage 5)"},
-              needs_action="yes" if verdict != "VERIFY-OK" else "no", writer="gh:guard-verify")
+              "principle": "VERIFY-FAIL يعني أن الفحص لم يُنفَّذ — وهذا ليس طمأنة", "runner": ("act_queue (free cloud runner)" if on_act() else "github-actions") + " guards_ops.py (stage 5)"},
+              needs_action="yes" if verdict in ("VERIFY-FAIL", "VERIFY-RUNS-FAILED") else "no", writer="gh:guard-verify")
 
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
@@ -1386,12 +1407,54 @@ def run_metaaccess(rows, ops):
     return alarm
 
 
+RELEASE_RE = re.compile(r"^https://github\.com/[^/]+/[^/]+/releases/download/([^/]+)/[^/]+$")
+
+
+def run_releases(rows, ops):
+    """2026-12-18: the repo was recreated on 2026-12-17 and its old releases went with it, so a Produced/Scheduled slot can
+    point at an mp4 that no longer exists (OP3 ended Blocked "bad-tag"). Check each slot's release tag; with RELEASE_HEAL=1
+    a lost one goes back to Approved for a fresh render. Off by default (report only)."""
+    heal = os.environ.get("RELEASE_HEAL") == "1"
+    lost, checked, errors = [], 0, []
+    for r in rows:
+        if S(r.get("status")) not in ("Produced", "Scheduled"):
+            continue
+        m = RELEASE_RE.match(S(r.get("video_url")))
+        if not m:
+            continue
+        checked += 1
+        code, _ = gh_api("releases/tags/" + urllib.parse.quote(m.group(1), safe=""))
+        if code == 404:
+            lost.append(r)
+        elif code != 200:
+            errors.append("%s HTTP %s" % (S(r.get("slot_id")), code))
+    healed = []
+    if heal:
+        for r in lost:
+            sid = S(r.get("slot_id"))
+            update_slot(sid, {"status": "Approved", "video_url": None, "scheduled_at": None, "render_id": None,
+                              "render_submitted_at": None, "updated_by": "gh:render:lost-release"})
+            add_history([{"slot_id": sid, "changed_by": "gh:guard-releases", "status": "Approved",
+                          "note": "release %s missing (repo recreated) - back to Approved for a fresh render"
+                                  % RELEASE_RE.match(S(r.get("video_url"))).group(1)}])
+            healed.append(sid)
+    verdict = ("RELEASES-FAIL" if errors and not lost else "RELEASES-OK" if not lost
+               else "RELEASES-HEALED" if heal else "RELEASES-LOST")
+    log("releases: %s - %d checked, %d lost, %d healed, %d errors" % (verdict, checked, len(lost), len(healed), len(errors)))
+    put_state("t2-releases", verdict, {"checked": checked, "lost": [S(r.get("slot_id")) for r in lost][:30], "healed": healed[:30],
+              "errors": errors[:10], "heal_switch": "RELEASE_HEAL=1" if heal else "off (report only)",
+              "fix": "" if not lost or heal else "ملف الفيديو ضايع؛ RELEASE_HEAL=1 يرجّع الحلقة Approved لريندر جديد",
+              "runner": ("act_queue (free cloud runner)" if on_act() else "github-actions") + " guards_ops.py releases"},
+              needs_action="yes" if verdict in ("RELEASES-LOST", "RELEASES-FAIL") else "no", writer="gh:guard-releases")
+
+
 JOBS = {"flow": run_flow, "publishable": run_publishable, "gap": run_gap, "runway": run_runway, "content": run_content,
         "slots": run_slots, "callback": run_callback, "voice": run_voice, "preflight": run_preflight, "snapshot": run_snapshot,
         "pulse": run_pulse, "pullback": run_pullback, "keys": run_keys, "render": run_render, "verify": run_verify,
         "geminiquota": run_geminiquota, "copyright": run_copyright, "reader": run_reader, "captions": run_captions,
-        "pillarmix": run_pillarmix, "ideapool": run_ideapool, "pubplan": run_pubplan, "metaaccess": run_metaaccess}
-GROUPS = {"morning": ["flow", "publishable", "gap", "verify", "render", "pubplan", "metaaccess"],   # weekly #17: + metaaccess
+        "pillarmix": run_pillarmix, "ideapool": run_ideapool, "pubplan": run_pubplan, "metaaccess": run_metaaccess,
+        "releases": run_releases}
+GROUPS = {"morning": ["flow", "publishable", "gap", "verify", "render", "pubplan", "metaaccess", "releases"],   # weekly #17: + metaaccess
           "midday": ["runway", "content", "slots", "snapshot", "keys", "pullback", "pillarmix", "ideapool", "pubplan"],
           "afternoon": ["callback", "voice", "render", "captions"], "night": ["preflight", "snapshot", "pulse"]}
 

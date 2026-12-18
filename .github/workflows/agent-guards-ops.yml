@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: "morning | flow | publishable | gap | midday | runway | content | slots | afternoon | callback | voice | night | preflight | snapshot | pulse | pullback | keys | render | verify | geminiquota | copyright | metaaccess"
+        description: "morning | flow | publishable | gap | midday | runway | content | slots | afternoon | callback | voice | night | preflight | snapshot | pulse | pullback | keys | render | verify | geminiquota | copyright | metaaccess | releases"
         required: false
         default: "morning"
       dry_run:
@@ -57,6 +57,8 @@ jobs:
           DRY_RUN: ${{ github.event_name == 'schedule' && '0' || inputs.dry_run || '1' }}
           FORCE: ${{ inputs.force || '0' }}
           PUBPLAN_RENDER: ${{ vars.PUBPLAN_RENDER }}   # 2026-12-01: the publish plan counts the 14:15 render's picks; 0 rolls back
+          RELEASE_HEAL: ${{ vars.RELEASE_HEAL }}   # 2026-12-18: 1 = a slot whose release is gone goes back to Approved (off = report only)
+          VERIFY_OWNER_WAIT: ${{ vars.VERIFY_OWNER_WAIT }}   # 2026-12-18: failures waiting on an owner key are listed apart; 0 rolls back
         run: python3 guards_ops.py
       - name: Stage-1 guards (guards/guards.py) - round 36 #2, folded in from guards.yml to save a job four times a day
         if: ${{ !cancelled() && (inputs.job == 'morning' || inputs.job == 'afternoon') && inputs.dry_run == '0' }}
