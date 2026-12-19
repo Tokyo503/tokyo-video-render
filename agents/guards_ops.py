@@ -908,7 +908,7 @@ CLAUDE_TOOLS = (".github/workflows/claude-read.yml", ".github/workflows/claude-p
 # count as new faults every day; the guard that owns each cause (t2-ytauth, t2-ghprivacy, ...) keeps its own alarm.
 # Rollback: VERIFY_OWNER_WAIT=0.
 OWNER_WAIT = (
-    (r"YTAUTH-FAIL", "ربط يوتيوب: YT_CLIENT_ID / YT_CLIENT_SECRET من TV client 1 (t2-ytauth)"),
+    (r"YTAUTH-FAIL|invalid_client", "ربط يوتيوب: YT_CLIENT_ID / YT_CLIENT_SECRET من TV client 1 (t2-ytauth)"),
     (r"VAULT_DEPLOY_KEY missing", "مفتاح VAULT_DEPLOY_KEY غير مضاف (اختياري، يصنعه المالك)"),
     (r"GH_ADMIN_TOKEN missing", "GH_ADMIN_TOKEN غير مضاف عمداً (t2-ghprivacy)"),
     (r"GEMINI-BUDGET-LOW", "تقدير رصيد Gemini المدفوع منخفض؛ النص على المفتاح المجاني (t2-gemini-budget)"),
