@@ -99,6 +99,10 @@ class OwnerWait(unittest.TestCase):
          "payload": {"inputs": {"dry_run": "0"}}, "rc": 1, "note": "authcheck: YTAUTH-FAIL - client secret is invalid"},
         {"id": 51, "at": "2026-12-17T13:05:00Z", "workflow": "agent-vault.yml", "event": "workflow_dispatch",
          "payload": {"inputs": {}}, "rc": 1, "note": "RuntimeError: VAULT_DEPLOY_KEY missing"},
+        # 2026-12-19: other YouTube jobs (zerniocheck, rivals) print Google's refusal without the YTAUTH-FAIL word
+        {"id": 52, "at": "2026-12-17T13:10:00Z", "workflow": "agent-youtube.yml", "event": "workflow_dispatch",
+         "payload": {"inputs": {"job": "rivals"}}, "rc": 1,
+         "note": 'Google refused the refresh token (HTTP 401 { "error": "invalid_client" }) - run yt-auth.yml again'},
     ]
 
     def verify(self, rows, env):
@@ -114,7 +118,7 @@ class OwnerWait(unittest.TestCase):
         call = self.verify(self.ROWS, {})
         payload = call[0][2]
         self.assertEqual(payload["render_failures"], 1)            # only E4 is a real fault
-        self.assertEqual(payload["owner_wait_runs"], 2)
+        self.assertEqual(payload["owner_wait_runs"], 3)
         self.assertTrue(any("TV client 1" in w for w in payload["owner_wait"]))
         self.assertIn("free cloud runner", payload["runner"])
 
@@ -128,7 +132,7 @@ class OwnerWait(unittest.TestCase):
         rows = [r for r in self.ROWS if r["id"] != 31]
         call = self.verify(rows, {"VERIFY_OWNER_WAIT": "0"})
         self.assertEqual(call[0][1], "VERIFY-RUNS-FAILED")
-        self.assertEqual(call[0][2]["render_failures"], 2)
+        self.assertEqual(call[0][2]["render_failures"], 3)
 
 
 class Releases(unittest.TestCase):
