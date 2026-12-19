@@ -39,6 +39,10 @@ hard limits (free, Arabic / Saudi dialect, commercial use allowed because the ch
 - An external repo's code is never run unreviewed, and a candidate never touches production until the owner approves a PR
   with the new path behind a repository variable that is off by default.
 
+- **A permissive repo with a non-commercial piece** (e.g. LivePortrait MIT + InsightFace research-only detector, 2026-12-19): move the
+  NC weights out of the tree and swap that piece for a permissive one (MediaPipe, Apache-2.0) in the scratch clone, so the test is what
+  production could legally run. Test on a real still from a render (`ffmpeg -ss <t> -i <release mp4> -frames:v 1`), not only the
+  repo's demo, and write down CPU seconds per output second; a model that needs over ~10 s per second goes to ZeroGPU or is rejected.
 - For anything visual, build a **side-by-side image (current vs candidate)** and send it to the owner with the report. Make it in
   the scratchpad, not in the repo.
 

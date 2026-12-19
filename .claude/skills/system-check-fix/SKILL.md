@@ -39,8 +39,18 @@ GitHub Actions is billing-locked, so every Actions run is "not started" and the 
   wait about 5 min, then read both `act_queue.rc` and the guard's `ops_state` verdict. A fix is proven only by both.
 - **Known classes on the runner (2026-12-18):** `n8n-alert` fails on purpose; `agent-privacy` needs `GH_ADMIN_TOKEN` (left out on purpose);
   `agent-vault` needs `VAULT_DEPLOY_KEY` (optional, owner makes it); `agent-motion` GEMINI-BUDGET-LOW is the paid estimate, ignored under
-  `FREE_TEXT`; `agent-youtube` "client secret is invalid" = the owner replaces `YT_CLIENT_SECRET` from **TV client 1**; Zernio
-  `accounts: []` = the owner reconnects TikTok/YouTube there. These are reported as owner actions, never "fixed" by Claude.
+  `FREE_TEXT`; `agent-youtube` "client secret is invalid" / `invalid_client` = the secret does not belong to the client ID: the owner
+  replaces **both** `YT_CLIENT_ID` and `YT_CLIENT_SECRET` from the same **TV client 1** (if it still fails, redo the device-flow sign-in);
+  Zernio `accounts: []` = the owner reconnects TikTok/YouTube there. These are reported as owner actions, never "fixed" by Claude.
+- **Owner-wait is not an alarm (PR #23/#24):** `t2-verify` = `VERIFY-OWNER-WAIT` with `needs_action = no` means every failure left waits on
+  an owner key (`owner_wait_runs` lists them). Only `VERIFY-FAIL` / `VERIFY-RUNS-FAILED` are real. `t2-releases` checks the release of
+  every Produced/Scheduled slot each morning (`RELEASES-LOST` → heal as above, or `RELEASE_HEAL=1` does it).
+- **Publish legs:** read the `gh:publish` row in `slot_history` and the slot's `published_url` / `fb_url` / `ig_url`. A failed leg carries
+  its reason (`tt_err`, `fb_err`, `ig_err`, PR #23). `TT-FAIL` "TikTok uploads are not available on the Free plan" = Upload-Post's free
+  plan; the free fix is TikTok connected in **Zernio** (Zernio is tried first), proved by `zernio.yml` `action=health` (ZERNIO-HEALTH-OK
+  listing tiktok) and the next publish showing `TT-QUEUED`. Never propose Upload-Post's paid plan.
+- **Watch the next publish:** after any publish-path fix, `send_later` a check about 6 min after the next slot's `scheduled_at` and
+  report each platform (YT link, TT/FB/IG queued or the `*_err` reason) in Arabic.
 - **CI on own PRs** is red only from the lock: read the annotation (`check-runs/<id>/annotations`), post one comment saying so, no more.
 
 ## 2. Classify each failure
