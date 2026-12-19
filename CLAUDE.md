@@ -14,11 +14,18 @@
   and `ops_state`, never from the locked Actions API; heal lost releases (`bad-tag`) back to `Approved` in SQL; check the site at
   `SITE_BASE`; prove each merged fix by re-queuing its job (`dry_run = "0"`) and reading both `act_queue.rc` and the guard verdict
   (skill section 1b).
+- Publishing and owner-wait (owner instruction «جميع الخطوات الي سويتها ثبتها قاعدة ومهاره», 2026-12-19): `VERIFY-OWNER-WAIT` is not an
+  alarm; read each failed publish leg's `*_err` reason; TikTok "not available on the Free plan" is fixed free by connecting TikTok in
+  Zernio (proof: `zernio.yml action=health` + the next `TT-QUEUED`), never by a paid plan; YouTube `invalid_client` = the owner replaces
+  both `YT_CLIENT_ID` and `YT_CLIENT_SECRET` from TV client 1; after a publish-path fix, check the next slot ~6 min after its time and
+  report each platform (skill section 1b).
 
 ## GitHub search rule (owner instruction, always enforced)
 - When the owner asks «ابحث في github» / «بديل مجاني» / for a tool, run the `github-search` skill: official repos only, license
   checked (non-commercial = test only), README and install script read before anything runs, shortlist tested in isolation
-  against the current tool with the fleet's own measures, and an Arabic ranked table. Nothing reaches production without a PR
+  against the current tool with the fleet's own measures, and an Arabic ranked table.
+  A permissive tool with a non-commercial part is tested with that part swapped for a permissive one, on a real render still, with CPU
+  seconds per output second written down; every result goes into the skill's Findings log by PR (2026-12-19). Nothing reaches production without a PR
   and an off-by-default repository variable.
 
 ## Long-form rule (owner instruction, 2026-12-16, always enforced)
